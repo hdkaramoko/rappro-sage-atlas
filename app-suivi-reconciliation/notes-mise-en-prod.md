@@ -580,3 +580,181 @@ Accorder les privileges pour des requetes
     kubectl -n "$NS" logs deployment/"$DEPLOY" -c "$DEPLOY" -f --tail=100
     kubectl -n "$NS" logs deployment/"$DEPLOY" -c matching-worker -f --tail=100
     ```
+
++   Déployer les évolutions sur une nouvelle branche (PROD, PREPROD)
+    ### 1. Correspondance des environnements
+
+    | Paramètre | PREPROD | PROD |
+    |---|---|---|
+    | Branche Git (CI historique) | `preprod` | `main` |
+    | Préfixe image GHCR | `preprod-` | `prod-` |
+    | Répertoire manifests | `k8s/preprod` | `k8s/prod` |
+    | Deployment / conteneur web | `rappro-sage-atlas-preprod` | `rappro-sage-atlas` |
+    | Service PostgreSQL (configuration historique) | `postgresql-cnpg-911218-rw` | `postgresql-cnpg-140796-rw` |
+    | Namespace | `user-hdkaramoko` | `user-hdkaramoko` |
+
+    **Attention :** la branche de production est `main` dans le workflow Docker de l'archive antérieure, mais le tag de l'image commence par `prod-`. Vérifier le workflow actuel si cette convention a changé. Les nouveaux manifests PREPROD/PROD n'ont pas été fournis : les noms de Jobs ci-dessous sont des conventions proposées à contrôler dans les YAML réels. Ne pas copier les secrets ou le PVC de DEV vers un autre environnement.
+
+    ### 2. Initialiser les variables
+
+    Exécuter uniquement le bloc correspondant à l'environnement cible. Le SHA doit être celui du commit dont l'image a effectivement été publiée sur GHCR (vérifier GitHub Actions). Les manifests locaux doivent correspondre à cette version.
+
+    #### PREPROD
+
+    ```bash
+    git switch preprod
+    git pull --ff-only
+
+    SHA="SHA_COMPLET_DE_L_IMAGE_PREPROD"
+    ENV=preprod
+    NS=user-hdkaramoko
+    DEPLOY=rappro-sage-atlas-preprod
+    IMAGE="ghcr.io/hdkaramoko/rappro-sage-atlas:preprod-${SHA}"
+    MIGRATION_BASE=rappro-imports-migrate-preprod
+    MIGRATION_JOB="${MIGRATION_BASE}-${SHA:0:8}"
+    ```
+
+    #### PROD
+
+    Après validation de la PREPROD, sauvegarde PostgreSQL vérifiée et validation humaine de la mise en production :
+
+    ```bash
+    git switch main
+    git pull --ff-only
+
+    SHA="SHA_COMPLET_DE_L_IMAGE_PROD"
+    ENV=prod
+    NS=user-hdkaramoko
+    DEPLOY=rappro-sage-atlas
+    IMAGE="ghcr.io/hdkaramoko/rappro-sage-atlas:prod-${SHA}"
+    MIGRATION_BASE=rappro-imports-migrate-prod
+    MIGRATION_JOB="${MIGRATION_BASE}-${SHA:0:8}"
+    ```
+
+    Les commandes suivantes sont communes aux deux environnements. Réinitialiser les variables avant de changer de cible ou de terminal.
+
+    ### 3. Contrôles préalables
+
+    ```bash
+    kubectl config current-context
+    kubectl -n "$NS" get deployment "$DEPLOY"
+    kubectl get storageclass
+    kubectl -n "$NS" get resourcequota,pvc
+    kubectl -n "$NS" get pods,svc
+    kubectl -n "$NS" get endpointslices -o wide | grep postgres
+    ls "k8s/$ENV/"{imports-pvc,imports-migrate,deployment}.yaml
+    ```
+
+    Vérifier la connexion de l'application existante à PostgreSQL :
+
+    ```bash
+    kubectl -n "$NS" exec deployment/"$DEPLOY" -c "$DEPLOY" -- \
+    uv run python app-suivi-reconciliation/manage.py shell -c \
+    "from django.db import connection; c=connection.cursor(); c.execute('SELECT current_database(), current_user, inet_server_addr()'); print(c.fetchone())"
+    ```
+
+    Vérifier que PostgreSQL est démarré dans Onyxia et que la base est celle de l'environnement cible. En cas de première installation sans Deployment existant, vérifier le service PostgreSQL séparément.
+
+    Inspecter les manifests avant application : namespace, nom de Job, placeholders d'image, service et secrets PostgreSQL, nom du PVC propre à l'environnement, volume et noms des conteneurs (`matching-worker`, `prepare-import-directory`, web). Vérifier notamment que le mode d'accès et la stratégie de rollout sont compatibles avec le PVC. Ne pas poursuivre si un fichier manque ou cible DEV. Adapter `MIGRATION_BASE` au nom réel du Job dans le YAML si nécessaire.
+
+    ### 4. Première installation uniquement — PVC
+
+    ```bash
+    kubectl -n "$NS" apply -f "k8s/$ENV/imports-pvc.yaml"
+    kubectl -n "$NS" get pvc
+    ```
+
+    Le modèle DEV prévoit 20 Gi. Confirmer cette capacité et les quotas pour chaque environnement. Le PVC doit être `Bound` avant utilisation (avec une StorageClass `WaitForFirstConsumer`, il peut rester `Pending` jusqu'au premier pod consommateur). Ne jamais supprimer le PVC pour une mise à jour courante.
+
+    ### 5. A — Migrations (première installation et versions avec migrations)
+
+    Avant une migration, vérifier qu'aucun import n'est actif et que la migration est compatible avec la version web/worker encore déployée. Sinon prévoir une fenêtre de maintenance avec arrêt des traitements selon le mode opératoire applicatif. En PROD, vérifier la sauvegarde et le plan de restauration.
+
+    ```bash
+    sed \
+    -e "s|${ENV}-<sha>|${ENV}-${SHA}|g" \
+    -e "s|${MIGRATION_BASE}|${MIGRATION_JOB}|g" \
+    "k8s/$ENV/imports-migrate.yaml" | \
+    kubectl -n "$NS" apply -f -
+    ```
+
+    ```bash
+    kubectl -n "$NS" wait --for=condition=complete \
+    "job/$MIGRATION_JOB" --timeout=300s
+    kubectl -n "$NS" logs "job/$MIGRATION_JOB"
+    ```
+
+    **Ne pas poursuivre si le Job n'est pas terminé avec succès.** Un timeout n'implique pas nécessairement un échec : consulter son état et ses logs avant toute relance.
+
+    ### 6. B — Première installation du nouveau Deployment
+
+    Après succès des migrations :
+
+    ```bash
+    sed "s|${ENV}-<sha>|${ENV}-${SHA}|g" "k8s/$ENV/deployment.yaml" | \
+    kubectl -n "$NS" apply -f -
+    ```
+
+    Cette étape installe le worker, le conteneur d'initialisation et le montage du PVC, sous réserve que le manifeste de l'environnement contienne effectivement ces éléments. Réutiliser également cette étape si la configuration du Deployment change (variables, volumes, ressources, stratégie, etc.).
+
+    ### 7. C — Mises à jour suivantes (image uniquement)
+
+    Réinitialiser le SHA, IMAGE et MIGRATION_JOB à chaque version. Exécuter A si nécessaire, puis :
+
+    ```bash
+    kubectl -n "$NS" set image deployment/"$DEPLOY" \
+    "$DEPLOY=$IMAGE" \
+    "matching-worker=$IMAGE" \
+    "prepare-import-directory=$IMAGE"
+    ```
+
+    Les trois noms de conteneurs doivent correspondre au Deployment réel. Cette commande ne modifie pas les autres paramètres du manifeste. Si ceux-ci changent, utiliser B plutôt que C.
+
+    ### 8. Vérifications après chaque déploiement
+
+    ```bash
+    kubectl -n "$NS" rollout status deployment/"$DEPLOY" --timeout=300s
+    kubectl -n "$NS" get pods,pvc
+    kubectl -n "$NS" get deployment "$DEPLOY" -o jsonpath='{.spec.template.spec.initContainers[*].image}{"\n"}{.spec.template.spec.containers[*].image}{"\n"}'
+    kubectl -n "$NS" logs deployment/"$DEPLOY" -c matching-worker --tail=100
+    ```
+
+    Contrôler dans l'interface : accès, campagne publiée, fonctionnement des rapprochements et lancement/suivi d'un import. En PREPROD, tester aussi une interruption et une reprise avec conservation des checkpoints, sans doublons et sans publication partielle. Ne pas effectuer de test destructif en PROD.
+
+    #### Logs d'import en temps réel
+
+    ```bash
+    kubectl -n "$NS" logs -f deployment/"$DEPLOY" \
+    -c matching-worker --tail=100
+    ```
+
+    `Ctrl+C` arrête uniquement le suivi des logs. Si le pod est remplacé, relancer la commande pour suivre le nouveau pod.
+
+    ### 9. En cas d'échec du Job de migration
+
+    ```bash
+    kubectl -n "$NS" get job "$MIGRATION_JOB"
+    kubectl -n "$NS" logs "job/$MIGRATION_JOB"
+    kubectl -n "$NS" describe job "$MIGRATION_JOB"
+    ```
+
+    Si `Connection refused` sur le port 5432 : vérifier que le service PostgreSQL correspondant est démarré dans Onyxia, ses endpoints et la connexion réelle depuis l'application. Ne pas changer de base pour contourner l'erreur.
+
+    Une fois la cause corrigée et le Job confirmé en échec (pas en cours), vérifier l'état des migrations éventuellement déjà appliquées, puis supprimer uniquement le Job concerné :
+
+    ```bash
+    kubectl -n "$NS" delete job "$MIGRATION_JOB"
+    ```
+
+    Reprendre à A. Ne pas supprimer le PVC, la base ou les campagnes. Si le rollout échoue, diagnostiquer le pod et ne pas revenir automatiquement à une ancienne image sans vérifier sa compatibilité avec les migrations déjà appliquées.
+
+    ### 10. Recette synthétique
+
+    | Situation | Ordre des opérations |
+    |---|---|
+    | Première installation | Variables → contrôles → PVC → A → B → vérifications |
+    | Nouvelle image sans migration ni modification de configuration | Variables → contrôles → C → vérifications |
+    | Nouvelle image avec migrations | Variables → contrôles → A → C → vérifications |
+    | Modification du manifeste Deployment | Variables → contrôles → A si nécessaire → B → vérifications |
+
+    Les imports continuent à être déclenchés depuis l'interface. Le remplacement du pod peut temporairement interrompre le site ; la conservation effective des données et la reprise doivent être validées en PREPROD. Le PVC et PostgreSQL constituent deux dépendances distinctes : ne supprimer ni l'un ni l'autre lors d'une mise à jour.

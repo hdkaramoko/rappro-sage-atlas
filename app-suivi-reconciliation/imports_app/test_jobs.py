@@ -68,8 +68,10 @@ class ManualImportTests(TransactionTestCase):
     def test_launch_failure(self, launch):
         self.upload()
         job = MatchingJob.objects.get()
-        self.assertEqual(job.state, "FAILED")
+        from django.db import connection
+        self.assertEqual(job.state, "RETRYABLE" if connection.vendor == "postgresql" else "FAILED")
         self.assertFalse(job.active)
+        self.assertIn("Indisponible", job.error)
 
     def test_extension_size_and_permissions(self):
         self.assertContains(self.upload(name="atlas.xlsx"), "fichier .jsonl")

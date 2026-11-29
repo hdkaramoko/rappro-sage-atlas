@@ -291,11 +291,17 @@ def staged_postgres_import(path, job, header, progress, stop=None):
     job.save(update_fields=["phase"])
     progress(job.phase)
     started = time.monotonic()
+
+    def publication_progress(*args, **kwargs):
+        # Pas de commit partiel : un arrêt entre deux lots annule la publication.
+        assert_owner(job, stop)
+        progress(*args, **kwargs)
+
     with transaction.atomic(), publication_lock():
         assert_owner(job, stop)
         with path.open(encoding="utf-8") as source:
             source.readline()
-            count = import_campaign(header, source, job=job, progress=progress, prepared=campaign)
+            count = import_campaign(header, source, job=job, progress=publication_progress, prepared=campaign)
         assert_owner(job, stop)
         job.groups_imported, job.state, job.active = count, "SUCCESS", False
         job.finished_at, job.phase = timezone.now(), "Publication terminée"

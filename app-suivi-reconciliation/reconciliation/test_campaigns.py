@@ -318,6 +318,34 @@ class CampaignTests(TestCase):
         self.assertEqual(returned.inventory.get(source_id="A").change, "RETURNED")
         self.assertFalse(is_current(LineReview.objects.get(transaction__source_id="A")))
 
+    def test_absences_are_reported_by_batch_without_reusing_previous_metadata(self):
+        from unittest.mock import patch
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .campaigns import add_absences
+        from .models import CampaignInventory
+
+        rows = [atlas(str(i)) for i in range(5)]
+        previous = self.load(inventory=rows, proposals=[proposal(rows)])
+        previous.inventory.update(control_key="old-control", ods_scope="old-scope",
+                                  differences={"old": True}, business_version=7, sage_missing_mask=3)
+        campaign = Campaign.objects.create(name="Absences", scope=previous.scope, previous=previous)
+        events = []
+        with patch("reconciliation.campaigns.BATCH_SIZE", 2), CaptureQueriesContext(connection) as queries:
+            add_absences(campaign, progress=lambda phase, count, **details: events.append((phase, count)))
+        self.assertEqual(events[0], ("Recherche des observations absentes", 0))
+        self.assertEqual(events[-1], ("Observations absentes préparées", 5))
+        self.assertIn(("Observations absentes en cours", 2), events)
+        self.assertIn(("Observations absentes en cours", 4), events)
+        self.assertTrue(any("NOT EXISTS" in query["sql"] for query in queries))
+        self.assertFalse(any("COUNT(" in query["sql"] for query in queries))
+        self.assertEqual(campaign.inventory.count(), 5)
+        for row in CampaignInventory.objects.filter(campaign=campaign):
+            self.assertFalse(row.present)
+            self.assertEqual(row.change, "ABSENT")
+            self.assertEqual((row.control_key, row.ods_scope, row.differences,
+                              row.business_version, row.sage_missing_mask), ("", "", {}, 0, 0))
+
     def test_group_member_change_invalidates_unchanged_neighbour(self):
         a, b = atlas(), atlas("B", **{"Total charges projet (€)": "0"})
         self.load(inventory=[a, b], proposals=[proposal([a, b])])

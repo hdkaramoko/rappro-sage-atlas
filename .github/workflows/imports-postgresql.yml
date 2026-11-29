@@ -8,10 +8,13 @@ on:
 
 jobs:
   imports:
+    strategy:
+      matrix:
+        postgres: [16, 18]
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: imports
           POSTGRES_PASSWORD: imports
@@ -38,6 +41,6 @@ jobs:
         run: >-
           uv run python app-suivi-reconciliation/manage.py test
           imports_app.test_resumable imports_app.test_job_actions
-          imports_app.test_jobs imports_app.test_postgres_import
-          reconciliation.test_campaigns
+          imports_app.test_jobs imports_app.test_postgres_import imports_app.test_progress
+          reconciliation.test_campaigns reconciliation.test_multiples
           --settings=config.import_test_settings --noinput

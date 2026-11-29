@@ -126,6 +126,39 @@ class ResumableImportTests(TransactionTestCase):
         self.assertFalse(Campaign.objects.exists())
         self.assertFalse(LineReview.objects.exists())
 
+    def test_interruption_during_absences_rolls_back_publication_and_resumes(self):
+        from .resumable import InterruptedImport
+        from reconciliation.models import CampaignInventory
+
+        first, first_path = self.job(self.records(5))
+        self.execute(first, first_path)
+        previous = Campaign.objects.get(is_current=True)
+        records = self.records(2)
+        records[0]["name"] = "Campagne avec absences"
+        job, path = self.job(records)
+        stop = threading.Event()
+        original = CampaignInventory.objects.bulk_create
+        def request_stop(objects, **kwargs):
+            result = original(objects, **kwargs)
+            if objects and not objects[0].present:
+                stop.set()
+            return result
+        with patch.object(CampaignInventory.objects, "bulk_create", side_effect=request_stop):
+            with worker_lock(), self.assertRaises(InterruptedImport):
+                header, *_ = verify_source(path, job)
+                staged_postgres_import(path, job, header, lambda *a, **k: None, stop)
+        stage = Campaign.all_objects.get(job=job)
+        self.assertFalse(stage.published)
+        self.assertEqual(stage.inventory.count(), 2)
+        self.assertFalse(stage.inventory.filter(present=False).exists())
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, previous.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.checkpoint["section"], "complete")
+        with patch("reconciliation.campaigns.insert_inventory", side_effect=AssertionError("staging rejoué")):
+            self.execute(job, path)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, stage.pk)
+        self.assertEqual(stage.inventory.filter(present=False).count(), 3)
+
     def test_source_integrity_and_end_marker(self):
         job, path = self.job()
         original = path.read_bytes()
@@ -254,6 +287,37 @@ class ResumableImportTests(TransactionTestCase):
 
 @skipUnless(connection.vendor == "postgresql", "PostgreSQL réel requis")
 class PostgreSQLRunnerTests(ResumableImportTests):
+    def test_terminated_backend_rolls_back_batch_and_new_owner_resumes(self):
+        from .jobs import WorkerSessionLost
+
+        job, path = self.job()
+        original = _stage_batch
+        def terminate_after_writes(*args, **kwargs):
+            original(*args, **kwargs)
+            pid = connection.connection.info.backend_pid
+            other = connection.copy()
+            try:
+                with other.cursor() as cursor:
+                    cursor.execute("SELECT pg_terminate_backend(%s)", [pid])
+                    self.assertTrue(cursor.fetchone()[0])
+            finally:
+                other.close()
+        with patch("imports_app.resumable._stage_batch", side_effect=terminate_after_writes):
+            with self.assertRaises(WorkerSessionLost):
+                run_job(job.pk)
+        job.refresh_from_db()
+        generation = job.generation
+        stage = Campaign.all_objects.get(job=job)
+        self.assertEqual(stage.inventory.count(), 0)
+        self.assertEqual(job.line_number, 1)
+        self.assertFalse(Campaign.objects.exists())
+        self.assertEqual(run_job(), job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "SUCCESS", job.error)
+        self.assertNotEqual(job.generation, generation)
+        self.assertEqual(job.attempts, 2)
+        self.assertEqual(stage.inventory.count(), 5)
+
     def test_failed_finalization_remains_manually_resumable(self):
         job, path = self.job()
         with patch("reconciliation.accounting.prepare_campaign", side_effect=RuntimeError("Publication indisponible")):

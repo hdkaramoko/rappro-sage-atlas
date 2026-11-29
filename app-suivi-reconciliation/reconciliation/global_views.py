@@ -33,7 +33,8 @@ def with_piece_type(rows):
     Réutilise la projection de cadrage si disponible ; le JSON est le repli des
     anciens contrôles. Les groupes composites conservent le libellé ODS/ODG.
     """
-    fallback = Case(When(result__identity__strategy="ODS_ODG_BY_GROUP", then=Value("ODS/ODG")),
+    fallback = Case(When(result__odg__policy="odg-accounted-cascade-v1", then=Value("ODS/ODG")),
+        When(result__identity__strategy="ODS_ODG_BY_GROUP", then=Value("ODS/ODG")),
         default=Coalesce(NullIf(Upper(Substr(KeyTextTransform.from_lookup("result__identity__parts__2"), 1, 3)), Value("")), Value("NA")),
         output_field=CharField())
     return rows.annotate(filter_piece_type=Case(
@@ -62,7 +63,8 @@ def control_workspace(request):
     paramètres sage_missing restent acceptés pour les URL financières historiques.
     """
     campaign = Campaign.objects.filter(is_current=True).first()
-    rows = global_controls_for(request.user).filter(campaign=campaign)
+    rows = global_controls_for(request.user).filter(campaign=campaign).filter(
+        Q(odg_retired__isnull=True) | Q(odg_retired=False))
     projects = list(rows.order_by("project_code").values_list("project_code", flat=True).distinct())
     kinds = list(with_piece_type(rows).order_by("filter_piece_type").values_list("filter_piece_type", flat=True).distinct())
     chosen_types = selections(request.GET, "piece_type", kinds)

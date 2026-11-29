@@ -599,6 +599,21 @@ Accorder les privileges pour des requetes
 
     Exécuter uniquement le bloc correspondant à l'environnement cible. Le SHA doit être celui du commit dont l'image a effectivement été publiée sur GHCR (vérifier GitHub Actions). Les manifests locaux doivent correspondre à cette version.
 
+    #### DEV
+
+    ```bash
+    git switch dev
+    git pull --ff-only
+
+    SHA="SHA_COMPLET_DE_L_IMAGE_PREPROD"
+    ENV=dev
+    NS=user-hdkaramoko
+    DEPLOY=rappro-sage-atlas-dev
+    IMAGE="ghcr.io/hdkaramoko/rappro-sage-atlas:dev-${SHA}"
+    MIGRATION_BASE=rappro-imports-migrate-dev
+    MIGRATION_JOB="${MIGRATION_BASE}-${SHA:0:8}"
+    ```
+
     #### PREPROD
 
     ```bash

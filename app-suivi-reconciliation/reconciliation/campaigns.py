@@ -888,6 +888,8 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         from .business_carry import carry_business_actions
         carry_business_actions(campaign, progress=progress)
         progress("Reprise des actions métier contrôlée", count)
+        from .odg import apply_odg_cascade
+        apply_odg_cascade(campaign, progress=progress)
     from .control_index import rebuild_campaign
     rebuild_campaign(campaign, progress=progress)
     from .accounting import prepare_campaign

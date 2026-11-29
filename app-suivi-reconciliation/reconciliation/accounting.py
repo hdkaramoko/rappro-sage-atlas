@@ -97,8 +97,13 @@ def refresh_project(campaign, project):
     while batch := list(islice(stream, 100)):
         group_rows = []
         for control in batch:
-            processed += 1
             data, item = control.current_data or control.data, sage[control.key]
+            if data.get("odg_retired"):
+                continue
+            processed += 1
+            if data.get("odg") and data.get("auto_validated"):
+                counts["odg_auto_lines"] += data["atlas_count"]
+                counts[data["odg"]["rule"]] += data["atlas_count"]
             diagnostics.update(data.get("reasons", []))
             projected_ids.update(tuple(source) for source in data.get("atlas_ids", []))
             allocations = data.get("confirmed_allocations", [])
@@ -159,6 +164,8 @@ def refresh_project(campaign, project):
             bucket["sage"] += retained_sage
             bucket["groups"] += 1
             state, gap = accounting_state(retained_atlas, retained_sage, local_issue)
+            if data.get("odg") and data.get("auto_validated") and not local_issue:
+                state = "CADRE"
             oda = oda_diagnostic(identity, oda_sources[control.key], item["entries"],
                 amount_field=campaign.metadata.get("amount_field"), tolerance=campaign.metadata.get("tolerance", "0.01"))
             if oda and (allocations or any(row.get("manual_link") for row in data.get("business_provenance", []))):
@@ -173,6 +180,8 @@ def refresh_project(campaign, project):
                     "excluded_sage": str(item["excluded"]), "diagnostics": data.get("reasons", []),
                     "totals": {"atlas": str(retained_atlas) if not (bound and a is None) else None,
                                "sage": str(retained_sage) if not item["missing"] else None},
+                    **({"odg": {"policy": data["odg"]["policy"], "rule": data["odg"]["rule"]},
+                        "auto_validated": data["auto_validated"]} if data.get("odg") else {}),
                     **({"oda": oda} if oda else {})}))
         AccountingGroup.objects.bulk_create(group_rows, batch_size=100)
     unresolved_missing_accounted = False

@@ -96,6 +96,7 @@ def inventory_detail(request, pk):
     controls = list(inventory.campaign.global_controls.filter(key__in=keys).order_by("key"))
     for control in controls:
         control.result = control.current_data or control.data
+    odg_group = next((c.result["odg"] for c in controls if c.result.get("odg") and c.result.get("auto_validated")), None)
     if page:
         entries = list(page.object_list)
         entry_keys = {e.control_key for e in entries}
@@ -147,7 +148,9 @@ def inventory_detail(request, pk):
                          ("correct" if request.GET.get("mode") == "correct" else "search"),
         "carry_pending": pending, "carry_event": inventory.business_events.filter(kind="CARRY").first(),
         "allocations": link.allocations.filter(active=True).select_related("entry") if link else [],
-        "requires_replace": bool(link and link.active or line and line.version and line.state in ("VALIDATED", "REJECTED")),
+        "odg_group": odg_group,
+        "requires_replace": bool(odg_group or preview and preview.get("requires_odg_replace")
+                                 or link and link.active or line and line.version and line.state in ("VALIDATED", "REJECTED")),
         "controls": controls, "controls_available": CAPABILITY in inventory.campaign.metadata.get("capabilities", []),
         "events": Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page")),
         "readonly": not inventory.campaign.is_current or not inventory.present,

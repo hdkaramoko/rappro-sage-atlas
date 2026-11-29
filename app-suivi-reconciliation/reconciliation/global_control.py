@@ -84,6 +84,11 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
                       for key in batch if sage[key] or atlas[key]}
         from .business_calculation import business_inputs
         business_reasons, provenance = business_inputs(campaign, batch, atlas, allocations, contributions, frozen)
+        stored = {}
+        if campaign.metadata.get("odg_policy"):
+            stored = {c.key: c.current_data or c.data for c in campaign.global_controls.filter(key__in=batch)}
+            for key, previous in stored.items():
+                identities.setdefault(key, previous["identity"])
         summary = campaign.metadata.get("load_quality", {})
         for key in batch:
             rows, sources = sage[key], atlas[key]
@@ -91,6 +96,11 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
                 continue
             identity = identities[key]
             reasons = list(business_reasons[key])
+            previous = stored.get(key, {})
+            if previous.get("odg") and not previous.get("odg_released"):
+                from .odg import group_result
+                yield group_result(previous["odg"], sources, rows, allocations[key], reasons)
+                continue
             manual_ods = (identity["strategy"] == ODS and any(p.get("manual_link") and p.get("current") for p in provenance[key])
                           and all(a.get("manual_inventory_link") for a in sources)
                           and all(a.get("manual_inventory") for a in allocations[key]))
@@ -113,6 +123,16 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
                 data.pop("signature")
                 data["business_provenance"] = provenance[key]
                 data["auto_validated"] = False
+                data["signature"] = digest(data)
+            if stored and not sources and not rows and not allocations[key]:
+                data.pop("signature", None)
+                data["odg_retired"] = True
+                if previous.get("odg_released"):
+                    data["odg_released"] = True
+                data["signature"] = digest(data)
+            if previous.get("odg_trace") and not data.get("auto_validated"):
+                data.pop("signature", None)
+                data["odg_trace"] = previous["odg_trace"]
                 data["signature"] = digest(data)
             yield data
 

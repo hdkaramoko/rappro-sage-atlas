@@ -123,6 +123,9 @@ def recalculate(campaign: Campaign, keys: set[str]) -> dict:
     """
     if IMPORTING.get() or CAPABILITY not in campaign.metadata.get("capabilities", []) or not keys:
         return {}
+    if campaign.metadata.get("odg_policy"):
+        from .odg import release_groups
+        keys = release_groups(campaign, keys)
     from .global_control import campaign_controls
     rows = {c.key: c for c in campaign.global_controls.select_for_update().filter(key__in=keys).order_by("key")}
     from .incomplete_accounting import control_counts
@@ -246,6 +249,7 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     inventory.save(update_fields=["business_version"])
     inventory = CampaignInventory.objects.select_related("campaign", "adjustment", "inventory_match").get(pk=inventory.pk)
     signatures = recalculate(inventory.campaign, keys | affected_keys(inventory))
+    inventory.refresh_from_db(fields=["control_key"])
     after = {**_snapshot(inventory), "control_signatures": signatures, "actor_name": str(user) if user else "Automatique"}
     CampaignAction.objects.create(inventory=inventory, request_id=key, request_hash=fingerprint,
                                  kind=kind, before=before, after=after, actor=user)
@@ -387,9 +391,10 @@ def selection_summary(inventory, user, entry_ids) -> dict:
     total, retained = sum(amounts, Decimal(0)), retained_amount(inventory)
     from .incomplete_accounting import comparison_amount
     reference = comparison_amount(inventory)
-    capacities, alerts = [], []
+    capacities, alerts, requires_odg_replace = [], [], False
     for control in inventory.campaign.global_controls.filter(key__in={e.control_key for e in entries}):
         data = control.current_data or control.data
+        requires_odg_replace |= bool(data.get("odg") and data.get("auto_validated"))
         accounted, sent, capacity_reference = (money(data[k]) for k in ("accounted_total", "confirmed_sent_total", "sage_total"))
         available = capacity_reference - accounted - sent if all(v is not None for v in (accounted, sent, capacity_reference)) else None
         capacities.append({"document": next(e.document for e in entries if e.control_key == control.key),
@@ -400,7 +405,7 @@ def selection_summary(inventory, user, entry_ids) -> dict:
         alerts.append("La sélection ne correspond pas au montant retenu : corrigez-la avant confirmation.")
     return {"entries": entries, "sage_total": total, "retained": retained,
             "reference": reference, "gap": reference - total if reference is not None else None,
-            "capacities": capacities, "alerts": sorted(set(alerts))}
+            "capacities": capacities, "alerts": sorted(set(alerts)), "requires_odg_replace": requires_odg_replace}
 
 
 def _mirror_link(inventory, link, user, *, cancel=False):
@@ -491,6 +496,11 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     if (previous and previous.active or line and line.version and line.state in ("VALIDATED", "REJECTED")) and not replace_existing:
         raise ValidationError("Confirmez explicitement le remplacement de la décision ou de l'affectation existante.")
     entries, keys = summary["entries"], affected_keys(inventory)
+    if inventory.campaign.metadata.get("odg_policy") and not replace_existing:
+        automatic = inventory.campaign.global_controls.filter(
+            key__in=keys | {e.control_key for e in entries}, data__odg__isnull=False)
+        if any(not (c.current_data or {}).get("odg_released") for c in automatic):
+            raise ValidationError("Confirmez explicitement le remplacement du rapprochement automatique ODG.")
     if ManualAllocation.objects.filter(entry_id__in=[e.pk for e in entries], active=True).exclude(link__inventory=inventory).exists():
         raise ValidationError("Une écriture sélectionnée est déjà affectée. Actualisez la sélection.")
     references = {e.entry_ref for e in entries}
@@ -515,7 +525,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     _mirror_link(inventory, link, user)
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
-    _assert_capacity(inventory.campaign, {e.control_key for e in entries})
+    target_keys = set(CampaignSageEntry.objects.filter(pk__in=[e.pk for e in entries]).values_list("control_key", flat=True))
+    _assert_capacity(inventory.campaign, target_keys)
     return result
 
 

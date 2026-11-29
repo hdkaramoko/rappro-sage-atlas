@@ -226,7 +226,10 @@ class AccountingTests(TestCase):
         self.assertEqual(len(response.context["page"]), 40)
         maintenance_queries = [query for query in queries if 'FROM "maintenance_maintenancestate"' in query["sql"]]
         self.assertEqual(len(maintenance_queries), 1)
-        self.assertLess(len(queries) - len(maintenance_queries), 15)
+        # PostgreSQL journalise aussi les savepoints de sauvegarde de session.
+        application_queries = [query for query in queries
+                               if not query["sql"].startswith(("SAVEPOINT ", "RELEASE SAVEPOINT "))]
+        self.assertLess(len(application_queries) - len(maintenance_queries), 15)
         for query in queries:
             if 'FROM "reconciliation_campaigninventory"' in query["sql"] or 'FROM "reconciliation_campaignsageentry"' in query["sql"]:
                 self.assertIn("LIMIT 1", query["sql"])

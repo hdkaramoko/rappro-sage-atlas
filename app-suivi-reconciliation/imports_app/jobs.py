@@ -1,6 +1,7 @@
 """Runners JSONL : staging PostgreSQL durable et compatibilité locale SQLite."""
 
 import contextlib
+import logging
 import os
 import subprocess
 import sys
@@ -23,6 +24,11 @@ from .models import MatchingJob
 from .progress import ImportProgress, read_progress_file
 
 _worker_state = threading.local()
+logger = logging.getLogger(__name__)
+
+
+class WorkerSessionLost(RuntimeError):
+    """La tentative doit s'arrêter ; seul un nouveau propriétaire peut reprendre."""
 
 
 def job_directory(job):
@@ -30,10 +36,16 @@ def job_directory(job):
 
 
 def read_progress(job):
-    """Lit les compteurs durables ; les anciens jobs gardent le suivi sur disque."""
+    """Sépare le checkpoint durable de la progression provisoire du propriétaire."""
     if job.protocol_version:
-        return {"phase": job.phase, "completed": sum(job.checkpoint.get("counts", {}).values()),
-                "durable": True}
+        durable = {"phase": job.phase, "completed": sum(job.checkpoint.get("counts", {}).values()),
+                   "durable": True}
+        live = read_progress_file(job_directory(job))
+        if (job.state == "IMPORTING" and job.generation is not None
+                and live.get("generation") == str(job.generation)):
+            return {**live, "durable": live.get("durable", False),
+                    "checkpoint_completed": durable["completed"]}
+        return durable
     return read_progress_file(job_directory(job))
 
 
@@ -110,8 +122,13 @@ def worker_lock():
         finally:
             try:
                 if connection.connection is _worker_state.session:
-                    with connection.cursor() as cursor:
-                        cursor.execute("SELECT pg_advisory_unlock(%s)", [734129826])
+                    try:
+                        with connection.cursor() as cursor:
+                            cursor.execute("SELECT pg_advisory_unlock(%s)", [734129826])
+                    except DatabaseError:
+                        # Fermer libère aussi le verrou ; ne pas masquer l'erreur initiale.
+                        logger.warning("Connexion perdue pendant la libération du verrou worker", exc_info=True)
+                        connection.close()
             finally:
                 _worker_state.active = False
                 _worker_state.session = None
@@ -144,12 +161,15 @@ def assert_worker_session():
     if connection.vendor != "postgresql":
         return
     if not getattr(_worker_state, "active", False) or connection.connection is not _worker_state.session:
-        raise RuntimeError("Session du verrou perdue : arrêt du worker avant toute écriture.")
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' "
-                       "AND pid=pg_backend_pid() AND classid=0 AND objid=734129826 AND granted)")
-        if not cursor.fetchone()[0]:
-            raise RuntimeError("Verrou du worker perdu.")
+        raise WorkerSessionLost("Session du verrou perdue : arrêt du worker avant toute écriture.")
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' "
+                           "AND pid=pg_backend_pid() AND classid=0 AND objid=734129826 AND granted)")
+            if not cursor.fetchone()[0]:
+                raise WorkerSessionLost("Verrou du worker perdu.")
+    except DatabaseError as exc:
+        raise WorkerSessionLost("Session du verrou inaccessible : arrêt de la tentative.") from exc
 
 
 def run_job(job_id=None, resume=False, stop=None):
@@ -199,6 +219,7 @@ def run_job(job_id=None, resume=False, stop=None):
                         (directory / "heartbeat").touch()
                     pulse_stop.wait(10)
             except Exception:
+                logger.exception("Heartbeat indisponible pour l'import %s", job.pk)
                 stop.set()  # Une télémétrie perdue interdit de continuer sans contrôle.
             finally:
                 close_old_connections()
@@ -211,7 +232,7 @@ def run_job(job_id=None, resume=False, stop=None):
         job.save(update_fields=["generation", "attempts", "resumed_at", "heartbeat_at"])
         thread = threading.Thread(target=pulse, daemon=True)
         thread.start()
-        progress = ImportProgress(directory)
+        progress = ImportProgress(directory, generation=job.generation)
         try:
             job.state = "IMPORTING"
             job.error = ""

@@ -12,6 +12,69 @@ ensuite en arrière-plan.
 
 ## Déploiement
 
+### PostgreSQL 18 local pour les tests
+
+Depuis la racine du dépôt, avec Docker Desktop démarré :
+
+```powershell
+docker compose -f compose.test.yml up -d --wait
+.venv/Scripts/python.exe -m examples.run_postgresql_tests check
+.venv/Scripts/python.exe -m examples.run_postgresql_tests migrate
+.venv/Scripts/python.exe -m examples.run_postgresql_tests test
+.venv/Scripts/python.exe -m examples.run_postgresql_tests benchmark
+```
+
+Le conteneur utilise uniquement `127.0.0.1:55438`, la base `imports_local`,
+l'utilisateur `imports_local` et le mot de passe de développement
+`imports_local_only`. Son volume `rappro-imports-local-test_postgres18-test`
+est indépendant des bases déployées. Le montage `/var/lib/postgresql`
+correspond à l'organisation de l'[image officielle PostgreSQL 18](https://github.com/docker-library/docs/blob/master/postgres/README.md).
+
+Le lanceur configure explicitement `config.import_test_settings` et vérifie
+`connection.vendor`, la version 18, le port et le nom de base. Il transmet
+les paramètres locaux aux sous-processus sans modifier le `.env` ni les
+variables du terminal. Les tests créent puis suppriment `test_imports_local` ;
+le benchmark utilise séparément `benchmark_imports_local`. Ces deux noms sont
+réservés à ces outils. `imports_local` conserve ses migrations et ses données
+locales entre deux démarrages.
+
+Les tests reprennent la sélection du workflow `imports-postgresql.yml` et
+ajoutent les validations automatiques, le cadrage et les actions métier.
+Une sélection ciblée reste possible :
+
+```powershell
+.venv/Scripts/python.exe -m examples.run_postgresql_tests test imports_app.test_resumable
+```
+
+Le benchmark compare la fonction d'absences réelle au code d'avant correctif,
+extrait d'une révision Git fixe. Il utilise les modèles, migrations, index et
+lots de 500 réels, avec 10 % d'absences, des JSON synthétiques et trois
+répétitions alternées. Il vérifie les données puis annule chaque mesure pour
+préserver les mêmes conditions. Il mesure cette phase, sans promettre un gain
+identique sur l'import complet. Les requêtes pathologiques sont bornées par
+une limite globale de 60 secondes ; un dépassement est rapporté comme une
+borne inférieure, jamais comme une durée d'exécution complète.
+
+Pour ne mesurer que certains volumes :
+
+```powershell
+.venv/Scripts/python.exe -m examples.run_postgresql_tests benchmark 50000 300000
+```
+
+Les variables `IMPORT_BENCHMARK_DEADLINE`, `IMPORT_BENCHMARK_REPETITIONS`,
+`IMPORT_BENCHMARK_REPORT` et `IMPORT_BENCHMARK_BASELINE` permettent de changer
+la limite, le nombre de répétitions, le nom du JSON sous `prompts` et la révision
+de référence. Les journaux sont dans `prompts/audit_postgresql18_*_latest.log`.
+Exécuter les tests et les benchmarks séparément pour ne pas biaiser les mesures.
+
+Pour arrêter l'environnement en conservant le volume :
+
+```powershell
+docker compose -f compose.test.yml stop
+```
+
+### Paramètres des environnements déployés
+
 - Renseigner `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`
   et `POSTGRES_PORT`, puis exécuter `python manage.py migrate`.
 - Définir `DJANGO_DEBUG=False` (la variable `DEBUG` seule n'est pas utilisée).

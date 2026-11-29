@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections, connection, DatabaseError
 
-from imports_app.jobs import run_job
+from imports_app.jobs import WorkerSessionLost, run_job
 from imports_app.models import MatchingJob
 
 
@@ -30,8 +30,9 @@ class Command(BaseCommand):
                     if job_id:
                         job = MatchingJob.objects.get(pk=job_id)
                         self.stdout.write(f"Import {job.pk} : {job.state} ; {job.committed_batches} lots ; {job.error}")
-                except (OSError, DatabaseError) as exc:
+                except (OSError, DatabaseError, WorkerSessionLost) as exc:
                     self.stderr.write(f"Worker indisponible : {exc}")
+                    connection.close()  # La prochaine tentative doit acquérir sa propre session/verrou.
                 finally:
                     close_old_connections()
                 stop.wait(max(1, options["poll_seconds"]))

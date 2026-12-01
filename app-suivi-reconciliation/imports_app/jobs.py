@@ -22,6 +22,7 @@ from reconciliation.review_import import import_bundle
 
 from .models import MatchingJob
 from .progress import ImportProgress, read_progress_file
+from .storage import artifact, s3_enabled, ObjectProgress, object_progress, object_log
 
 _worker_state = threading.local()
 logger = logging.getLogger(__name__)
@@ -40,13 +41,13 @@ def read_progress(job):
     if job.protocol_version:
         durable = {"phase": job.phase, "completed": sum(job.checkpoint.get("counts", {}).values()),
                    "durable": True}
-        live = read_progress_file(job_directory(job))
+        live = object_progress(job) if s3_enabled(job) else read_progress_file(job_directory(job))
         if (job.state == "IMPORTING" and job.generation is not None
                 and live.get("generation") == str(job.generation)):
             return {**live, "durable": live.get("durable", False),
                     "checkpoint_completed": durable["completed"]}
         return durable
-    return read_progress_file(job_directory(job))
+    return object_progress(job) if s3_enabled(job) else read_progress_file(job_directory(job))
 
 
 def launch(job):
@@ -83,6 +84,12 @@ def launch(job):
 
 
 def log_tail(job, limit=24000):
+    if s3_enabled(job):
+        try:
+            return object_log(job)[-limit:]
+        except Exception:
+            logger.exception("Journal S3 inaccessible pour %s", job.pk)
+            return "Journal S3 temporairement inaccessible. " + job.error
     path = job_directory(job) / "import.log"
     if not path.exists():
         return "Le journal apparaîtra au démarrage de l’import."
@@ -232,7 +239,7 @@ def run_job(job_id=None, resume=False, stop=None):
         job.save(update_fields=["generation", "attempts", "resumed_at", "heartbeat_at"])
         thread = threading.Thread(target=pulse, daemon=True)
         thread.start()
-        progress = ImportProgress(directory, generation=job.generation)
+        progress = ObjectProgress(job) if s3_enabled(job) else ImportProgress(directory, generation=job.generation)
         try:
             job.state = "IMPORTING"
             job.error = ""
@@ -240,7 +247,7 @@ def run_job(job_id=None, resume=False, stop=None):
             assert_worker_session()
             job.save(update_fields=["state", "error", "phase"])
             progress("Vérification du fichier")
-            path = directory / "propositions.jsonl"
+            path = artifact(job, "propositions.jsonl")
             header, ending, size, digest, seconds = verify_source(path, job, stop)
             job.file_hash, job.source_size = digest, size
             job.checkpoint = {**job.checkpoint, "last_validation_seconds": round(seconds, 3)}
@@ -273,7 +280,7 @@ def run_job(job_id=None, resume=False, stop=None):
                         job.state = "DUPLICATE"
                     else:
                         job.groups_imported = import_bundle(
-                            directory / "propositions.jsonl", job=job, progress=progress
+                            path, job=job, progress=progress
                         )
                         job.state = "SUCCESS"
                     job.active = False
@@ -281,6 +288,7 @@ def run_job(job_id=None, resume=False, stop=None):
                     assert_worker_session()
                     job.save()
         except Exception as exc:
+            logger.exception("Échec de l'import %s", job.pk)
             try:
                 with (directory / "worker.log").open("a", encoding="utf-8") as log:
                     traceback.print_exc(file=log)
@@ -313,6 +321,8 @@ def run_job(job_id=None, resume=False, stop=None):
                 job.finished_at = None if job.state in {"INTERRUPTED", "RETRYABLE"} else timezone.now()
                 job.save()
         finally:
+            if s3_enabled(job):
+                progress(job.state, job.groups_imported, error=job.error)
             try:
                 with (directory / "import.log").open("a", encoding="utf-8") as log:
                     log.write(f"{job.state} : {job.groups_imported} groupes. {job.error}\n")

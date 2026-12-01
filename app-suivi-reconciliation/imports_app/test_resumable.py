@@ -371,6 +371,12 @@ django.setup()
 from imports_app.jobs import run_job
 from imports_app.progress import ImportProgress
 from imports_app import resumable
+from imports_app import storage
+if os.environ.get('IMPORT_TEST_S3_ENDPOINT'):
+    import boto3
+    storage.s3_client = lambda: boto3.client('s3',
+        endpoint_url=os.environ['IMPORT_TEST_S3_ENDPOINT'], region_name='us-east-1',
+        aws_access_key_id='testing', aws_secret_access_key='testing')
 marker = Path(os.environ['IMPORT_CRASH_MARKER'])
 def pause():
     marker.write_text('ready')
@@ -382,12 +388,15 @@ if os.environ['IMPORT_CRASH_WHEN'] == 'before':
         pause()
     resumable._stage_batch = batch
 else:
-    original = ImportProgress.__call__
+    from imports_app.models import MatchingJob
+    is_s3 = MatchingJob.objects.get(pk=os.environ['IMPORT_JOB_ID']).storage_backend == 's3'
+    progress_class = storage.ObjectProgress if is_s3 else ImportProgress
+    original = progress_class.__call__
     def progress(self, *args, **kwargs):
         original(self, *args, **kwargs)
         if kwargs.get('durable'):
             pause()
-    ImportProgress.__call__ = progress
+    progress_class.__call__ = progress
 run_job(os.environ['IMPORT_JOB_ID'])
 '''
         for when in ("before", "after"):

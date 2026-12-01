@@ -77,6 +77,8 @@ class MatchingJob(models.Model):
     bundle_name = models.CharField(max_length=255, blank=True)
     file_hash = models.CharField(max_length=64, blank=True, db_index=True)
     source_size = models.PositiveBigIntegerField(default=0)
+    storage_backend = models.CharField(max_length=16, default="filesystem")
+    storage_bucket = models.CharField(max_length=255, blank=True)
     protocol_version = models.PositiveSmallIntegerField(default=0)
     phase = models.CharField(max_length=80, blank=True)
     checkpoint = models.JSONField(default=dict, blank=True)

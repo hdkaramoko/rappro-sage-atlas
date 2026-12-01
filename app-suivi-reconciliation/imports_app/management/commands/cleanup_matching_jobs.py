@@ -11,6 +11,7 @@ from django.db import transaction
 
 from imports_app.jobs import job_directory, worker_lock
 from imports_app.models import MatchingJob
+from imports_app.storage import s3_enabled, delete_objects
 from reconciliation.models import Campaign
 
 
@@ -39,5 +40,7 @@ class Command(BaseCommand):
                             campaign.sage_inventory.all().delete()
                             campaign.delete()
                         job.identities.all().delete()
-                    if directory.exists():
+                    if s3_enabled(job):
+                        delete_objects(job)
+                    elif directory.exists():
                         shutil.rmtree(directory)

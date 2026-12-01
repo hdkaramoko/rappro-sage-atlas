@@ -562,10 +562,15 @@ class CampaignGlobalControl(models.Model):
         self.current_state = result.get("state", "INDETERMINE")
         self.odg_rule = result.get("odg", {}).get("rule") if result.get("auto_validated") else None
         self.odg_retired = result.get("odg_retired", False)
+        if self.odg_retired:
+            self.has_pending = False
+            self.sage_incomplete_count = 0
         if self.has_pending is None:
             self.has_pending = False
         if kwargs.get("update_fields") is not None:
             kwargs["update_fields"] = set(kwargs["update_fields"]) | {"current_state", "has_pending", "odg_rule", "odg_retired"}
+            if self.odg_retired:
+                kwargs["update_fields"].add("sage_incomplete_count")
         return super().save(*args, **kwargs)
 
     class Meta:

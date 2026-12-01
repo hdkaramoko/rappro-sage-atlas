@@ -111,11 +111,16 @@ def apply_odg_cascade(campaign, *, progress=None):
                 continue
             control.current_data, control.current_state = data, data["state"]
             control.odg_retired = data.get("odg_retired", False)
+            control.odg_rule = data.get("odg", {}).get("rule") if data.get("auto_validated") else None
+            if control.odg_retired:
+                control.has_pending = False
+                control.sage_incomplete_count = 0
             control.current_version += 1
             control.current_updated_at = timezone.now()
             updates.append(control)
         CampaignGlobalControl.objects.bulk_update(updates,
-            ["current_data", "current_state", "current_version", "current_updated_at", "odg_retired"], batch_size=500)
+            ["current_data", "current_state", "current_version", "current_updated_at", "odg_retired",
+             "odg_rule", "has_pending", "sage_incomplete_count"], batch_size=500)
         totals["matched"] += sum(s["matched"] for s in result["stages"])
         totals["unmatched"] += len(result["unmatched"])
         totals["protected"] += len(result["protected"])

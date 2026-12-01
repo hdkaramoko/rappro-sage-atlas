@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -17,7 +18,7 @@ from reconciliation_contract.sage_inventory import CAPABILITY, exclusion_policy,
 from accounts.models import User
 from projects.models import Project
 from .accounting import refresh_project
-from .business import confirm_inventory_link, correct_inventory
+from .business import cancel_inventory_link, confirm_inventory_link, correct_inventory, recalculate
 from .global_control import campaign_controls, initialize_controls
 from .models import Campaign, CampaignInventory, CampaignSageEntry, LineReview, ManualAllocation
 from .odg import apply_odg_cascade
@@ -54,6 +55,111 @@ class OdgTests(TestCase):
     def activate(self):
         initialize_controls(self.campaign)
         return apply_odg_cascade(self.campaign)
+
+    def test_empty_ods_controls_are_retired_after_odg_cascade(self):
+        source = self.source(party="", label="")
+        entry = self.entry(party="NA", label="")
+        source_data, entry_data = source.data, entry.data
+        initialize_controls(self.campaign)
+        originals = {c.key: c.data for c in self.campaign.global_controls.all()}
+        self.campaign.global_controls.update(has_pending=True, sage_incomplete_count=1)
+        result = apply_odg_cascade(self.campaign)
+        self.assertEqual(result["matched"], 1)
+        for key, initial in originals.items():
+            control = self.campaign.global_controls.get(key=key)
+            self.assertEqual(control.data, initial)
+            self.assertTrue(control.current_data["odg_retired"])
+            self.assertTrue(control.odg_retired)
+            self.assertFalse(control.has_pending)
+            self.assertEqual(control.sage_incomplete_count, 0)
+            self.assertEqual(control.current_data["atlas_count"], 0)
+            self.assertEqual(control.current_data["sage_count"], 0)
+            self.assertFalse(control.current_data["auto_validated"])
+            self.assertEqual(control.current_data["signature"], digest({
+                k: v for k, v in control.current_data.items() if k != "signature"}))
+        source.refresh_from_db()
+        entry.refresh_from_db()
+        self.assertEqual((source.data, entry.data), (source_data, entry_data))
+        self.assertEqual(source.control_key, entry.control_key)
+        self.assertEqual(len(list(campaign_controls(self.campaign))), 1)
+        accounting = refresh_project(self.campaign, "P")
+        self.assertEqual((accounting.atlas, accounting.sage), (Decimal("100"), Decimal("100")))
+        self.assertEqual(self.campaign.accounting_groups.count(), 1)
+        versions = dict(self.campaign.global_controls.values_list("key", "current_version"))
+        self.assertEqual(apply_odg_cascade(self.campaign), result)
+        self.assertEqual(dict(self.campaign.global_controls.values_list("key", "current_version")), versions)
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("reconciliation:reviews"), {"view": "controls"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["page"].paginator.object_list.filter(key__in=originals).exists())
+
+    def test_partially_consumed_control_keeps_residual_atlas_amount(self):
+        source = self.source()
+        self.source("B", "20")
+        self.entry()
+        old_key = source.control_key
+        self.assertEqual(self.activate()["matched"], 1)
+        residual = self.campaign.global_controls.get(key=old_key)
+        self.assertFalse(residual.odg_retired)
+        self.assertEqual(residual.current_data["atlas_count"], 1)
+        self.assertEqual(Decimal(residual.current_data["accounted_total"]), Decimal("20"))
+        accounting = refresh_project(self.campaign, "P")
+        self.assertEqual((accounting.atlas, accounting.sage), (Decimal("120"), Decimal("100")))
+
+    def test_partially_consumed_control_keeps_residual_sage_amount(self):
+        self.source()
+        entry = self.entry()
+        self.entry("2", "20")
+        self.assertEqual(self.activate()["matched"], 1)
+        residual = self.campaign.global_controls.get(key=entry.control_key)
+        self.assertFalse(residual.odg_retired)
+        self.assertEqual(residual.current_data["sage_count"], 1)
+        self.assertEqual(Decimal(residual.current_data["sage_total"]), Decimal("20"))
+        accounting = refresh_project(self.campaign, "P")
+        self.assertEqual((accounting.atlas, accounting.sage), (Decimal("100"), Decimal("120")))
+
+    def test_manual_ods_link_retires_empty_key_and_cancellation_reactivates_it(self):
+        source = self.source(document="ODS001", label="")
+        entry = self.entry(document="ODS002", label="Choisie")
+        initialize_controls(self.campaign)
+        initial = self.campaign.global_controls.get(key=source.control_key).data
+        confirm_inventory_link(source.pk, self.user, entry_ids=[entry.pk], comment="Association ODS",
+                               expected_version=0)
+        old = self.campaign.global_controls.get(key=source.control_key)
+        self.assertEqual(old.data, initial)
+        self.assertTrue(old.odg_retired)
+        projected = {data["key"]: data for data in campaign_controls(self.campaign)}
+        self.assertTrue(projected[source.control_key]["odg_retired"])
+        version = old.current_version
+        recalculate(self.campaign, {source.control_key})
+        old.refresh_from_db()
+        self.assertEqual(old.current_version, version)
+        accounting = refresh_project(self.campaign, "P")
+        self.assertEqual((accounting.atlas, accounting.sage), (Decimal("100"), Decimal("100")))
+        cancel_inventory_link(source.pk, self.user, comment="Annulation", expected_version=1)
+        old.refresh_from_db()
+        self.assertFalse(old.odg_retired)
+        self.assertEqual(old.current_data["atlas_count"], 1)
+        self.assertFalse(ManualAllocation.objects.filter(active=True).exists())
+        self.assertEqual(list(campaign_controls(self.campaign, keys=["0" * 64])), [])
+
+    def test_interrupted_cascade_rolls_back_rekeying_and_can_be_retried(self):
+        source = self.source(party="", label="")
+        original_key = source.control_key
+        entry = self.entry(party="NA", label="")
+        initialize_controls(self.campaign)
+        originals = list(self.campaign.global_controls.order_by("key").values("key", "data", "current_data"))
+        with patch("reconciliation.global_control.campaign_controls", side_effect=RuntimeError("Interruption")):
+            with self.assertRaisesRegex(RuntimeError, "Interruption"):
+                apply_odg_cascade(self.campaign)
+        source.refresh_from_db()
+        entry.refresh_from_db()
+        self.campaign.refresh_from_db()
+        self.assertEqual(source.control_key, original_key)
+        self.assertEqual(entry.control_key, entry.data["control_key"])
+        self.assertNotIn("odg_policy", self.campaign.metadata)
+        self.assertEqual(list(self.campaign.global_controls.order_by("key").values("key", "data", "current_data")), originals)
+        self.assertEqual(apply_odg_cascade(self.campaign)["matched"], 1)
 
     def test_collective_three_rules_cadrage_dashboard_and_ods_unchanged(self):
         a = self.source()

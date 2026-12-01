@@ -49,4 +49,6 @@ jobs:
           imports_app.test_jobs imports_app.test_postgres_import imports_app.test_progress
           imports_app.test_storage
           reconciliation.test_campaigns reconciliation.test_multiples
+          reconciliation.test_odg reconciliation.test_ods_labels reconciliation.test_ods_bap_filters
+          reconciliation.test_business reconciliation.test_accounting
           --settings=config.import_test_settings --noinput

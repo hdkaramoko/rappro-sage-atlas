@@ -15,6 +15,7 @@ LABELS = [
     "imports_app.test_postgres_import", "imports_app.test_progress", "reconciliation.test_campaigns",
     "reconciliation.test_multiples", "reconciliation.test_auto_validation",
     "reconciliation.test_accounting", "reconciliation.test_business",
+    "reconciliation.test_odg", "reconciliation.test_ods_labels", "reconciliation.test_ods_bap_filters",
 ]
 CHECK = """
 import json
@@ -41,7 +42,7 @@ def main():
                    "IMPORT_TEST_POSTGRES": "1", "IMPORT_TEST_HOST": "127.0.0.1",
                    "IMPORT_TEST_PORT": "55438", "IMPORT_TEST_DB": "imports_local",
                    "IMPORT_TEST_USER": "imports_local", "IMPORT_TEST_PASSWORD": "imports_local_only",
-                   "PYTHONIOENCODING": "utf-8"}
+                   "PYTHONIOENCODING": "utf-8", "MATCHING_STORAGE_BACKEND": "filesystem"}
     manage = [sys.executable, str(ROOT / "app-suivi-reconciliation/manage.py")]
     subprocess.run([*manage, "shell", "-c", CHECK], env=environment, cwd=ROOT, check=True)
     if args.action == "check":

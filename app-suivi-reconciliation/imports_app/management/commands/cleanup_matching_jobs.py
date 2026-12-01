@@ -41,6 +41,14 @@ class Command(BaseCommand):
                             campaign.delete()
                         job.identities.all().delete()
                     if s3_enabled(job):
-                        delete_objects(job)
+                        delete_objects(job, preserve_logs=True)
                     elif directory.exists():
-                        shutil.rmtree(directory)
+                        for item in directory.iterdir():
+                            if item.name in {"import.log", "worker.log", "tentatives.jsonl"}:
+                                continue
+                            if item.is_dir() and not item.is_symlink():
+                                shutil.rmtree(item)
+                            else:
+                                item.unlink()
+                        if not any(directory.iterdir()):
+                            directory.rmdir()

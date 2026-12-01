@@ -2,21 +2,23 @@
 
 import errno
 import hashlib
+import logging
 import os
 import shutil
 from functools import wraps
 
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .cancellation import finish_cancelled
 from .forms import MatchingUploadForm
 from .jobs import job_directory, launch, log_tail, read_progress, stalled, worker_lock
 from .models import MatchingJob
@@ -148,11 +150,16 @@ def detail(request, pk):
             else None,
             "progress": read_progress(job),
             "log": log_tail(job),
-            "stalled": stalled(job),
+            "stalled": stalled(job) and not job.cancel_requested_at,
             "has_log": s3_enabled(job) or artifact(job, "import.log").is_file(),
             "has_trace": not s3_enabled(job) and artifact(job, "tentatives.jsonl").is_file(),
-            "can_resume": job.state in {"RETRYABLE", "INTERRUPTED"} or stalled(job) and job.state == "IMPORTING",
-            "can_abandon": job.state not in {"SUCCESS", "DUPLICATE", "ABANDONED"},
+            "can_resume": not job.cancel_requested_at and (
+                job.state in {"RETRYABLE", "INTERRUPTED"}
+                or stalled(job) and job.state == "IMPORTING"
+            ),
+            "can_abandon": not job.cancel_requested_at and job.state not in {
+                "SUCCESS", "DUPLICATE", "ABANDONED"
+            },
         },
     )
 
@@ -164,6 +171,8 @@ def resume(request, pk):
         # Le heartbeat ne suffit jamais : seul le verrou autorise la transition.
         with worker_lock(), transaction.atomic():
             job = get_object_or_404(MatchingJob.objects.select_for_update(), pk=pk)
+            if job.cancel_requested_at:
+                raise ValueError("Un import abandonné ne peut plus être repris.")
             if job.state not in {"RETRYABLE", "INTERRUPTED", "IMPORTING", "MATCHING"}:
                 raise ValueError("Ce traitement n'est pas reprenable.")
             from .resumable import PROTOCOL
@@ -187,14 +196,31 @@ def abandon(request, pk):
         messages.error(request, "Confirmez explicitement l'abandon de l'import.")
         return redirect("imports:detail", pk=pk)
     try:
-        with worker_lock(), transaction.atomic():
+        with transaction.atomic():
             job = get_object_or_404(MatchingJob.objects.select_for_update(), pk=pk)
-            if job.state in {"SUCCESS", "DUPLICATE", "ABANDONED"}:
+            if job.state == "ABANDONED":
+                return redirect("imports:detail", pk=pk)
+            if job.state in {"SUCCESS", "DUPLICATE"}:
                 raise ValueError("Ce traitement est déjà terminé.")
-            job.state, job.active, job.finished_at = "ABANDONED", False, timezone.now()
-            job.save(update_fields=["state", "active", "finished_at"])
+            if not job.cancel_requested_at:
+                job.cancel_requested_at = timezone.now()
+                job.save(update_fields=["cancel_requested_at"])
+                logging.getLogger(__name__).info(
+                    "Abandon demandé : import=%s administrateur=%s", pk, request.user.pk
+                )
+        # La demande est déjà commitée. Si aucun worker ne tourne, confirmer l'arrêt.
+        try:
+            with worker_lock():
+                finish_cancelled(job)
+        except OSError:
+            pass
+        messages.success(request, "Demande d'abandon enregistrée.")
     except (OSError, ValueError) as exc:
         messages.error(request, str(exc))
+    except DatabaseError:
+        logging.getLogger(__name__).exception("Enregistrement de l'abandon impossible : %s", pk)
+        messages.error(request, "La demande d'abandon n'a pas pu être confirmée. "
+                       "Actualisez le suivi puis réessayez.")
     return redirect("imports:detail", pk=pk)
 
 

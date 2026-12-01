@@ -231,13 +231,15 @@ def object_log(job):
     return "\n".join(lines + [job.error])[-24000:]
 
 
-def delete_objects(job):
+def delete_objects(job, preserve_logs=False):
     """Only this UUID's prefix; paginated and safe to repeat."""
     client = s3_client()
     bucket = job.storage_bucket or settings.MATCHING_S3_BUCKET
     prefix = f"matching/{job.pk}/"
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
-        keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+        keys = [{"Key": item["Key"]} for item in page.get("Contents", [])
+                if not preserve_logs or not (item["Key"].startswith(prefix + "events/")
+                    or item["Key"] == prefix + "import.log")]
         if keys:
             result = client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
             if result.get("Errors"):

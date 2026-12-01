@@ -18,6 +18,7 @@ from reconciliation_contract.ods_party import party_context
 
 from reconciliation.models import Campaign, CampaignDepartment
 from .models import ImportIdentity, MatchingJob
+from .cancellation import check_cancelled
 
 PROTOCOL = 1
 PUBLICATION_PHASE = "Finalisation et publication atomiques"
@@ -55,6 +56,7 @@ def assert_owner(job, stop=None):
     """La session ayant acquis le verrou ne doit jamais être remplacée en silence."""
     from .jobs import assert_worker_session
     assert_worker_session()
+    check_cancelled(job)
     if stop is not None and stop.is_set():
         raise InterruptedImport("Arrêt demandé ; reprise au dernier checkpoint validé.")
     if not MatchingJob.objects.filter(pk=job.pk, generation=job.generation, active=True).exists():
@@ -72,6 +74,8 @@ def verify_source(path, job, stop=None):
     header, ending, size = None, None, 0
     with path.open("rb") as source:
         for number, raw in enumerate(source, 1):
+            if number % 256 == 1:
+                check_cancelled(job)
             if stop is not None and stop.is_set():
                 raise InterruptedImport("Arrêt pendant la vérification de la source.")
             raw_hash.update(raw)
@@ -302,6 +306,9 @@ def staged_postgres_import(path, job, header, progress, stop=None):
         with path.open(encoding="utf-8") as source:
             source.readline()
             count = import_campaign(header, source, job=job, progress=publication_progress, prepared=campaign)
+        assert_owner(job, stop)
+        # La demande et le commit final sont ordonnés par ce verrou court.
+        MatchingJob.objects.select_for_update().get(pk=job.pk)
         assert_owner(job, stop)
         job.groups_imported, job.state, job.active = count, "SUCCESS", False
         job.finished_at, job.phase = timezone.now(), "Publication terminée"

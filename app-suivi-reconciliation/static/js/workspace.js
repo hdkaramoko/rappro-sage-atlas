@@ -40,5 +40,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('upload-notice').hidden = false;
   });
   const refresh = document.querySelector('[data-refresh-ms]');
-  if (refresh) window.setTimeout(() => window.location.reload(), Number(refresh.dataset.refreshMs));
+  const abandonDialog = document.querySelector('.abandon-dialog');
+  const abandonOpen = document.querySelector('[data-abandon-open]');
+  abandonOpen?.addEventListener('click', () => abandonDialog.showModal());
+  document.querySelector('[data-abandon-close]')?.addEventListener('click', () => abandonDialog.close());
+  abandonDialog?.addEventListener('close', () => abandonOpen.focus());
+  document.querySelector('[data-abandon-form]')?.addEventListener('submit', event => {
+    if (event.currentTarget.dataset.submitting) { event.preventDefault(); return; }
+    event.currentTarget.dataset.submitting = 'true';
+    event.currentTarget.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  });
+  if (refresh) {
+    const timer = window.setInterval(() => {
+      if (!abandonDialog?.open) { window.clearInterval(timer); window.location.reload(); }
+    }, Number(refresh.dataset.refreshMs));
+  }
 });

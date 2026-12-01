@@ -66,6 +66,56 @@ class ResumableImportTests(TransactionTestCase):
             header, *_ = verify_source(path, job)
             staged_postgres_import(path, job, header, progress)
 
+    def test_cancel_between_batches_and_restart_never_publishes(self):
+        from .cancellation import ImportCancelled
+        from django.utils import timezone
+        job, path = self.job()
+
+        def cancel(*args, **kwargs):
+            MatchingJob.objects.filter(pk=job.pk).update(cancel_requested_at=timezone.now())
+
+        with self.assertRaises(ImportCancelled):
+            self.execute(job, path, cancel)
+        stage = Campaign.all_objects.get(job=job)
+        self.assertEqual(stage.inventory.count(), 2)
+        self.assertFalse(Campaign.objects.exists())
+        self.assertEqual(run_job(), job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "ABANDONED")
+        self.assertFalse(job.active)
+        self.assertIsNone(run_job())
+        run_job(job.pk, resume=True)
+        self.assertFalse(Campaign.objects.exists())
+
+    def test_cancel_before_publication_preserves_previous_campaign_and_reviews(self):
+        from .cancellation import ImportCancelled
+        from .resumable import PUBLICATION_PHASE
+        from django.utils import timezone
+        first, first_path = self.job(self.records(2))
+        self.execute(first, first_path)
+        previous = Campaign.objects.get(is_current=True)
+        LineReview.objects.update(state="VALIDATED", comment="Validation manuelle à conserver")
+        before = list(LineReview.objects.order_by("pk").values())
+        job, path = self.job()
+
+        def cancel(phase, *args, **kwargs):
+            if phase == PUBLICATION_PHASE:
+                MatchingJob.objects.filter(pk=job.pk).update(cancel_requested_at=timezone.now())
+
+        with self.assertRaises(ImportCancelled):
+            self.execute(job, path, cancel)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, previous.pk)
+        self.assertEqual(list(LineReview.objects.order_by("pk").values()), before)
+        self.assertFalse(Campaign.all_objects.get(job=job).published)
+
+    def test_cancel_during_source_verification(self):
+        from .cancellation import ImportCancelled
+        from django.utils import timezone
+        job, path = self.job()
+        MatchingJob.objects.filter(pk=job.pk).update(cancel_requested_at=timezone.now())
+        with self.assertRaises(ImportCancelled):
+            verify_source(path, job)
+
     def test_committed_batch_survives_and_rollback_does_not_advance_checkpoint(self):
         job, path = self.job()
         def crash(*args, **kwargs):
@@ -287,6 +337,44 @@ class ResumableImportTests(TransactionTestCase):
 
 @skipUnless(connection.vendor == "postgresql", "PostgreSQL réel requis")
 class PostgreSQLRunnerTests(ResumableImportTests):
+    def test_http_cancel_during_long_publication_rolls_back_without_waiting_for_worker(self):
+        from accounts.models import User
+        from django.test import Client
+        from django.urls import reverse
+        from reconciliation.accounting import prepare_campaign
+
+        admin = User.objects.create_user("cancel-admin", is_staff=True)
+        job, path = self.job()
+        errors = []
+
+        def request_cancel():
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(admin)
+                response = client.post(reverse("imports:abandon", args=[job.pk]), {"confirm": "yes"})
+                self.assertEqual(response.status_code, 302)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def long_calculation(*args, **kwargs):
+            thread = threading.Thread(target=request_cancel)
+            thread.start()
+            thread.join(timeout=5)
+            self.assertFalse(thread.is_alive(), "La requête d'abandon attend le worker")
+            if errors:
+                raise errors[0]
+            return prepare_campaign(*args, **kwargs)
+
+        with patch("reconciliation.accounting.prepare_campaign", side_effect=long_calculation):
+            run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "ABANDONED")
+        self.assertFalse(Campaign.objects.exists())
+        self.assertFalse(LineReview.objects.exists())
+
     def test_terminated_backend_rolls_back_batch_and_new_owner_resumes(self):
         from .jobs import WorkerSessionLost
 

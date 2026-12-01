@@ -20,9 +20,10 @@ from django.utils import timezone
 from reconciliation.models import Campaign
 from reconciliation.review_import import import_bundle
 
+from .cancellation import ImportCancelled, check_cancelled, finish_cancelled
 from .models import MatchingJob
 from .progress import ImportProgress, read_progress_file
-from .storage import artifact, s3_enabled, ObjectProgress, object_progress, object_log
+from .storage import ObjectProgress, artifact, object_log, object_progress, s3_enabled
 
 _worker_state = threading.local()
 logger = logging.getLogger(__name__)
@@ -181,20 +182,37 @@ def assert_worker_session():
 
 def run_job(job_id=None, resume=False, stop=None):
     """Exécute au plus un job éligible ; retourne son UUID ou None si file vide."""
-    from .resumable import InterruptedImport, IncompatibleImport, staged_postgres_import, verify_source
+    from .resumable import (
+        IncompatibleImport,
+        InterruptedImport,
+        staged_postgres_import,
+        verify_source,
+    )
 
     stop = stop if stop is not None else threading.Event()
     automatic = job_id is None
     with worker_lock():
         if job_id is None:
             resume = True
-            eligible = MatchingJob.objects.filter(active=True, state__in=["QUEUED", "MATCHING", "IMPORTING", "INTERRUPTED", "RETRYABLE"])
-            eligible = eligible.filter(models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=timezone.now()))
+            pending_cancel = models.Q(cancel_requested_at__isnull=False) & ~models.Q(
+                state__in=["SUCCESS", "DUPLICATE", "ABANDONED"]
+            )
+            eligible = MatchingJob.objects.filter(
+                models.Q(active=True, state__in=[
+                    "QUEUED", "MATCHING", "IMPORTING", "INTERRUPTED", "RETRYABLE"
+                ]) | pending_cancel
+            ).filter(
+                pending_cancel | models.Q(next_attempt_at__isnull=True)
+                | models.Q(next_attempt_at__lte=timezone.now())
+            )
             job_id = eligible.order_by("created_at").values_list("pk", flat=True).first()
             if job_id is None:
                 return None
         job = MatchingJob.objects.get(pk=job_id)
         assert_worker_session()
+        if job.cancel_requested_at:
+            finish_cancelled(job)
+            return job.pk
         if automatic and job.attempts >= settings.MATCHING_MAX_ATTEMPTS and job.state != "QUEUED":
             MatchingJob.objects.filter(pk=job.pk).update(state="RETRYABLE", active=False,
                 error="Nombre maximal de tentatives atteint ; reprise manuelle nécessaire.")
@@ -212,11 +230,18 @@ def run_job(job_id=None, resume=False, stop=None):
             job.next_attempt_at = None
             job.save(update_fields=["active", "next_attempt_at"])
         pulse_stop = threading.Event()
+        # Le signal SIGTERM appartient à la boucle supervisée, pas à l'import.
+        cancel_seen = threading.Event()
 
         def pulse():
             close_old_connections()
             try:
                 while not pulse_stop.is_set():
+                    if MatchingJob.objects.filter(
+                        pk=job.pk, cancel_requested_at__isnull=False
+                    ).exists():
+                        cancel_seen.set()
+                        return
                     if connection.vendor == "postgresql":
                         updated = MatchingJob.objects.filter(pk=job.pk, generation=job.generation).update(heartbeat_at=timezone.now())
                         if not updated:
@@ -240,6 +265,15 @@ def run_job(job_id=None, resume=False, stop=None):
         thread = threading.Thread(target=pulse, daemon=True)
         thread.start()
         progress = ObjectProgress(job) if s3_enabled(job) else ImportProgress(directory, generation=job.generation)
+        raw_progress = progress
+
+        def progress(*args, **kwargs):
+            if cancel_seen.is_set():
+                raise ImportCancelled("Abandon demandé par un administrateur.")
+            if stop.is_set():
+                raise InterruptedImport("Arrêt demandé.")
+            raw_progress(*args, **kwargs)
+
         try:
             job.state = "IMPORTING"
             job.error = ""
@@ -276,6 +310,7 @@ def run_job(job_id=None, resume=False, stop=None):
                 # Compatibilité PostgreSQL et bases mémoire des tests.
                 with transaction.atomic():
                     assert_worker_session()
+                    check_cancelled(job)
                     if duplicate:
                         job.state = "DUPLICATE"
                     else:
@@ -286,7 +321,9 @@ def run_job(job_id=None, resume=False, stop=None):
                     job.active = False
                     job.finished_at = timezone.now()
                     assert_worker_session()
-                    job.save()
+                    MatchingJob.objects.select_for_update().get(pk=job.pk)
+                    check_cancelled(job)
+                    job.save(update_fields=["state", "active", "finished_at", "groups_imported"])
         except Exception as exc:
             logger.exception("Échec de l'import %s", job.pk)
             try:
@@ -303,7 +340,9 @@ def run_job(job_id=None, resume=False, stop=None):
             assert_worker_session()
             if job.generation != generation:
                 raise RuntimeError("Un autre worker détient ce traitement ; diagnostic non écrasé.") from exc
-            if job.state != "SUCCESS":
+            if job.cancel_requested_at and job.state not in {"SUCCESS", "DUPLICATE"}:
+                finish_cancelled(job)
+            elif job.state != "SUCCESS":
                 resumable = connection.vendor == "postgresql"
                 transient = isinstance(exc, (InterruptedImport, OSError, DatabaseError)) and not isinstance(exc, FileNotFoundError)
                 job.state = ("INTERRUPTED" if isinstance(exc, InterruptedImport) else "RETRYABLE") if resumable and transient else "FAILED"
@@ -319,10 +358,12 @@ def run_job(job_id=None, resume=False, stop=None):
                 job.active = can_retry
                 job.next_attempt_at = timezone.now() + timedelta(seconds=min(300, 10 * 2 ** min(job.attempts, 5))) if can_retry else None
                 job.finished_at = None if job.state in {"INTERRUPTED", "RETRYABLE"} else timezone.now()
-                job.save()
+                job.save(update_fields=[
+                    "state", "error", "active", "next_attempt_at", "finished_at"
+                ])
         finally:
             if s3_enabled(job):
-                progress(job.state, job.groups_imported, error=job.error)
+                raw_progress(job.state, job.groups_imported, error=job.error)
             try:
                 with (directory / "import.log").open("a", encoding="utf-8") as log:
                     log.write(f"{job.state} : {job.groups_imported} groupes. {job.error}\n")

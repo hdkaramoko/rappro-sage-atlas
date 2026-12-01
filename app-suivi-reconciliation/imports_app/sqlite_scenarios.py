@@ -80,6 +80,41 @@ class Scenarios(unittest.TestCase):
             self.path, directory=self.folder, progress=progress or (lambda *a, **k: None)
         )
 
+    def test_cancel_during_private_calculation_preserves_published_decisions(self):
+        from django.utils import timezone
+        from .cancellation import ImportCancelled
+
+        self.load()
+        previous = Campaign.objects.get(is_current=True)
+        line = LineReview.objects.first()
+        LineReview.objects.filter(pk=line.pk).update(
+            state="VALIDATED", comment="Validation à conserver"
+        )
+        records = [json.loads(row) for row in self.path.read_text(encoding="utf-8").splitlines()]
+        records[0]["name"] = "Campagne à abandonner"
+        self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
+        job = MatchingJob.objects.create(
+            bundle_name="input.jsonl", state="IMPORTING",
+            file_hash=hashlib.sha256(self.path.read_bytes()).hexdigest(),
+        )
+        before = list(LineReview.objects.order_by("pk").values())
+        requested = False
+
+        def cancel(phase, *args, **kwargs):
+            nonlocal requested
+            if phase == "Préparation et contrôles hors base métier":
+                # L'ORM du worker est redirigé vers la copie ; l'UI écrit sur la base réelle.
+                with sqlite3.connect(self.database) as live:
+                    live.execute("UPDATE imports_app_matchingjob SET cancel_requested_at=? WHERE id=?",
+                                 (timezone.now().isoformat(), job.pk.hex))
+                requested = True
+
+        with self.assertRaises(ImportCancelled):
+            staged_import(self.path, job=job, directory=self.folder, progress=cancel)
+        self.assertTrue(requested)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, previous.pk)
+        self.assertEqual(list(LineReview.objects.order_by("pk").values()), before)
+
     def test_inventory_only_projects_survive_publication(self):
         """Transfère tous les projets Atlas de la copie privée sans créer de portefeuille."""
         records = [json.loads(row) for row in self.path.read_text(encoding="utf-8").splitlines()]

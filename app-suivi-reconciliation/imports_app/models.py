@@ -53,6 +53,7 @@ class MatchingJob(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
     state = models.CharField(
         max_length=20,
         default="UPLOADING",
@@ -66,7 +67,7 @@ class MatchingJob(models.Model):
             ("FAILED", "Échec"),
             ("INTERRUPTED", "Interrompu"),
             ("RETRYABLE", "Échec reprenable"),
-            ("ABANDONED", "Abandonné"),
+            ("ABANDONED", "Import abandonné"),
         ],
     )
     active = models.BooleanField(default=True)
@@ -90,6 +91,11 @@ class MatchingJob(models.Model):
     resumed_at = models.DateTimeField(null=True, blank=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     generation = models.UUIDField(null=True, blank=True)
+
+    def get_state_display(self):
+        if self.cancel_requested_at and self.state not in {"SUCCESS", "DUPLICATE", "ABANDONED"}:
+            return "Abandon en cours"
+        return dict(self._meta.get_field("state").flatchoices).get(self.state, self.state)
 
     class Meta:
         ordering = ("-created_at",)

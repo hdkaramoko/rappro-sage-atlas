@@ -54,16 +54,20 @@ class JobActionTests(TransactionTestCase):
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.admin)
         self.assertEqual(csrf_client.post(self.url("resume")).status_code, 403)
+        self.assertEqual(
+            csrf_client.post(self.url("abandon"), {"confirm": "yes"}).status_code, 403
+        )
         self.client.force_login(User.objects.create_user("reader"))
         self.assertEqual(self.client.post(self.url("resume")).status_code, 403)
         self.assertEqual(self.client.post(self.url("abandon"), {"confirm": "yes"}).status_code, 403)
 
-    def test_active_worker_blocks_resume_and_abandon(self):
+    def test_active_worker_blocks_resume_but_accepts_abandon(self):
         with worker_lock():
             self.client.post(self.url("resume"))
             self.client.post(self.url("abandon"), {"confirm": "yes"})
         self.job.refresh_from_db()
         self.assertEqual(self.job.state, "RETRYABLE")
+        self.assertIsNotNone(self.job.cancel_requested_at)
 
     def test_abandon_requires_confirmation_and_preserves_source(self):
         self.client.post(self.url("abandon"))
@@ -74,6 +78,83 @@ class JobActionTests(TransactionTestCase):
         self.assertEqual(self.job.state, "ABANDONED")
         self.assertFalse(self.job.active)
         self.assertTrue((self.directory / "propositions.jsonl").exists())
+
+    def test_repeated_abandon_is_idempotent_and_resume_is_refused(self):
+        self.client.post(self.url("abandon"), {"confirm": "yes"})
+        self.job.refresh_from_db()
+        requested, finished = self.job.cancel_requested_at, self.job.finished_at
+        self.client.post(self.url("abandon"), {"confirm": "yes"})
+        self.client.post(self.url("resume"))
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.state, "ABANDONED")
+        self.assertEqual(self.job.cancel_requested_at, requested)
+        self.assertEqual(self.job.finished_at, finished)
+
+    def test_published_job_cannot_be_abandoned(self):
+        self.job.state = "SUCCESS"
+        self.job.save()
+        self.client.post(self.url("abandon"), {"confirm": "yes"})
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.state, "SUCCESS")
+        self.assertIsNone(self.job.cancel_requested_at)
+
+    def test_pending_cancel_hides_actions_and_displays_status(self):
+        self.job.cancel_requested_at = timezone.now()
+        self.job.save()
+        response = self.client.get(self.url("detail"))
+        self.assertContains(response, "Abandon en cours")
+        self.assertFalse(response.context["can_resume"])
+        self.assertFalse(response.context["can_abandon"])
+
+    def test_worker_confirms_pending_requests_after_restart_for_all_resumable_states(self):
+        from .jobs import run_job
+        for state in ("QUEUED", "IMPORTING", "INTERRUPTED", "RETRYABLE"):
+            with self.subTest(state=state):
+                self.job.state = state
+                self.job.cancel_requested_at = None
+                self.job.next_attempt_at = timezone.now() + timedelta(days=1)
+                self.job.save()
+                with worker_lock():
+                    self.client.post(self.url("abandon"), {"confirm": "yes"})
+                with patch("imports_app.resumable.verify_source") as verify:
+                    self.assertEqual(run_job(), self.job.pk)
+                    verify.assert_not_called()
+                self.job.refresh_from_db()
+                self.assertEqual(self.job.state, "ABANDONED")
+                self.assertFalse(self.job.active)
+                self.assertIsNone(self.job.next_attempt_at)
+
+    def test_cancellation_does_not_stop_the_supervised_worker(self):
+        import threading
+        from .jobs import run_job
+
+        self.job.state = "QUEUED"
+        self.job.save()
+        worker_stop = threading.Event()
+        native_thread = threading.Thread
+        with patch("imports_app.jobs.threading.Thread") as pulse:
+            def cancel_before_pulse():
+                MatchingJob.objects.filter(pk=self.job.pk).update(
+                    cancel_requested_at=timezone.now()
+                )
+                observer = native_thread(target=pulse.call_args.kwargs["target"])
+                observer.start()
+                observer.join(timeout=5)
+                self.assertFalse(observer.is_alive())
+            pulse.return_value.start.side_effect = cancel_before_pulse
+            run_job(self.job.pk, stop=worker_stop)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.state, "ABANDONED")
+        self.assertFalse(worker_stop.is_set())
+
+    def test_cleanup_keeps_diagnostic_logs(self):
+        (self.directory / "import.log").write_text("diagnostic", encoding="utf-8")
+        self.job.state = "ABANDONED"
+        self.job.finished_at = timezone.now() - timedelta(days=2)
+        self.job.save()
+        call_command("cleanup_matching_jobs", apply=True, stdout=StringIO())
+        self.assertTrue((self.directory / "import.log").exists())
+        self.assertFalse((self.directory / "propositions.jsonl").exists())
 
     def test_missing_source_incompatible_version_and_other_active_job(self):
         with patch("imports_app.views.launch") as launch:

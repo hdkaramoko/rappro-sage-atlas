@@ -9,7 +9,7 @@ from functools import wraps
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, connection, transaction
 from django.http import FileResponse
@@ -20,6 +20,7 @@ from django.views.decorators.http import require_POST
 from .forms import MatchingUploadForm
 from .jobs import job_directory, launch, log_tail, read_progress, stalled, worker_lock
 from .models import MatchingJob
+from .storage import artifact, s3_enabled, store_upload
 
 
 def administrator(view):
@@ -39,8 +40,11 @@ def index(request):
     if request.method == "POST" and form.is_valid():
         storage_error = ""
         try:
-            settings.MATCHING_JOB_ROOT.mkdir(parents=True, exist_ok=True)
-            available = shutil.disk_usage(settings.MATCHING_JOB_ROOT).free
+            if s3_enabled():
+                available = float("inf")
+            else:
+                settings.MATCHING_JOB_ROOT.mkdir(parents=True, exist_ok=True)
+                available = shutil.disk_usage(settings.MATCHING_JOB_ROOT).free
         except OSError as exc:
             available = 0
             storage_error = f"Stockage des imports inaccessible : {exc}"
@@ -58,11 +62,20 @@ def index(request):
                     job = MatchingJob.objects.create(
                         created_by=request.user,
                         bundle_name=form.cleaned_data["bundle"].name,
+                        storage_backend=settings.MATCHING_STORAGE_BACKEND,
+                        storage_bucket=settings.MATCHING_S3_BUCKET if s3_enabled() else "",
                     )
             except IntegrityError:
                 form.add_error(None, "Un autre traitement vient de démarrer. Actualisez la page.")
             else:
                 try:
+                    if s3_enabled():
+                        uploaded = form.cleaned_data["bundle"]
+                        store_upload(job, uploaded)
+                        job.state = "QUEUED"
+                        job.save(update_fields=["state", "file_hash", "source_size"])
+                        launch(job)
+                        return redirect("imports:detail", pk=job.pk)
                     directory = job_directory(job)
                     directory.mkdir(parents=True)
                     uploaded = form.cleaned_data["bundle"]
@@ -136,8 +149,8 @@ def detail(request, pk):
             "progress": read_progress(job),
             "log": log_tail(job),
             "stalled": stalled(job),
-            "has_log": (job_directory(job) / "import.log").is_file(),
-            "has_trace": (job_directory(job) / "tentatives.jsonl").is_file(),
+            "has_log": s3_enabled(job) or artifact(job, "import.log").is_file(),
+            "has_trace": not s3_enabled(job) and artifact(job, "tentatives.jsonl").is_file(),
             "can_resume": job.state in {"RETRYABLE", "INTERRUPTED"} or stalled(job) and job.state == "IMPORTING",
             "can_abandon": job.state not in {"SUCCESS", "DUPLICATE", "ABANDONED"},
         },
@@ -156,13 +169,13 @@ def resume(request, pk):
             from .resumable import PROTOCOL
             if job.protocol_version not in (0, PROTOCOL):
                 raise ValueError("Version incompatible ; restaurez une version applicative compatible.")
-            if not (job_directory(job) / "propositions.jsonl").is_file():
+            if not artifact(job, "propositions.jsonl").is_file():
                 raise ValueError("Source introuvable : restaurez le fichier original sur le volume d'import.")
             job.state, job.active, job.error = "QUEUED", True, ""
             job.next_attempt_at, job.finished_at = None, None
             job.save(update_fields=["state", "active", "error", "next_attempt_at", "finished_at"])
         launch(job)
-    except (OSError, ValueError, IntegrityError) as exc:
+    except (OSError, ValueError, IntegrityError, ValidationError) as exc:
         messages.error(request, str(exc))
     return redirect("imports:detail", pk=pk)
 
@@ -197,7 +210,11 @@ def download(request, pk, artifact):
 
     if artifact not in names or (job.active and artifact != "journal"):
         raise Http404
-    path = job_directory(job) / names[artifact]
+    from .storage import artifact as stored_artifact
+    if s3_enabled(job) and artifact == "journal":
+        from django.http import HttpResponse
+        return HttpResponse(log_tail(job), content_type="text/plain; charset=utf-8")
+    path = stored_artifact(job, names[artifact])
     if not path.is_file():
         raise Http404
     return FileResponse(path.open("rb"), as_attachment=True, filename=names[artifact])

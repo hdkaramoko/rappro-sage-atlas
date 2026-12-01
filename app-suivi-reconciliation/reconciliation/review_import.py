@@ -90,12 +90,13 @@ def import_bundle(path, *, job=None, progress=None):
     """Valide et importe atomiquement ; le worker SQLite appelle ce service sur sa copie privée."""
     import hashlib
     from pathlib import Path
-    with Path(path).open("rb") as source:
+    path = Path(path) if isinstance(path, (str, bytes)) else path
+    with path.open("rb") as source:
         file_hash = hashlib.file_digest(source, "sha256").hexdigest()
     existing = Campaign.objects.filter(file_hash=file_hash).first()
     if existing:
         return existing.reviews.count()
-    with open(path, encoding="utf-8") as stream:
+    with path.open(encoding="utf-8") as stream:
         first = stream.readline()
         if not first:
             raise ValidationError("Fichier vide")

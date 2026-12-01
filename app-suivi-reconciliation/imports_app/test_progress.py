@@ -68,7 +68,7 @@ class ProgressTests(SimpleTestCase):
     def test_resumable_progress_uses_only_current_attempt_while_running(self):
         from .jobs import read_progress
 
-        job = SimpleNamespace(pk="job", protocol_version=1, state="IMPORTING",
+        job = SimpleNamespace(pk="job", protocol_version=1, state="IMPORTING", storage_backend="filesystem",
                               generation=uuid.uuid4(), phase="Finalisation et publication atomiques",
                               checkpoint={"counts": {"inventory": 500}})
         directory = self.path / job.pk

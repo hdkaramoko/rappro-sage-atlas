@@ -1,4 +1,4 @@
-"""Boucle supervisée Kubernetes ; aucune dépendance Celery/Redis."""
+"""Boucle au premier plan pour Kubernetes ou Clever Cloud."""
 
 import signal
 import threading

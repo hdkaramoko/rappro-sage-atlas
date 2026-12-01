@@ -1,5 +1,19 @@
 # Imports reprenables sur Clever Cloud
 
+## Déploiement de l'abandon coopératif — 1er décembre 2026
+
+La demande persistante `cancel_requested_at` est commune aux sources PVC et
+Cellar ; aucun objet S3 supplémentaire ni changement de configuration n'est
+nécessaire. Voir le [mécanisme et l'audit court](imports_reprenables_onyxia.md#abandon-coopératif--1er-décembre-2026).
+
+Arrêter proprement les anciens workers, appliquer `python manage.py migrate
+--noinput` (migration `imports_app.0006`) avec la nouvelle version, puis relancer
+web et workers sur cette même version. Conserver le bucket, les identifiants
+Cellar et les réglages de rétention. Les demandes non confirmées sont traitées
+au redémarrage du worker ; les imports abandonnés ne sont jamais repris.
+Le nettoyage après rétention conserve les événements S3 de diagnostic tout en
+supprimant les sources et les données intermédiaires expirées.
+
 ## Architecture et audit
 
 L'audit de `imports_app/jobs.py`, `resumable.py`, `sqlite_staging.py`, des vues

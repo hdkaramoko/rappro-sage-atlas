@@ -150,6 +150,14 @@ class S3ResumableTests(S3Fixture, ResumableImportTests):
         self.assertFalse(artifact(first, "propositions.jsonl").is_file())
         self.assertTrue(artifact(second, "propositions.jsonl").is_file())
 
+    def test_retention_can_preserve_remote_diagnostic_events(self):
+        job = MatchingJob(storage_backend="s3")
+        artifact(job, "propositions.jsonl").put(b"source")
+        artifact(job, "events/diagnostic.json").put(b"diagnostic")
+        delete_objects(job, preserve_logs=True)
+        self.assertFalse(artifact(job, "propositions.jsonl").is_file())
+        self.assertTrue(artifact(job, "events/diagnostic.json").is_file())
+
 
 @skipUnless(
     connection.vendor == "postgresql" and os.getenv("IMPORT_TEST_S3_ENDPOINT"),

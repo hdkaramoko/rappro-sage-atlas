@@ -1,5 +1,6 @@
 """Boucle au premier plan pour Kubernetes ou Clever Cloud."""
 
+import logging
 import signal
 import threading
 
@@ -33,6 +34,9 @@ class Command(BaseCommand):
                 except (OSError, DatabaseError, WorkerSessionLost) as exc:
                     self.stderr.write(f"Worker indisponible : {exc}")
                     connection.close()  # La prochaine tentative doit acquérir sa propre session/verrou.
+                except Exception:
+                    logging.getLogger(__name__).exception("Erreur isolée du worker ; nouvelle lecture de la file à suivre")
+                    connection.close()
                 finally:
                     close_old_connections()
                 stop.wait(max(1, options["poll_seconds"]))

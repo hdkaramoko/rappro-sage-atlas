@@ -23,7 +23,7 @@ from reconciliation.review_import import import_bundle
 from .cancellation import ImportCancelled, check_cancelled, finish_cancelled
 from .models import MatchingJob
 from .progress import ImportProgress, read_progress_file
-from .storage import ObjectProgress, artifact, object_log, object_progress, s3_enabled
+from .storage import ObjectProgress, artifact, object_log, object_progress, s3_enabled, StorageRetriesExhausted, StorageRetryBudget
 
 _worker_state = threading.local()
 logger = logging.getLogger(__name__)
@@ -33,12 +33,29 @@ class WorkerSessionLost(RuntimeError):
     """La tentative doit s'arrêter ; seul un nouveau propriétaire peut reprendre."""
 
 
+class AttemptStop:
+    """An import failure must not signal shutdown of the permanent worker."""
+
+    def __init__(self, parent):
+        self.parent = parent
+        self.local = threading.Event()
+
+    def is_set(self):
+        return self.local.is_set() or self.parent.is_set()
+
+    def set(self):
+        self.local.set()
+
+
 def job_directory(job):
     return Path(settings.MATCHING_JOB_ROOT) / str(job.pk)
 
 
 def read_progress(job):
     """Sépare le checkpoint durable de la progression provisoire du propriétaire."""
+    if job.active and job.storage_retry:
+        return {"phase": "Reconnexion au stockage en cours", "durable": True,
+                "completed": sum(job.checkpoint.get("counts", {}).values())}
     if job.protocol_version:
         durable = {"phase": job.phase, "completed": sum(job.checkpoint.get("counts", {}).values()),
                    "durable": True}
@@ -86,6 +103,8 @@ def launch(job):
 
 def log_tail(job, limit=24000):
     if s3_enabled(job):
+        if job.active and job.storage_retry:
+            return "Reconnexion au stockage en cours. Les checkpoints en base sont conservés."
         try:
             return object_log(job)[-limit:]
         except Exception:
@@ -189,7 +208,7 @@ def run_job(job_id=None, resume=False, stop=None):
         verify_source,
     )
 
-    stop = stop if stop is not None else threading.Event()
+    stop = AttemptStop(stop if stop is not None else threading.Event())
     automatic = job_id is None
     with worker_lock():
         if job_id is None:
@@ -230,6 +249,7 @@ def run_job(job_id=None, resume=False, stop=None):
             job.next_attempt_at = None
             job.save(update_fields=["active", "next_attempt_at"])
         pulse_stop = threading.Event()
+        retry_status = {}
         # Le signal SIGTERM appartient à la boucle supervisée, pas à l'import.
         cancel_seen = threading.Event()
 
@@ -243,13 +263,13 @@ def run_job(job_id=None, resume=False, stop=None):
                         cancel_seen.set()
                         return
                     if connection.vendor == "postgresql":
-                        updated = MatchingJob.objects.filter(pk=job.pk, generation=job.generation).update(heartbeat_at=timezone.now())
+                        updated = MatchingJob.objects.filter(pk=job.pk, generation=job.generation).update(heartbeat_at=timezone.now(), storage_retry=dict(retry_status))
                         if not updated:
                             stop.set()
                             return
                     else:
                         (directory / "heartbeat").touch()
-                    pulse_stop.wait(10)
+                    pulse_stop.wait(1)
             except Exception:
                 logger.exception("Heartbeat indisponible pour l'import %s", job.pk)
                 stop.set()  # Une télémétrie perdue interdit de continuer sans contrôle.
@@ -260,8 +280,9 @@ def run_job(job_id=None, resume=False, stop=None):
         job.attempts += 1
         job.resumed_at = timezone.now() if job.attempts > 1 else None
         job.heartbeat_at = timezone.now()
+        job.storage_retry = {}
         assert_worker_session()
-        job.save(update_fields=["generation", "attempts", "resumed_at", "heartbeat_at"])
+        job.save(update_fields=["generation", "attempts", "resumed_at", "heartbeat_at", "storage_retry"])
         thread = threading.Thread(target=pulse, daemon=True)
         thread.start()
         progress = ObjectProgress(job) if s3_enabled(job) else ImportProgress(directory, generation=job.generation)
@@ -282,6 +303,17 @@ def run_job(job_id=None, resume=False, stop=None):
             job.save(update_fields=["state", "error", "phase"])
             progress("Vérification du fichier")
             path = artifact(job, "propositions.jsonl")
+            if s3_enabled(job):
+                def check_storage():
+                    if cancel_seen.is_set():
+                        raise ImportCancelled("Abandon demandé par un administrateur.")
+                    if stop.is_set():
+                        raise InterruptedImport("Arrêt demandé pendant la reconnexion S3.")
+                def report_storage(status):
+                    # No S3 telemetry: heartbeat publishes this state directly to PostgreSQL.
+                    retry_status.clear()
+                    retry_status.update(status)
+                path.retry = StorageRetryBudget(check_storage, report=report_storage)
             header, ending, size, digest, seconds = verify_source(path, job, stop)
             job.file_hash, job.source_size = digest, size
             job.checkpoint = {**job.checkpoint, "last_validation_seconds": round(seconds, 3)}
@@ -344,13 +376,13 @@ def run_job(job_id=None, resume=False, stop=None):
                 finish_cancelled(job)
             elif job.state != "SUCCESS":
                 resumable = connection.vendor == "postgresql"
-                transient = isinstance(exc, (InterruptedImport, OSError, DatabaseError)) and not isinstance(exc, FileNotFoundError)
+                transient = isinstance(exc, (InterruptedImport, OSError, DatabaseError)) and not isinstance(exc, (FileNotFoundError, StorageRetriesExhausted))
                 job.state = ("INTERRUPTED" if isinstance(exc, InterruptedImport) else "RETRYABLE") if resumable and transient else "FAILED"
                 if resumable and job.protocol_version and not isinstance(exc, (ValueError, ValidationError, TypeError, KeyError)):
                     job.state = "INTERRUPTED" if isinstance(exc, InterruptedImport) else "RETRYABLE"
                 # La source manquante et les versions incompatibles attendent une
                 # correction explicite ; aucun retry automatique en boucle.
-                if resumable and isinstance(exc, (FileNotFoundError, IncompatibleImport)):
+                if resumable and isinstance(exc, (FileNotFoundError, IncompatibleImport, StorageRetriesExhausted)):
                     job.state = "RETRYABLE"
                 can_retry = (job.state in {"INTERRUPTED", "RETRYABLE"} and transient
                              and job.attempts < settings.MATCHING_MAX_ATTEMPTS)
@@ -369,7 +401,10 @@ def run_job(job_id=None, resume=False, stop=None):
                     log.write(f"{job.state} : {job.groups_imported} groupes. {job.error}\n")
             except OSError:
                 pass  # Le bilan en base reste la référence, même si le disque est plein.
+            retry_status.clear()
             pulse_stop.set()
             thread.join(timeout=2)
+            if connection.vendor == "postgresql":
+                MatchingJob.objects.filter(pk=job.pk, generation=job.generation).update(storage_retry={})
     close_old_connections()
     return job.pk

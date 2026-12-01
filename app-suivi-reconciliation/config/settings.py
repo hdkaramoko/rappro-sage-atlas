@@ -212,3 +212,16 @@ FILE_UPLOAD_HANDLERS = ["imports_app.upload_handlers.HashedTemporaryFileUploadHa
 # L'import de comptes utilise exclusivement un tampon RAM borné par requête.
 USER_IMPORT_MAX_BYTES = int(os.getenv("USER_IMPORT_MAX_BYTES", str(5 * 1024**2)))
 USER_IMPORT_MAX_ROWS = int(os.getenv("USER_IMPORT_MAX_ROWS", "500"))
+
+# SDK source retries are disabled: the reader owns this independent budget.
+MATCHING_S3_MAX_RETRIES = int(os.getenv("MATCHING_S3_MAX_RETRIES", "8"))
+MATCHING_S3_RETRY_BASE_DELAY = float(os.getenv("MATCHING_S3_RETRY_BASE_DELAY", "1"))
+MATCHING_S3_RETRY_MAX_DELAY = float(os.getenv("MATCHING_S3_RETRY_MAX_DELAY", "30"))
+MATCHING_S3_RETRY_MAX_SECONDS = float(os.getenv("MATCHING_S3_RETRY_MAX_SECONDS", "180"))
+MATCHING_S3_CONNECT_TIMEOUT = float(os.getenv("MATCHING_S3_CONNECT_TIMEOUT", "5"))
+MATCHING_S3_READ_TIMEOUT = float(os.getenv("MATCHING_S3_READ_TIMEOUT", "10"))
+if MATCHING_S3_MAX_RETRIES < 0 or any(value <= 0 for value in (
+    MATCHING_S3_RETRY_BASE_DELAY, MATCHING_S3_RETRY_MAX_DELAY,
+    MATCHING_S3_RETRY_MAX_SECONDS, MATCHING_S3_CONNECT_TIMEOUT, MATCHING_S3_READ_TIMEOUT,
+)):
+    raise ImproperlyConfigured("Les délais S3 doivent être positifs et les retries non négatifs")

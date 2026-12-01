@@ -4,12 +4,17 @@ import hashlib
 import io
 import json
 import logging
+import random
+import threading
+import time
 import uuid
 from collections import deque
+from datetime import timedelta
 from functools import wraps
 from pathlib import Path
 
 from django.conf import settings
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +24,10 @@ def storage_errors(function):
 
     @wraps(function)
     def wrapped(*args, **kwargs):
-        from botocore.exceptions import BotoCoreError, ClientError
+        from botocore.exceptions import (
+            BotoCoreError, ClientError, HTTPClientError, ConnectionClosedError,
+            IncompleteReadError, EndpointConnectionError,
+        )
         from django.core.exceptions import ValidationError
 
         try:
@@ -36,9 +44,17 @@ def storage_errors(function):
                 "SignatureDoesNotMatch",
             }:
                 raise ValidationError("Source modifiée ou accès S3 refusé : " + code) from exc
-            raise OSError("Stockage S3 indisponible : " + code) from exc
-        except BotoCoreError as exc:
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
+            if code in {
+                "RequestTimeout", "SlowDown", "InternalError", "ServiceUnavailable",
+                "500", "502", "503", "504", "429",
+            } or status in {408, 429, 500, 502, 503, 504}:
+                raise OSError("Stockage S3 indisponible : " + code) from exc
+            raise ValidationError("Erreur S3 permanente : " + code) from exc
+        except (HTTPClientError, ConnectionClosedError, IncompleteReadError, EndpointConnectionError) as exc:
             raise OSError("Connexion S3 interrompue") from exc
+        except BotoCoreError as exc:
+            raise ValidationError("Configuration S3 invalide : " + type(exc).__name__) from exc
 
     return wrapped
 
@@ -47,7 +63,7 @@ def s3_enabled(job=None):
     return (job.storage_backend if job is not None else settings.MATCHING_STORAGE_BACKEND) == "s3"
 
 
-def s3_client():
+def s3_client(*, source=False):
     import boto3
     from botocore.config import Config
 
@@ -63,20 +79,78 @@ def s3_client():
             s3={"addressing_style": "path"},
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
-            connect_timeout=10,
-            read_timeout=60,
-            retries={"max_attempts": 3},
+            connect_timeout=settings.MATCHING_S3_CONNECT_TIMEOUT if source else 10,
+            read_timeout=settings.MATCHING_S3_READ_TIMEOUT if source else 60,
+            retries={"mode": "standard", "total_max_attempts": 1 if source else 4},
         ),
     )
 
 
+class StorageRetriesExhausted(OSError):
+    """The independent storage budget is exhausted; manual resume is required."""
+
+
+class StorageRetryBudget:
+    """One cumulative budget per import attempt, shared by every source opening."""
+
+    def __init__(self, check=lambda: None, max_retries=None, report=lambda status: None):
+        self.check = check
+        self.report = report
+        self.max_retries = settings.MATCHING_S3_MAX_RETRIES if max_retries is None else max_retries
+        self.attempts = 0
+        self.spent = 0.0
+        self.status = {}
+        self.waiter = threading.Event()
+
+    def set_status(self, status):
+        self.status = status
+        self.report(status)
+
+    def call(self, operation, reset=lambda: None):
+        while True:
+            self.check()
+            started = time.monotonic()
+            try:
+                result = storage_errors(operation)()
+            except OSError as exc:
+                if isinstance(exc, FileNotFoundError):
+                    raise
+                self.spent += time.monotonic() - started
+                reset()
+                remaining = settings.MATCHING_S3_RETRY_MAX_SECONDS - self.spent
+                if self.attempts >= self.max_retries or remaining <= 0:
+                    self.set_status({})
+                    raise StorageRetriesExhausted(
+                        "Reconnexion S3 épuisée ; les checkpoints sont conservés. "
+                        "Reprenez cet import depuis l’interface après rétablissement du stockage."
+                    ) from exc
+                delay = min(remaining, random.uniform(0, min(
+                    settings.MATCHING_S3_RETRY_MAX_DELAY,
+                    settings.MATCHING_S3_RETRY_BASE_DELAY * 2 ** min(self.attempts, 30),
+                )))
+                self.attempts += 1
+                self.set_status({"attempts": self.attempts, "next_retry_at": (
+                    timezone.now() + timedelta(seconds=delay)
+                ).isoformat()})
+                deadline = time.monotonic() + delay
+                waited = time.monotonic()
+                while time.monotonic() < deadline:
+                    self.check()
+                    self.waiter.wait(min(0.25, max(0, deadline - time.monotonic())))
+                self.spent += time.monotonic() - waited
+            else:
+                self.set_status({})
+                return result
+
+
 class RangeReader(io.RawIOBase):
     @storage_errors
-    def __init__(self, client, params, expected_etag=None):
+    def __init__(self, client, params, expected_etag=None, retry=None):
         super().__init__()
         self.body = None
         self.client, self.params = client, params
-        meta = client.head_object(**params)
+        self.retry = retry or StorageRetryBudget(max_retries=0)
+        meta = self.retry.call(lambda: client.head_object(**params))
         self.size, self.etag = meta["ContentLength"], meta["ETag"]
         if expected_etag is not None and expected_etag != self.etag:
             from django.core.exceptions import ValidationError
@@ -103,18 +177,30 @@ class RangeReader(io.RawIOBase):
         self.position = position
         return position
 
-    @storage_errors
+    def _reset_body(self):
+        body, self.body = self.body, None
+        if body is not None:
+            try:
+                body.close()
+            except OSError:
+                pass
+
     def readinto(self, buffer):
         if self.position >= self.size:
             return 0
-        if self.body is None:
-            self.body = self.client.get_object(
-                **self.params, Range=f"bytes={self.position}-", IfMatch=self.etag
-            )["Body"]
-        data = self.body.read(min(len(buffer), self.size - self.position))
-        if not data:
-            raise OSError("Source S3 tronquée pendant la lecture")
-        buffer[: len(data)] = data
+
+        def read():
+            if self.body is None:
+                self.body = self.client.get_object(
+                    **self.params, Range=f"bytes={self.position}-", IfMatch=self.etag
+                )["Body"]
+            data = self.body.read(min(len(buffer), self.size - self.position))
+            if not data:
+                raise OSError("Source S3 tronquée pendant la lecture")
+            return data
+
+        data = self.retry.call(read, self._reset_body)
+        buffer[:len(data)] = data
         self.position += len(data)
         return len(data)
 
@@ -129,6 +215,7 @@ class S3Artifact:
         self.key = f"matching/{job.pk}/{name}"
         self.bucket = job.storage_bucket or settings.MATCHING_S3_BUCKET
         self.etag = None
+        self.retry = None
 
     @property
     def params(self):
@@ -137,7 +224,7 @@ class S3Artifact:
     def open(self, mode="r", encoding=None):
         if mode not in ("r", "rb"):
             raise ValueError("Use put for object writes")
-        raw = RangeReader(s3_client(), self.params, self.etag)
+        raw = RangeReader(s3_client(source=True), self.params, self.etag, self.retry)
         self.etag = raw.etag
         stream = io.BufferedReader(raw)
         return stream if mode == "rb" else io.TextIOWrapper(stream, encoding=encoding or "utf-8")
@@ -150,7 +237,7 @@ class S3Artifact:
             return False
 
     def put(self, content):
-        s3_client().put_object(**self.params, Body=content)
+        s3_client(source=True).put_object(**self.params, Body=content)
 
 
 def artifact(job, name):

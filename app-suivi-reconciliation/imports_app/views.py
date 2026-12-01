@@ -3,8 +3,10 @@
 import errno
 import hashlib
 import logging
+import math
 import os
 import shutil
+from datetime import datetime
 from functools import wraps
 
 from django.conf import settings
@@ -145,6 +147,9 @@ def detail(request, pk):
         "imports/detail.html",
         {
             "job": job,
+            "storage_retry_seconds": max(0, math.ceil((
+                datetime.fromisoformat(job.storage_retry["next_retry_at"]) - timezone.now()
+            ).total_seconds())) if job.storage_retry.get("next_retry_at") else 0,
             "campaign": job.campaign
             if hasattr(job, "campaign") and job.campaign.published
             else None,

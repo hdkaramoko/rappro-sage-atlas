@@ -211,6 +211,22 @@ class S3WebTests(S3Fixture, TransactionTestCase):
         self.addCleanup(override.disable)
         self.client.force_login(User.objects.create_user("admin", is_staff=True))
 
+    def test_reconnect_status_is_visible_without_reading_s3(self):
+        from datetime import timedelta
+        from django.urls import reverse
+        from django.utils import timezone
+        job = MatchingJob.objects.create(
+            state="IMPORTING", storage_backend="s3", storage_bucket=self.bucket,
+            storage_retry={"attempts": 2, "next_retry_at": (timezone.now() + timedelta(seconds=10)).isoformat()},
+        )
+        with patch("imports_app.jobs.object_progress") as progress, patch("imports_app.jobs.object_log") as log:
+            response = self.client.get(reverse("imports:detail", args=[job.pk]))
+        self.assertContains(response, "Reconnexion au stockage en cours")
+        self.assertGreater(response.context["storage_retry_seconds"], 0)
+        self.assertLessEqual(response.context["storage_retry_seconds"], 10)
+        progress.assert_not_called()
+        log.assert_not_called()
+
     def upload(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from django.urls import reverse
@@ -262,3 +278,249 @@ class S3WebTests(S3Fixture, TransactionTestCase):
         self.assertEqual(job.state, "FAILED")
         self.assertFalse(job.active)
         launch.assert_not_called()
+
+
+@override_settings(DEBUG=False, MATCHING_S3_RETRY_BASE_DELAY=0.001, MATCHING_S3_RETRY_MAX_DELAY=0.001)
+class S3RecoveryTests(SimpleTestCase):
+    def test_reconnection_display_does_not_contact_s3(self):
+        from .jobs import read_progress, log_tail
+        job = MatchingJob(storage_backend="s3", storage_retry={"attempts": 1})
+        with patch("imports_app.jobs.object_progress") as progress, patch("imports_app.jobs.object_log") as log:
+            self.assertTrue(read_progress(job)["durable"])
+            self.assertIn("Reconnexion", log_tail(job))
+            progress.assert_not_called()
+            log.assert_not_called()
+
+    def test_worker_continues_after_unexpected_exception(self):
+        import threading
+        from django.core.management import call_command
+        from unittest.mock import Mock
+        stop = threading.Event()
+        calls = []
+        def consume(**kwargs):
+            calls.append(True)
+            if len(calls) == 1:
+                raise RuntimeError("unexpected import failure")
+            stop.set()
+        with patch("imports_app.management.commands.matching_worker.connection", Mock(vendor="postgresql")), patch(
+            "imports_app.management.commands.matching_worker.threading.Event", return_value=stop
+        ), patch("imports_app.management.commands.matching_worker.run_job", side_effect=consume), patch.object(stop, "wait"):
+            call_command("matching_worker")
+        self.assertEqual(len(calls), 2)
+
+    def test_midstream_reconnect_preserves_exact_unicode_bytes_and_etag(self):
+        from unittest.mock import Mock
+        from .storage import StorageRetryBudget
+        content = "été\nfin\n".encode()
+        client = Mock()
+        client.head_object.return_value = {"ContentLength": len(content), "ETag": "original"}
+        broken = Mock()
+        broken.read.side_effect = [content[:2], OSError("network lost")]
+        client.get_object.side_effect = [{"Body": broken}, {"Body": io.BytesIO(content[2:])}]
+        budget = StorageRetryBudget()
+        with io.BufferedReader(RangeReader(client, {"Bucket": "bucket", "Key": "source"}, retry=budget)) as stream:
+            self.assertEqual(stream.read(), content)
+        self.assertEqual(client.get_object.call_args.kwargs["Range"], "bytes=2-")
+        self.assertEqual(client.get_object.call_args.kwargs["IfMatch"], "original")
+        self.assertEqual(budget.attempts, 1)
+
+    @override_settings(MATCHING_S3_MAX_RETRIES=2)
+    def test_budget_is_shared_across_successful_operations(self):
+        from unittest.mock import Mock
+        from .storage import StorageRetryBudget, StorageRetriesExhausted
+        budget = StorageRetryBudget()
+        operation = Mock(side_effect=[OSError("lost"), 1, OSError("lost"), 2, OSError("lost")])
+        self.assertEqual(budget.call(operation), 1)
+        self.assertEqual(budget.call(operation), 2)
+        with self.assertRaises(StorageRetriesExhausted):
+            budget.call(operation)
+        self.assertEqual(operation.call_count, 5)
+
+    def test_cancellation_interrupts_backoff(self):
+        from unittest.mock import Mock
+        from .cancellation import ImportCancelled
+        from .storage import StorageRetryBudget
+        budget = StorageRetryBudget()
+        def check():
+            if budget.status:
+                raise ImportCancelled("cancelled")
+        budget.check = check
+        with self.assertRaises(ImportCancelled):
+            budget.call(Mock(side_effect=OSError("lost")))
+
+    def test_permanent_error_is_not_retried(self):
+        from unittest.mock import Mock
+        from botocore.exceptions import ClientError
+        from .storage import StorageRetryBudget
+        for code in ("AccessDenied", "InvalidToken", "NoSuchBucket"):
+            operation = Mock(side_effect=ClientError({"Error": {"Code": code}}, "GetObject"))
+            with self.subTest(code=code), self.assertRaises(ValidationError):
+                StorageRetryBudget().call(operation)
+            self.assertEqual(operation.call_count, 1)
+
+    @override_settings(MATCHING_S3_RETRY_MAX_SECONDS=0.01)
+    def test_elapsed_budget_stops_retrying(self):
+        from unittest.mock import Mock
+        from .storage import StorageRetryBudget, StorageRetriesExhausted
+        operation = Mock(side_effect=OSError("timeout"))
+        with patch("imports_app.storage.time.monotonic", side_effect=[0, 1]):
+            with self.assertRaises(StorageRetriesExhausted):
+                StorageRetryBudget().call(operation)
+        self.assertEqual(operation.call_count, 1)
+
+    def test_import_failure_stop_does_not_stop_worker(self):
+        import threading
+        from .jobs import AttemptStop
+        parent = threading.Event()
+        attempt = AttemptStop(parent)
+        attempt.set()
+        self.assertTrue(attempt.is_set())
+        self.assertFalse(parent.is_set())
+        next_attempt = AttemptStop(parent)
+        self.assertFalse(next_attempt.is_set())
+        parent.set()
+        self.assertTrue(next_attempt.is_set())
+
+
+@skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL")
+@override_settings(MATCHING_S3_RETRY_BASE_DELAY=0.001, MATCHING_S3_RETRY_MAX_DELAY=0.001)
+class S3PostgresRecoveryTests(S3Fixture, TransactionTestCase):
+    records = ResumableImportTests.records
+    job = ResumableImportTests.job
+
+    def setUp(self):
+        super().setUp()
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        override = override_settings(MATCHING_JOB_ROOT=self.root, MATCHING_IMPORT_BATCH_SIZE=2)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def remote_job(self):
+        job, path = self.job()
+        job.storage_backend, job.storage_bucket = "s3", self.bucket
+        with path.open("rb") as source:
+            store_upload(job, source)
+        job.save()
+        return job
+
+    @override_settings(MATCHING_S3_RETRY_BASE_DELAY=4, MATCHING_S3_RETRY_MAX_DELAY=4)
+    def test_heartbeat_reports_reconnection_and_abandon_interrupts_wait(self):
+        import threading
+        import time
+        from django.db import close_old_connections
+        from django.utils import timezone
+        job = self.remote_job()
+        observed = []
+        errors = []
+        def abandon_when_visible():
+            close_old_connections()
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    current = MatchingJob.objects.get(pk=job.pk)
+                    if current.storage_retry:
+                        observed.append(current.heartbeat_at)
+                        MatchingJob.objects.filter(pk=job.pk).update(cancel_requested_at=timezone.now())
+                        return
+                    threading.Event().wait(0.05)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+        observer = threading.Thread(target=abandon_when_visible)
+        observer.start()
+        try:
+            with patch.object(self.client_s3, "get_object", side_effect=OSError("offline")), patch(
+                "imports_app.storage.random.uniform", return_value=4
+            ):
+                run_job(job.pk)
+        finally:
+            observer.join(timeout=12)
+        self.assertFalse(observer.is_alive())
+        self.assertEqual(errors, [])
+        self.assertTrue(observed, "Heartbeat did not publish the reconnect status")
+        job.refresh_from_db()
+        self.assertEqual(job.state, "ABANDONED", job.error)
+        self.assertEqual(job.attempts, 1)
+        self.assertFalse(Campaign.objects.filter(job=job).exists())
+
+    def test_publication_reconnect_keeps_one_campaign(self):
+        from .resumable import PUBLICATION_PHASE
+        job = self.remote_job()
+        original_get = self.client_s3.get_object
+        failed = []
+        def get(**kwargs):
+            if kwargs["Key"].endswith("propositions.jsonl") and not failed and MatchingJob.objects.get(pk=job.pk).phase == PUBLICATION_PHASE:
+                failed.append(True)
+                raise OSError("publication network interruption")
+            return original_get(**kwargs)
+        with patch.object(self.client_s3, "get_object", side_effect=get):
+            run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(failed, [True])
+        self.assertEqual(job.state, "SUCCESS", job.error)
+        self.assertEqual(job.attempts, 1)
+        self.assertEqual(Campaign.objects.filter(job=job).count(), 1)
+        self.assertEqual(Campaign.objects.get(job=job).inventory.count(), 5)
+        self.assertEqual(job.storage_retry, {})
+
+    @override_settings(MATCHING_S3_MAX_RETRIES=0)
+    def test_exhaustion_requires_manual_resume_then_succeeds(self):
+        job = self.remote_job()
+        with patch.object(self.client_s3, "get_object", side_effect=OSError("offline")):
+            run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "RETRYABLE", job.error)
+        self.assertFalse(job.active)
+        self.assertIsNone(job.next_attempt_at)
+        self.assertIsNone(run_job())
+        run_job(job.pk, resume=True)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "SUCCESS", job.error)
+        self.assertEqual(Campaign.objects.filter(job=job).count(), 1)
+
+    def test_heartbeat_failure_does_not_shutdown_worker(self):
+        import threading
+        from .jobs import AttemptStop
+        # Exercise the actual pulse, with its separate database connection.
+        job = self.remote_job()
+        parent = threading.Event()
+        original_filter = MatchingJob.objects.filter
+        def filter_jobs(*args, **kwargs):
+            if threading.current_thread() is not threading.main_thread():
+                raise OSError("heartbeat database unavailable")
+            return original_filter(*args, **kwargs)
+        with patch.object(MatchingJob.objects, "filter", side_effect=filter_jobs):
+            run_job(job.pk, stop=parent)
+        self.assertFalse(parent.is_set())
+        job.refresh_from_db()
+        self.assertEqual(job.state, "INTERRUPTED", job.error)
+        run_job(job.pk, resume=True, stop=parent)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "SUCCESS", job.error)
+
+    @override_settings(MATCHING_S3_MAX_RETRIES=0)
+    def test_publication_outage_rolls_back_then_resumes_checkpoint(self):
+        from .resumable import PUBLICATION_PHASE
+        job = self.remote_job()
+        original_get = self.client_s3.get_object
+        def get(**kwargs):
+            if kwargs["Key"].endswith("propositions.jsonl") and MatchingJob.objects.get(pk=job.pk).phase == PUBLICATION_PHASE:
+                raise OSError("publication offline")
+            return original_get(**kwargs)
+        with patch.object(self.client_s3, "get_object", side_effect=get):
+            run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "RETRYABLE", job.error)
+        self.assertFalse(Campaign.all_objects.get(job=job).published)
+        checkpoint = job.next_offset, job.committed_batches
+        self.assertGreater(job.committed_batches, 0)
+        run_job(job.pk, resume=True)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "SUCCESS", job.error)
+        self.assertEqual((job.next_offset, job.committed_batches), checkpoint)
+        self.assertEqual(Campaign.objects.filter(job=job, published=True).count(), 1)

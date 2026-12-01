@@ -86,6 +86,7 @@ class MatchingJob(models.Model):
     next_offset = models.PositiveBigIntegerField(default=0)
     line_number = models.PositiveBigIntegerField(default=0)
     committed_batches = models.PositiveIntegerField(default=0)
+    storage_retry = models.JSONField(default=dict, blank=True)
     heartbeat_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveIntegerField(default=0)
     resumed_at = models.DateTimeField(null=True, blank=True)

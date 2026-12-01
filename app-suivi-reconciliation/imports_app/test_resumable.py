@@ -462,7 +462,7 @@ from imports_app import resumable
 from imports_app import storage
 if os.environ.get('IMPORT_TEST_S3_ENDPOINT'):
     import boto3
-    storage.s3_client = lambda: boto3.client('s3',
+    storage.s3_client = lambda **kwargs: boto3.client('s3',
         endpoint_url=os.environ['IMPORT_TEST_S3_ENDPOINT'], region_name='us-east-1',
         aws_access_key_id='testing', aws_secret_access_key='testing')
 marker = Path(os.environ['IMPORT_CRASH_MARKER'])

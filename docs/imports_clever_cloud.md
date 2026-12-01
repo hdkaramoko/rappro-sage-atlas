@@ -1,5 +1,64 @@
 # Imports reprenables sur Clever Cloud
 
+## Reconnexion S3 et continuité du worker — 2 décembre 2026
+
+Les lectures de source utilisent un budget de reconnexion commun à la
+vérification, au staging et à la publication, avec backoff exponentiel et jitter.
+Le lecteur rouvre le flux à l'octet suivant effectivement reçu, avec `If-Match` ;
+les lots et checkpoints restent transactionnels. Après arrêt du processus,
+la reprise reste fondée sur le dernier checkpoint validé, après contrôle SHA-256.
+Les erreurs permanentes ne sont pas retentées. Le budget épuisé laisse le job
+reprenable manuellement, sans déclencher une nouvelle tentative globale automatique.
+Le heartbeat continue et publie le suivi de reconnexion en base, sans dépendre
+de S3. L'abandon et SIGTERM sont contrôlés pendant l'attente ; une requête réseau
+déjà en cours reste limitée par ses timeouts.
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `MATCHING_S3_MAX_RETRIES` | `8` | Reconnexions cumulées par tentative d'import |
+| `MATCHING_S3_RETRY_BASE_DELAY` | `1` | Base du backoff, en secondes |
+| `MATCHING_S3_RETRY_MAX_DELAY` | `30` | Plafond du délai avec jitter |
+| `MATCHING_S3_RETRY_MAX_SECONDS` | `180` | Budget cumulé des requêtes échouées et des attentes |
+| `MATCHING_S3_CONNECT_TIMEOUT` | `5` | Timeout de connexion, en secondes |
+| `MATCHING_S3_READ_TIMEOUT` | `10` | Timeout de lecture réseau, en secondes |
+
+Le budget ne limite pas la durée d'un import sain. Une requête déjà engagée
+peut dépasser le budget restant jusqu'à ses timeouts. Les retries SDK sont
+désactivés sur les lectures couvertes par ce budget et sur les écritures de suivi,
+pour éviter leur multiplication ; le transfert initial conserve ses retries SDK.
+Les écritures de suivi restent facultatives, y compris pendant la publication.
+Une panne de heartbeat arrête la tentative courante sans arrêter le worker.
+La publication conserve une transaction unique ; une reconnexion pendant cette
+phase peut donc prolonger la transaction, dans les limites du budget.
+
+Avant déploiement, arrêter les anciens workers, appliquer la migration
+`imports_app.0007` avec `manage.py migrate --noinput`, puis redéployer web et
+worker avec la même version. Cette migration ajoute uniquement le suivi JSON
+`storage_retry`, sans modifier les données métier ni les checkpoints.
+
+Pour **DEV**, **PREPROD** et **PROD**, dans la console de chaque application
+Python web, conserver `MATCHING_JOB_RUNNER=supervised` et définir :
+
+```text
+CC_WORKER_COMMAND=uv run --frozen --no-dev python app-suivi-reconciliation/manage.py matching_worker --poll-seconds 5
+CC_WORKER_RESTART=always
+CC_WORKER_RESTART_DELAY=5
+```
+
+Les autres variables et commandes web/Task figurent ci-dessous. Appliquer les
+valeurs S3 ci-dessus à chaque environnement, avec ses propres add-ons et bucket.
+Redéployer après changement de variables ; vérifier dans les logs console que
+le worker démarre. Les Clever Tasks restent réservées à la migration, au
+diagnostic et au secours. Aucun déploiement distant n'est effectué ici.
+
+Validation locale : suite imports SQLite (97 tests, 25 ignorés), suite
+PostgreSQL avec campagnes et rapprochements multiples (147 tests, 1 ignoré),
+puis 68 tests ciblés avec PostgreSQL et un service S3 Moto réseau, tous réussis.
+Les tests supplémentaires couvrent aussi la reconnexion en publication,
+l'épuisement avant staging, la reprise après rollback de publication et
+l'abandon pendant un backoff avec heartbeat visible. Une recette sur Cellar
+réel et un contrôle des variables déployées restent nécessaires.
+
 ## Déploiement de l'abandon coopératif — 1er décembre 2026
 
 La demande persistante `cancel_requested_at` est commune aux sources PVC et

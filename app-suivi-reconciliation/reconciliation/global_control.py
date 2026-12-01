@@ -85,7 +85,9 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
         from .business_calculation import business_inputs
         business_reasons, provenance = business_inputs(campaign, batch, atlas, allocations, contributions, frozen)
         stored = {}
-        if campaign.metadata.get("odg_policy"):
+        # Une clé ciblée peut avoir perdu ses sources après réaffectation ODG/ODS.
+        # Son identité initiale permet de publier son retrait, sans effacer l'audit.
+        if keys is not None or campaign.metadata.get("odg_policy"):
             stored = {c.key: c.current_data or c.data for c in campaign.global_controls.filter(key__in=batch)}
             for key, previous in stored.items():
                 identities.setdefault(key, previous["identity"])
@@ -97,7 +99,8 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
             identity = identities[key]
             reasons = list(business_reasons[key])
             previous = stored.get(key, {})
-            if previous.get("odg") and not previous.get("odg_released"):
+            if (previous.get("odg") and not previous.get("odg_released")
+                    and (sources or rows or allocations[key])):
                 from .odg import group_result
                 yield group_result(previous["odg"], sources, rows, allocations[key], reasons)
                 continue
@@ -106,7 +109,8 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
                           and all(a.get("manual_inventory") for a in allocations[key]))
             if identity["parts"][0] in uncertain:
                 reasons.append("Identités Sage incomplètes dans le projet")
-            if identity["strategy"] == ODS and not identity["parts"][-1] and not manual_ods:
+            if (identity["strategy"] == ODS and not identity["parts"][-1] and not manual_ods
+                    and (rows or sources)):
                 scope = ods_scope(rows[0]["entry"], sage=True) if rows else ods_scope(sources[0])
                 if sage_counts.get(scope, 0) != 1 or atlas_counts.get(scope, 0) != 1:
                     reasons.append("Candidats concurrents ODS/ODG sur projet/exercice/tiers")
@@ -124,7 +128,7 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
                 data["business_provenance"] = provenance[key]
                 data["auto_validated"] = False
                 data["signature"] = digest(data)
-            if stored and not sources and not rows and not allocations[key]:
+            if not sources and not rows and not allocations[key]:
                 data.pop("signature", None)
                 data["odg_retired"] = True
                 if previous.get("odg_released"):

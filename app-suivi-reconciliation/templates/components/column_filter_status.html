@@ -1,0 +1,4 @@
+{% if active_column_filters %}<div class="column-filter-status" aria-label="Filtres de colonnes actifs">
+{% for filter in active_column_filters %}<span><strong>{{ filter.label }}</strong> : {% for value,label in filter.operators %}{% if value == filter.op %}{{ label|lower }}{% endif %}{% endfor %} {{ filter.value }}{% if filter.op == 'between' %} et {{ filter.end }}{% endif %} <a href="{{ filter.reset_url }}" aria-label="Effacer le filtre {{ filter.label }}">×</a></span>{% endfor %}
+<a href="{{ column_reset_url }}">Effacer les filtres de colonnes</a></div>
+{% for filter in active_column_filters %}{% for error in filter.errors %}<p class="notice warning" role="alert">{{ filter.label }} : {{ error }} Aucun résultat affiché pour ce critère invalide.</p>{% endfor %}{% endfor %}{% endif %}

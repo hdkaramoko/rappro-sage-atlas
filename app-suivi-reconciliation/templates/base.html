@@ -1,6 +1,6 @@
 {% load static %}<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Réconciliation{% endblock %}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/workspace.css' %}"><script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/workspace.js' %}" defer></script></head>
+<title>{% block title %}Réconciliation{% endblock %}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"><link rel="stylesheet" href="{% static 'css/workspace.css' %}"><link rel="stylesheet" href="{% static 'css/column_filters.css' %}"><script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/workspace.js' %}" defer></script><script src="{% static 'js/column_filters.js' %}" defer></script></head>
 <body class="{% if user.is_authenticated %}app-shell{% endif %}">
 <a class="skip-link" href="#main-content">Aller au contenu</a>
 {% if user.is_authenticated %}

@@ -1,0 +1,12 @@
+{% if filter %}<button type="button" class="column-filter-trigger{% if filter.active %} is-active{% endif %}" popovertarget="column-{{ filter.name }}" aria-label="Filtrer {{ filter.label }}{% if filter.active %} (actif){% endif %}" title="Filtrer {{ filter.label }}">▽{% if filter.active %}<span class="sr-only">Filtre actif</span>{% endif %}</button>
+<div id="column-{{ filter.name }}" class="column-filter-panel" popover>
+<form method="get">
+<strong>{{ filter.label }}</strong>
+{% for key,value in filter.parameters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<label for="{{ filter.name }}-op">Condition</label><select id="{{ filter.name }}-op" name="{{ filter.name }}_op" data-column-operator>
+{% for value,label in filter.operators %}<option value="{{ value }}"{% if filter.op == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<label for="{{ filter.name }}-value">{% if filter.kind == 'date' %}Date{% else %}Valeur{% endif %}</label>
+<input id="{{ filter.name }}-value" name="{{ filter.name }}_value" type="{% if filter.kind == 'date' %}date{% else %}text{% endif %}"{% if filter.kind != 'date' %} inputmode="decimal"{% endif %} value="{{ filter.value }}" required>
+<div data-column-end{% if filter.op != 'between' %} hidden{% endif %}><label for="{{ filter.name }}-end">Seconde borne (incluse)</label><input id="{{ filter.name }}-end" name="{{ filter.name }}_end" type="{% if filter.kind == 'date' %}date{% else %}text{% endif %}"{% if filter.kind != 'date' %} inputmode="decimal"{% endif %} value="{{ filter.end }}"{% if filter.op == 'between' %} required{% else %} disabled{% endif %}></div>
+<div class="filter-actions"><button type="submit">Appliquer</button><a href="{{ filter.reset_url }}">Effacer</a></div>
+</form></div>{% endif %}

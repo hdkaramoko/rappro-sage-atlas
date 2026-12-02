@@ -67,7 +67,7 @@ def incomplete_rows(user, campaign):
         ),
         default=Value(False),
     )
-    return rows.alias(_incomplete_resolved=resolved)
+    return rows.alias(_incomplete_resolved=resolved, _incomplete_reference=reference)
 
 
 def state_scope(rows, request):
@@ -170,6 +170,10 @@ def project_detail(request, project_code):
             | Q(data__sage_third_party_code__icontains=search)
             | Q(data__atlas_label__icontains=search)
         )
+    from .column_filters import Column, apply_columns, column_context
+    rows, column_states = apply_columns(rows, request, (
+        Column("reference_amount", "Référence Atlas", "_incomplete_reference"),
+    ))
     page = Paginator(
         rows.select_related("campaign", "adjustment", "inventory_match").order_by(
             "source_id", "pk"
@@ -203,6 +207,7 @@ def project_detail(request, project_code):
         request,
         "reconciliation/incomplete_project.html",
         {
+            **column_context(request, column_states),
             "active_view": "controls",
             "control_channel": "incomplete",
             "campaign": campaign,

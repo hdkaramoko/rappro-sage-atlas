@@ -1,0 +1,25 @@
+name: rappro-imports-local-test
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: imports_local
+      POSTGRES_USER: imports_local
+      POSTGRES_PASSWORD: imports_local_only
+    ports:
+      - "127.0.0.1:55438:5432"
+    volumes:
+      - postgres18-test:/var/lib/postgresql
+    shm_size: 256mb
+    mem_limit: 4g
+    cpus: 4
+    command: ["postgres", "-c", "track_io_timing=on"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imports_local -d imports_local"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres18-test:

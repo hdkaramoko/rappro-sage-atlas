@@ -367,3 +367,10 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .bap-history-grid dt {font-size:11px;color:var(--muted)}
 .work-table .bap-date-cell {font-size:11px;white-space:nowrap}
 @media(max-width:760px){.bap-history-grid {grid-template-columns:minmax(0,1fr)}}
+/* Confirmation d'abandon : dialog assure focus modal et fermeture par Échap. */
+.abandon-dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; padding: 1.5rem; border: 1px solid #d5dbe3; border-radius: 1rem; color: inherit; background: var(--surface, #fff); }
+.abandon-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.abandon-dialog form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.button.abandon-button { background: #b42318; border-color: #b42318; color: #fff; }
+.button.abandon-button:hover { background: #912018; }
+.button.abandon-button:disabled { opacity: .6; cursor: wait; }

@@ -187,6 +187,18 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 MATCHING_JOB_ROOT = Path(os.getenv("MATCHING_JOB_ROOT", str(BASE_DIR / "var" / "matching")))
 MATCHING_JOB_RUNNER = os.getenv("MATCHING_JOB_RUNNER", "local")
+MATCHING_STORAGE_BACKEND = os.getenv("MATCHING_STORAGE_BACKEND", "filesystem")
+MATCHING_S3_BUCKET = os.getenv("MATCHING_S3_BUCKET", "")
+CELLAR_ADDON_HOST = os.getenv("CELLAR_ADDON_HOST", "")
+CELLAR_ADDON_KEY_ID = os.getenv("CELLAR_ADDON_KEY_ID", "")
+CELLAR_ADDON_KEY_SECRET = os.getenv("CELLAR_ADDON_KEY_SECRET", "")
+if MATCHING_STORAGE_BACKEND not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured("MATCHING_STORAGE_BACKEND doit être filesystem ou s3")
+if MATCHING_STORAGE_BACKEND == "s3":
+    if not all((MATCHING_S3_BUCKET, CELLAR_ADDON_HOST, CELLAR_ADDON_KEY_ID, CELLAR_ADDON_KEY_SECRET)):
+        raise ImproperlyConfigured("Configuration Cellar incomplète")
+    if MATCHING_JOB_RUNNER != "supervised" or DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+        raise ImproperlyConfigured("Cellar exige PostgreSQL et MATCHING_JOB_RUNNER=supervised")
 if MATCHING_JOB_RUNNER not in {"local", "supervised"}:
     raise ImproperlyConfigured("MATCHING_JOB_RUNNER doit être local ou supervised")
 MATCHING_IMPORT_BATCH_SIZE = int(os.getenv("MATCHING_IMPORT_BATCH_SIZE", "500"))
@@ -200,3 +212,16 @@ FILE_UPLOAD_HANDLERS = ["imports_app.upload_handlers.HashedTemporaryFileUploadHa
 # L'import de comptes utilise exclusivement un tampon RAM borné par requête.
 USER_IMPORT_MAX_BYTES = int(os.getenv("USER_IMPORT_MAX_BYTES", str(5 * 1024**2)))
 USER_IMPORT_MAX_ROWS = int(os.getenv("USER_IMPORT_MAX_ROWS", "500"))
+
+# SDK source retries are disabled: the reader owns this independent budget.
+MATCHING_S3_MAX_RETRIES = int(os.getenv("MATCHING_S3_MAX_RETRIES", "8"))
+MATCHING_S3_RETRY_BASE_DELAY = float(os.getenv("MATCHING_S3_RETRY_BASE_DELAY", "1"))
+MATCHING_S3_RETRY_MAX_DELAY = float(os.getenv("MATCHING_S3_RETRY_MAX_DELAY", "30"))
+MATCHING_S3_RETRY_MAX_SECONDS = float(os.getenv("MATCHING_S3_RETRY_MAX_SECONDS", "180"))
+MATCHING_S3_CONNECT_TIMEOUT = float(os.getenv("MATCHING_S3_CONNECT_TIMEOUT", "5"))
+MATCHING_S3_READ_TIMEOUT = float(os.getenv("MATCHING_S3_READ_TIMEOUT", "10"))
+if MATCHING_S3_MAX_RETRIES < 0 or any(value <= 0 for value in (
+    MATCHING_S3_RETRY_BASE_DELAY, MATCHING_S3_RETRY_MAX_DELAY,
+    MATCHING_S3_RETRY_MAX_SECONDS, MATCHING_S3_CONNECT_TIMEOUT, MATCHING_S3_READ_TIMEOUT,
+)):
+    raise ImproperlyConfigured("Les délais S3 doivent être positifs et les retries non négatifs")

@@ -571,6 +571,7 @@ class MultipleTests(TestCase):
 
     def test_forged_candidate_and_interleaved_inventory_are_rejected(self):
         """Les preuves candidates doivent correspondre au contrôle et respecter l'ordre JSONL."""
+        previous = Campaign.objects.get(is_current=True)
         records = copy.deepcopy(self.records)
         proposal = next(r for r in records if r.get("type") == "proposal")
         proposal["evidence"][0]["rows"][0]["Charges (Dépenses)"] = 999
@@ -581,6 +582,9 @@ class MultipleTests(TestCase):
         records.insert(-1, inventory)
         with self.assertRaises(ValidationError):
             self.load(records)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, previous.pk)
+        # Une validation rejetée ne doit pas empoisonner la connexion PostgreSQL.
+        self.assertNotEqual(self.load().pk, previous.pk)
 
 
 @skipUnless(connection.vendor == "postgresql", "Verrouillage de lignes : PostgreSQL requis")

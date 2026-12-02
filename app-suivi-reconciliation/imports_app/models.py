@@ -53,6 +53,7 @@ class MatchingJob(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
     state = models.CharField(
         max_length=20,
         default="UPLOADING",
@@ -66,7 +67,7 @@ class MatchingJob(models.Model):
             ("FAILED", "Échec"),
             ("INTERRUPTED", "Interrompu"),
             ("RETRYABLE", "Échec reprenable"),
-            ("ABANDONED", "Abandonné"),
+            ("ABANDONED", "Import abandonné"),
         ],
     )
     active = models.BooleanField(default=True)
@@ -77,17 +78,25 @@ class MatchingJob(models.Model):
     bundle_name = models.CharField(max_length=255, blank=True)
     file_hash = models.CharField(max_length=64, blank=True, db_index=True)
     source_size = models.PositiveBigIntegerField(default=0)
+    storage_backend = models.CharField(max_length=16, default="filesystem")
+    storage_bucket = models.CharField(max_length=255, blank=True)
     protocol_version = models.PositiveSmallIntegerField(default=0)
     phase = models.CharField(max_length=80, blank=True)
     checkpoint = models.JSONField(default=dict, blank=True)
     next_offset = models.PositiveBigIntegerField(default=0)
     line_number = models.PositiveBigIntegerField(default=0)
     committed_batches = models.PositiveIntegerField(default=0)
+    storage_retry = models.JSONField(default=dict, blank=True)
     heartbeat_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveIntegerField(default=0)
     resumed_at = models.DateTimeField(null=True, blank=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     generation = models.UUIDField(null=True, blank=True)
+
+    def get_state_display(self):
+        if self.cancel_requested_at and self.state not in {"SUCCESS", "DUPLICATE", "ABANDONED"}:
+            return "Abandon en cours"
+        return dict(self._meta.get_field("state").flatchoices).get(self.state, self.state)
 
     class Meta:
         ordering = ("-created_at",)

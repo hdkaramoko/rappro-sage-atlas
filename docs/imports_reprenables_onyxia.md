@@ -1,5 +1,59 @@
 # Imports JSONL reprenables sur Onyxia
 
+## Abandon coopératif — 1er décembre 2026
+
+Audit court : la vue d'abandon prenait le verrou global déjà détenu par le
+worker ; celui-ci ne consultait aucun signal d'annulation. Le staging et la
+publication atomique existants sont conservés.
+
+`cancel_requested_at` enregistre désormais la demande sans prendre le verrou
+global. Le suivi affiche « Abandon en cours », puis « Import abandonné » après
+confirmation par le propriétaire du verrou. Les demandes répétées sont sans
+effet supplémentaire et toute reprise est refusée. Le worker supervisé traite
+aussi les demandes restées en attente après redémarrage, même sur un import
+inactif ou avec un retry différé.
+
+Le worker contrôle la demande pendant la vérification, entre les lots et aux
+points de progression de la finalisation. L'arrêt attend la fin de l'opération
+indivisible en cours. Avant le commit PostgreSQL, un verrou court sur le job
+ordonne publication et demande d'abandon : la première transaction validée gagne.
+Une demande validée avant ce verrou entraîne le rollback de la publication.
+SQLite contrôle aussi la base réelle pendant la préparation sur copie et sous
+son verrou d'écriture avant publication. La campagne publiée et les décisions
+utilisateur restent protégées par les transactions existantes.
+
+Déploiement : construire l'image, arrêter proprement les anciens workers,
+exécuter `python manage.py migrate --noinput` dans le job de migration existant
+(migration `imports_app.0006`), puis déployer le web et les workers avec la même
+image. Conserver le PVC et les paramètres de stockage existants. Éviter la
+coexistence avec un ancien worker, qui ne consulte pas le nouveau signal.
+
+Le nettoyage reste explicite via `cleanup_matching_jobs` puis
+`cleanup_matching_jobs --apply`, après `MATCHING_RETENTION_DAYS` : staging et
+sources expirés sont supprimés, journaux de diagnostic et historique du job
+sont conservés. Aucune campagne publiée n'est supprimée.
+
+Fichiers du correctif :
+
+- Dans `app-suivi-reconciliation/imports_app/` : `cancellation.py`, `models.py`,
+  `jobs.py`, `resumable.py`, `sqlite_staging.py`, `views.py`, `storage.py`,
+  `management/commands/cleanup_matching_jobs.py` et
+  `migrations/0006_matchingjob_cancel_requested_at_and_more.py`.
+- Tests dans ce même répertoire : `test_job_actions.py`, `test_resumable.py`,
+  `test_storage.py` et `sqlite_scenarios.py`.
+- Interface dans `app-suivi-reconciliation/` : `templates/imports/detail.html`,
+  `static/js/workspace.js` et `static/css/workspace.css`.
+- Documentation : ce guide et `docs/imports_clever_cloud.md`.
+
+Validation locale du correctif : suite `imports_app` sur SQLite, 97 tests
+recensés, 72 exécutés avec succès et 25 réservés à PostgreSQL ignorés ; les
+scénarios SQLite sur disque sont inclus. Suite PostgreSQL 18 et service S3 Moto
+séparé : 130 tests réussis, incluant les campagnes et les multiples, les requêtes
+HTTP concurrentes, les pertes de session et les arrêts brutaux de processus.
+Le contrôle des migrations ne détecte aucune migration manquante. Les recettes
+sur infrastructure Onyxia/Cellar réelle et la modale dans un navigateur restent
+à effectuer ; aucun déploiement distant n'a été exécuté.
+
 ## Périmètre et limites livrées
 
 Le chemin PostgreSQL des campagnes v2/v3 charge durablement les inventaires
@@ -257,9 +311,10 @@ Recette à consigner pour DEV, puis PREPROD :
 
 L'administration affiche phase, compteurs durables, checkpoint, heartbeat,
 tentatives, erreur et les actions POST protégées CSRF. La reprise garde l'UUID,
-le fichier et la campagne privée. Un worker actif interdit reprise et abandon
-grâce au même verrou de session. L'abandon exige une confirmation et libère la
-file, mais conserve les artefacts jusqu'au nettoyage explicite.
+le fichier et la campagne privée. Un worker actif interdit une reprise concurrente
+grâce au verrou de session. L'abandon confirmé dans la modale enregistre une
+demande persistante sans prendre ce verrou ; la file est libérée après arrêt
+effectif. Les artefacts sont conservés jusqu'au nettoyage explicite.
 
 Source introuvable : vérifier PVC, chemin et montage, puis restaurer **exactement**
 le fichier original sous `UUID/propositions.jsonl`. La taille et l'empreinte
@@ -276,7 +331,8 @@ uv run python app-suivi-reconciliation/manage.py cleanup_matching_jobs --apply
 Seuls les jobs terminaux non actifs et expirés sont concernés. Les jobs
 `RETRYABLE`/`INTERRUPTED` sont conservés même anciens. La commande garde l'historique
 du job, efface les seules données de campagne non publiée et ses index de staging,
-puis les fichiers sous la racine vérifiée. Elle refuse un chemin résolu extérieur.
+puis les fichiers sous la racine vérifiée, en conservant les journaux de diagnostic.
+Elle refuse un chemin résolu extérieur.
 Les campagnes publiées, leurs décisions et le PVC sont conservés.
 
 Rollback applicatif : arrêter le worker, conserver base, PVC et migration

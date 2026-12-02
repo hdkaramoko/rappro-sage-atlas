@@ -92,7 +92,8 @@ def review_list(request):
         items = items.filter(condition)
     if search:
         items = items.filter(
-            Q(transaction__atlas_label__icontains=search)
+            Q(transaction__project__code__icontains=search)
+            | Q(transaction__atlas_label__icontains=search)
             | Q(transaction__source_id__icontains=search)
             | Q(transaction__sage_bap_number__icontains=search)
             | Q(transaction__sage_third_party_code__icontains=search)
@@ -115,6 +116,10 @@ def review_list(request):
         items = items.filter(condition)
     if origins:
         items = items.filter(validation_source__in=origins)
+    from .column_filters import REVIEW_COLUMNS, apply_columns, column_context, review_columns
+    if any(request.GET.get("bap_created_" + suffix) for suffix in ("op", "value", "end")):
+        items = review_columns(items)
+    items, column_states = apply_columns(items, request, REVIEW_COLUMNS)
     size = request.GET.get("page_size", "50")
     size = int(size) if size in ("25", "50", "100") else 50
     items = items.annotate(work_priority=Case(When(no_match_query(), then=Value(1)), default=Value(0), output_field=IntegerField()))
@@ -149,6 +154,7 @@ def review_list(request):
         request,
         "reconciliation/reviews.html",
         {
+            **column_context(request, column_states),
             "page": page,
             "campaign": campaign,
             "project": selected_projects[0] if len(selected_projects) == 1 else "",

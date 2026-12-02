@@ -135,6 +135,9 @@ La migration `0010_multiple_controls_assignments` ajoute les contrôles de campa
 Pour PostgreSQL et le déploiement des imports volumineux, voir le
 [guide PostgreSQL](../docs/import_postgres.md).
 
+Pour Clever Cloud (Cellar, worker permanent et Clever Tasks), voir le
+[guide de déploiement et de reprise](../docs/imports_clever_cloud.md).
+
 La préparation des campagnes est isolée, les instantanés sont chargés par lots
 invisibles et la publication est atomique. Progression et durées sont visibles
 dans le suivi de l'import. Voir [la documentation](../docs/import_sqlite_par_lots.md).

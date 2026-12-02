@@ -279,3 +279,109 @@ Les vérifications structurantes sont : absence ≠ zéro ; montant de groupe in
 Pour ajouter une règle : préciser ses prérequis et sa place dans la cascade, vérifier sa compatibilité avec le préfiltrage, définir sa confiance et son besoin de revue, tracer ses décisions, puis tester les conflits avec les autres règles. Pour changer le contrat de revue, faire évoluer ensemble l'exporteur et l'importeur, avec une stratégie explicite pour `schema_version`.
 
 Cette rédaction n'a pas nécessité de réexécuter les traitements sur les extractions réelles ni de modifier le moteur. Les tests constituent des garanties sur les cas couverts, pas une preuve d'exactitude universelle du rapprochement métier.
+
+## 13. ODG comptabilisées : cascade applicative
+
+La politique `odg-accounted-cascade-v1` complète le contrôle comptable dans
+l'application, sans modifier le moteur de propositions des « Envoyé SAGE ».
+Les ODS et les autres types conservent leurs règles. Les pièces explicitement
+ODS restent exclues, même si le journal porte ODG. Une clé composite partagée
+avec une ODS ou une autre source est protégée pour préserver son contrôle.
+
+La cascade est exécutée après les reprises des actions métier, avant la
+préparation du cadrage, dans la transaction de publication :
+
+1. Projet, exercice, tiers normalisé, **Libellé SAGE dans Atlas** identique
+   au libellé Sage après normalisation des accents, de la casse et des espaces.
+   Aucun fuzzy et aucun repli sur Libellé ATLAS.
+2. Projet, exercice, pièce, tiers normalisé.
+3. Projet, exercice, pièce, indépendamment du tiers.
+
+À chaque niveau, les groupes complets résiduels passent avant les individus.
+Les montants sont les charges Sage Atlas et Sage signées en EUR, avec une
+tolérance fixe de 0,01 €. Un index exact des clés et un index trié des montants
+remplacent toute recherche quadratique entre sources. Les candidatures
+individuelles doivent être uniques dans les deux sens. Une écriture n'est
+jamais fractionnée ou consommée deux fois. Les groupes plusieurs-à-plusieurs
+ne produisent aucune ventilation individuelle.
+
+`NA` seul et vide sont une même absence de tiers. Le préfixe `NA` est supprimé
+uniquement côté Sage, si son suffixe existe parmi les codes Atlas ODG de la
+campagne et si le code complet n'y existe pas. Les noms légitimes commençant
+par NA restent intacts. Les alias réellement utilisés, la règle, les membres,
+les références Sage et les risques sont conservés dans `data.odg` du contrôle.
+Cette normalisation conditionnelle est un constat sur les codes présents,
+pas une validation de l'identité juridique par un référentiel tiers.
+
+### Projections, corrections et historique
+
+Le contrat pur se trouve dans `reconciliation_contract/odg.py`. L'intégration
+est dans `app-suivi-reconciliation/reconciliation/odg.py`. Elle réutilise les
+tables et contrôles existants. La migration `0029_odg_control_indexes` ajoute
+deux projections nullable (`odg_rule`, `odg_retired`) et un index de campagne,
+règle et projet : le tableau de bord ne parcourt pas les gros JSON des autres
+contrôles pour retrouver les ODG. La migration ne rejoue aucun calcul métier.
+Seuls les `control_key` techniques des membres sont réindexés vers un groupe
+synthétique. Les JSON sources, les preuves importées, les décisions, les
+montants initiaux et les signatures historiques restent inchangés. Les clés
+d'origine sont recalculables depuis ces sources immuables.
+
+Les lignes corrigées, déjà traitées manuellement ou en attente de reprise
+humaine sont protégées ; leurs écritures et les réservations existantes sont
+indisponibles à la cascade. Une action humaine ultérieure libère le groupe
+automatique entier, rétablit ses clés d'origine et recalcule les contrôles
+touchés dans la même transaction. Un remplacement manuel exige une
+confirmation explicite. Le groupe ne se réactive pas silencieusement ; sa
+validation initiale reste auditée. Les reprises intercampagnes utilisent les
+sources originales et passent avant toute nouvelle affectation automatique.
+
+Le tableau de bord compte les lignes des groupes **actuellement** automatiques,
+par règle, séparément des propositions Envoyé SAGE. Les fiches montrent les
+groupes, alias et avertissements. Les anciens contrôles devenus vides restent
+en historique et sont retirés de la liste courante et du cadrage.
+Les groupes ODG respectent la tolérance de 0,01 € ; le cadrage total du projet
+conserve son écart exhaustif réel, y compris un centime ou le cumul des
+tolérances. Un groupe validé ne masque donc pas un écart financier global.
+
+### Activation et vérification
+
+L'activation est automatique pour les nouveaux imports comportant l'inventaire
+Sage et une politique de montant `total_sage_charges`. Les autres politiques
+monétaires ne sont pas réinterprétées. Pour une campagne existante, l'activation
+est explicite, limitée à la campagne courante publiée et idempotente :
+
+```powershell
+.venv/Scripts/python.exe app-suivi-reconciliation/manage.py migrate
+.venv/Scripts/python.exe app-suivi-reconciliation/manage.py apply_odg_cascade --campaign ID
+```
+
+Cette commande met à jour les index techniques et le cadrage. Elle n'a pas été
+exécutée sur la base métier pendant le développement de cette évolution.
+Les campagnes closes ne sont pas modifiées. L'activation ne rejoue pas les
+décisions humaines et conserve les protections décrites ci-dessus.
+
+Rejeu en lecture seule du **même code de production**, sans import en base :
+
+```powershell
+.venv/Scripts/python.exe -m examples.audit_odg_cascade data/outputs/campagne_15112026.jsonl
+```
+
+Résultat constaté sur la photographie du 15 novembre 2026 : **24 186 lignes
+en R1, 174 en R2, 821 en R3, soit 25 181 sur 25 432 (99,01 %), 251
+résiduelles**. Aucun écart à la référence, aucune double affectation,
+12 857 groupes et 124 291 écritures Sage distinctes ; tous les groupes passent
+le contrôle collectif applicatif. Le rejeu a pris environ 25,5 secondes,
+lecture du JSONL comprise. Ce temps ne mesure pas un import complet en base.
+Une campagne comportant des actions humaines peut légitimement produire
+moins de validations automatiques : les protections ont priorité.
+
+Validation ciblée : cinq tests du contrat pur et seize tests d'intégration
+sous SQLite puis PostgreSQL 18, sans suite exhaustive. Les cas couvrent R1/R2/R3,
+les sommes collectives, les ambiguïtés, NA, les signes, les réservations, les
+corrections, le remplacement manuel, la reprise ODG lors d'un véritable import,
+le cadrage, le tableau de bord et la non-régression des ODS.
+
+Les risques métier demeurent visibles : tiers différents en R3, regroupements
+de pièces ou dates différentes en R1, compensations signées et soldes nuls.
+L'unicité du groupe et l'égalité de ses sommes ne démontrent pas une ventilation
+individuelle ni l'identité juridique des tiers.

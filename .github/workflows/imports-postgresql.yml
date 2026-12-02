@@ -8,10 +8,17 @@ on:
 
 jobs:
   imports:
+    strategy:
+      matrix:
+        postgres: [16, 18]
     runs-on: ubuntu-latest
     services:
+      s3:
+        image: motoserver/moto:5.2.6
+        ports:
+          - 5000:5000
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: imports
           POSTGRES_PASSWORD: imports
@@ -24,6 +31,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      IMPORT_TEST_S3_ENDPOINT: http://127.0.0.1:5000
       IMPORT_TEST_POSTGRES: "1"
       IMPORT_TEST_USER: imports
       IMPORT_TEST_PASSWORD: imports
@@ -38,6 +46,9 @@ jobs:
         run: >-
           uv run python app-suivi-reconciliation/manage.py test
           imports_app.test_resumable imports_app.test_job_actions
-          imports_app.test_jobs imports_app.test_postgres_import
-          reconciliation.test_campaigns
+          imports_app.test_jobs imports_app.test_postgres_import imports_app.test_progress
+          imports_app.test_storage
+          reconciliation.test_campaigns reconciliation.test_multiples
+          reconciliation.test_odg reconciliation.test_ods_labels reconciliation.test_ods_bap_filters
+          reconciliation.test_business reconciliation.test_accounting
           --settings=config.import_test_settings --noinput

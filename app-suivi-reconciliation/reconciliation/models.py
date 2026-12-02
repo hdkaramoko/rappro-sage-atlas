@@ -548,6 +548,8 @@ class CampaignGlobalControl(models.Model):
     current_state = models.CharField(max_length=16, null=True, editable=False)
     has_pending = models.BooleanField(null=True, editable=False)
     sage_incomplete_count = models.PositiveIntegerField(default=0, editable=False)
+    odg_rule = models.CharField(max_length=6, null=True, editable=False)
+    odg_retired = models.BooleanField(null=True, editable=False)
 
     def save(self, *args, **kwargs):
         """Actualise l'état indexé depuis le résultat déjà calculé, sans lancer le moteur.
@@ -556,11 +558,19 @@ class CampaignGlobalControl(models.Model):
         sauvegardes directes. Les créations par lots fournissent explicitement ces
         valeurs. Le JSON initial et sa signature restent inchangés.
         """
-        self.current_state = (self.current_data or self.data).get("state", "INDETERMINE")
+        result = self.current_data or self.data
+        self.current_state = result.get("state", "INDETERMINE")
+        self.odg_rule = result.get("odg", {}).get("rule") if result.get("auto_validated") else None
+        self.odg_retired = result.get("odg_retired", False)
+        if self.odg_retired:
+            self.has_pending = False
+            self.sage_incomplete_count = 0
         if self.has_pending is None:
             self.has_pending = False
         if kwargs.get("update_fields") is not None:
-            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"current_state", "has_pending"}
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"current_state", "has_pending", "odg_rule", "odg_retired"}
+            if self.odg_retired:
+                kwargs["update_fields"].add("sage_incomplete_count")
         return super().save(*args, **kwargs)
 
     class Meta:
@@ -569,6 +579,7 @@ class CampaignGlobalControl(models.Model):
         indexes = [models.Index(fields=("campaign", "project_code", "state"), name="global_campaign_state_idx"),
                    models.Index(fields=("campaign", "project_code", "current_state", "has_pending"), name="global_current_filter_idx"),
                    models.Index(fields=("campaign", "project_code", "id"), name="global_current_page_idx"),
+                   models.Index(fields=("campaign", "odg_rule", "project_code"), name="global_odg_rule_idx"),
                    models.Index(fields=("campaign", "-sage_incomplete_count", "project_code", "id"), name="global_missing_sage_idx")]
 
 

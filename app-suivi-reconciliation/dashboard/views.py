@@ -1,7 +1,9 @@
 """Indicateurs des décisions métier sur les propositions importées."""
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, IntegerField, Sum
+from django.db.models.functions import Cast
+from django.db.models.fields.json import KeyTextTransform
 from django.http import Http404
 from django.shortcuts import render
 
@@ -37,6 +39,20 @@ def index(request):
     for line in items.filter(version__gt=0).iterator(chunk_size=500):
         key = "stale" if line.version and not is_current(line) else states[line.state]
         counts[key] += 1
+    from reconciliation.global_views import global_controls_for
+    from reconciliation.models import Campaign, CampaignInventory
+    campaign = Campaign.objects.filter(is_current=True).first()
+    odg_controls = global_controls_for(request.user).filter(campaign=campaign,
+        odg_rule__isnull=False, current_state="EQUILIBRE")
+    odg_sources = CampaignInventory.objects.filter(campaign=campaign, present=True,
+        project_code__in=projects.values("code"), data__bap_status="Comptabilisé",
+        data__sage_document_number__startswith="ODG")
+    if selected_project:
+        odg_controls = odg_controls.filter(project_code=selected_project)
+        odg_sources = odg_sources.filter(project_code=selected_project)
+    odg_rules = {r["odg_rule"]: r["n"] for r in odg_controls.order_by().values("odg_rule").annotate(
+        n=Sum(Cast(KeyTextTransform.from_lookup("result__atlas_count"), IntegerField())))}
+    odg_total, odg_matched = odg_sources.count(), sum(odg_rules.values())
     return render(
         request,
         "dashboard/index.html",
@@ -45,6 +61,12 @@ def index(request):
             "selected_project": selected_project,
             "total": sum(counts.values()),
             "counts": counts,
+            "odg_total": odg_total,
+            "odg_matched": odg_matched,
+            "odg_remaining": odg_total - odg_matched,
+            "odg_r1": odg_rules.get("ODG_R1", 0),
+            "odg_r2": odg_rules.get("ODG_R2", 0),
+            "odg_r3": odg_rules.get("ODG_R3", 0),
             "projects_count": projects.filter(code=selected_project).count()
             if selected_project
             else projects.count(),

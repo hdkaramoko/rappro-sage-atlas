@@ -33,7 +33,8 @@ def with_piece_type(rows):
     Réutilise la projection de cadrage si disponible ; le JSON est le repli des
     anciens contrôles. Les groupes composites conservent le libellé ODS/ODG.
     """
-    fallback = Case(When(result__identity__strategy="ODS_ODG_BY_GROUP", then=Value("ODS/ODG")),
+    fallback = Case(When(result__odg__policy="odg-accounted-cascade-v1", then=Value("ODS/ODG")),
+        When(result__identity__strategy="ODS_ODG_BY_GROUP", then=Value("ODS/ODG")),
         default=Coalesce(NullIf(Upper(Substr(KeyTextTransform.from_lookup("result__identity__parts__2"), 1, 3)), Value("")), Value("NA")),
         output_field=CharField())
     return rows.annotate(filter_piece_type=Case(
@@ -62,7 +63,8 @@ def control_workspace(request):
     paramètres sage_missing restent acceptés pour les URL financières historiques.
     """
     campaign = Campaign.objects.filter(is_current=True).first()
-    rows = global_controls_for(request.user).filter(campaign=campaign)
+    rows = global_controls_for(request.user).filter(campaign=campaign).filter(
+        Q(odg_retired__isnull=True) | Q(odg_retired=False))
     projects = list(rows.order_by("project_code").values_list("project_code", flat=True).distinct())
     kinds = list(with_piece_type(rows).order_by("filter_piece_type").values_list("filter_piece_type", flat=True).distinct())
     chosen_types = selections(request.GET, "piece_type", kinds)
@@ -157,6 +159,8 @@ def global_control_detail(request, pk):
         control__key=control.key).values("line__transaction__business_key")
     rows = inventory_for(request.user).filter(campaign=control.campaign, present=True).filter(
         Q(control_key=control.key) | Q(pk__in=assigned) | Q(business_key__in=related) | Q(business_key__in=contributions)).order_by("source_id", "pk")
+    from .column_filters import SOURCE_COLUMNS, apply_columns, column_context
+    rows, column_states = apply_columns(rows, request, SOURCE_COLUMNS[:1])
     page = Paginator(rows, 25).get_page(request.GET.get("page"))
     from .presentation import inventory_baps
     atlas_rows = list(page.object_list)
@@ -171,12 +175,15 @@ def global_control_detail(request, pk):
     if CAPABILITY in control.campaign.metadata.get("capabilities", []):
         sources = control.campaign.sage_inventory.filter(control_key=control.key,
             project_code=control.project_code).order_by("pk")
+        sources, sage_states = apply_columns(sources, request, SOURCE_COLUMNS[1:])
+        column_states.update(sage_states)
         sage_page = Paginator(sources, 25).get_page(request.GET.get("sage_page"))
         sage_page.object_list = [{**row.data["entry"], "bap": row.data.get("attributes", {}).get("Référence", "")}
                                 for row in sage_page.object_list]
     else:
         sage_page = Paginator(legacy.data.get("entries", []) if legacy else [], 25).get_page(request.GET.get("sage_page"))
     return render(request, "reconciliation/global_control_detail.html", {"control": control, "page": page,
+        **column_context(request, column_states),
         "legacy": legacy, "sage_page": sage_page,
         "sage_page_range": sage_page.paginator.get_elided_page_range(sage_page.number),
         "return_url": safe_return(request.GET.get("return", "")),

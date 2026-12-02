@@ -2,24 +2,29 @@
 
 import errno
 import hashlib
+import logging
+import math
 import os
 import shutil
+from datetime import datetime
 from functools import wraps
 
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .cancellation import finish_cancelled
 from .forms import MatchingUploadForm
 from .jobs import job_directory, launch, log_tail, read_progress, stalled, worker_lock
 from .models import MatchingJob
+from .storage import artifact, s3_enabled, store_upload
 
 
 def administrator(view):
@@ -39,8 +44,11 @@ def index(request):
     if request.method == "POST" and form.is_valid():
         storage_error = ""
         try:
-            settings.MATCHING_JOB_ROOT.mkdir(parents=True, exist_ok=True)
-            available = shutil.disk_usage(settings.MATCHING_JOB_ROOT).free
+            if s3_enabled():
+                available = float("inf")
+            else:
+                settings.MATCHING_JOB_ROOT.mkdir(parents=True, exist_ok=True)
+                available = shutil.disk_usage(settings.MATCHING_JOB_ROOT).free
         except OSError as exc:
             available = 0
             storage_error = f"Stockage des imports inaccessible : {exc}"
@@ -58,11 +66,20 @@ def index(request):
                     job = MatchingJob.objects.create(
                         created_by=request.user,
                         bundle_name=form.cleaned_data["bundle"].name,
+                        storage_backend=settings.MATCHING_STORAGE_BACKEND,
+                        storage_bucket=settings.MATCHING_S3_BUCKET if s3_enabled() else "",
                     )
             except IntegrityError:
                 form.add_error(None, "Un autre traitement vient de démarrer. Actualisez la page.")
             else:
                 try:
+                    if s3_enabled():
+                        uploaded = form.cleaned_data["bundle"]
+                        store_upload(job, uploaded)
+                        job.state = "QUEUED"
+                        job.save(update_fields=["state", "file_hash", "source_size"])
+                        launch(job)
+                        return redirect("imports:detail", pk=job.pk)
                     directory = job_directory(job)
                     directory.mkdir(parents=True)
                     uploaded = form.cleaned_data["bundle"]
@@ -130,16 +147,24 @@ def detail(request, pk):
         "imports/detail.html",
         {
             "job": job,
+            "storage_retry_seconds": max(0, math.ceil((
+                datetime.fromisoformat(job.storage_retry["next_retry_at"]) - timezone.now()
+            ).total_seconds())) if job.storage_retry.get("next_retry_at") else 0,
             "campaign": job.campaign
             if hasattr(job, "campaign") and job.campaign.published
             else None,
             "progress": read_progress(job),
             "log": log_tail(job),
-            "stalled": stalled(job),
-            "has_log": (job_directory(job) / "import.log").is_file(),
-            "has_trace": (job_directory(job) / "tentatives.jsonl").is_file(),
-            "can_resume": job.state in {"RETRYABLE", "INTERRUPTED"} or stalled(job) and job.state == "IMPORTING",
-            "can_abandon": job.state not in {"SUCCESS", "DUPLICATE", "ABANDONED"},
+            "stalled": stalled(job) and not job.cancel_requested_at,
+            "has_log": s3_enabled(job) or artifact(job, "import.log").is_file(),
+            "has_trace": not s3_enabled(job) and artifact(job, "tentatives.jsonl").is_file(),
+            "can_resume": not job.cancel_requested_at and (
+                job.state in {"RETRYABLE", "INTERRUPTED"}
+                or stalled(job) and job.state == "IMPORTING"
+            ),
+            "can_abandon": not job.cancel_requested_at and job.state not in {
+                "SUCCESS", "DUPLICATE", "ABANDONED"
+            },
         },
     )
 
@@ -151,18 +176,20 @@ def resume(request, pk):
         # Le heartbeat ne suffit jamais : seul le verrou autorise la transition.
         with worker_lock(), transaction.atomic():
             job = get_object_or_404(MatchingJob.objects.select_for_update(), pk=pk)
+            if job.cancel_requested_at:
+                raise ValueError("Un import abandonné ne peut plus être repris.")
             if job.state not in {"RETRYABLE", "INTERRUPTED", "IMPORTING", "MATCHING"}:
                 raise ValueError("Ce traitement n'est pas reprenable.")
             from .resumable import PROTOCOL
             if job.protocol_version not in (0, PROTOCOL):
                 raise ValueError("Version incompatible ; restaurez une version applicative compatible.")
-            if not (job_directory(job) / "propositions.jsonl").is_file():
+            if not artifact(job, "propositions.jsonl").is_file():
                 raise ValueError("Source introuvable : restaurez le fichier original sur le volume d'import.")
             job.state, job.active, job.error = "QUEUED", True, ""
             job.next_attempt_at, job.finished_at = None, None
             job.save(update_fields=["state", "active", "error", "next_attempt_at", "finished_at"])
         launch(job)
-    except (OSError, ValueError, IntegrityError) as exc:
+    except (OSError, ValueError, IntegrityError, ValidationError) as exc:
         messages.error(request, str(exc))
     return redirect("imports:detail", pk=pk)
 
@@ -174,14 +201,31 @@ def abandon(request, pk):
         messages.error(request, "Confirmez explicitement l'abandon de l'import.")
         return redirect("imports:detail", pk=pk)
     try:
-        with worker_lock(), transaction.atomic():
+        with transaction.atomic():
             job = get_object_or_404(MatchingJob.objects.select_for_update(), pk=pk)
-            if job.state in {"SUCCESS", "DUPLICATE", "ABANDONED"}:
+            if job.state == "ABANDONED":
+                return redirect("imports:detail", pk=pk)
+            if job.state in {"SUCCESS", "DUPLICATE"}:
                 raise ValueError("Ce traitement est déjà terminé.")
-            job.state, job.active, job.finished_at = "ABANDONED", False, timezone.now()
-            job.save(update_fields=["state", "active", "finished_at"])
+            if not job.cancel_requested_at:
+                job.cancel_requested_at = timezone.now()
+                job.save(update_fields=["cancel_requested_at"])
+                logging.getLogger(__name__).info(
+                    "Abandon demandé : import=%s administrateur=%s", pk, request.user.pk
+                )
+        # La demande est déjà commitée. Si aucun worker ne tourne, confirmer l'arrêt.
+        try:
+            with worker_lock():
+                finish_cancelled(job)
+        except OSError:
+            pass
+        messages.success(request, "Demande d'abandon enregistrée.")
     except (OSError, ValueError) as exc:
         messages.error(request, str(exc))
+    except DatabaseError:
+        logging.getLogger(__name__).exception("Enregistrement de l'abandon impossible : %s", pk)
+        messages.error(request, "La demande d'abandon n'a pas pu être confirmée. "
+                       "Actualisez le suivi puis réessayez.")
     return redirect("imports:detail", pk=pk)
 
 
@@ -197,7 +241,11 @@ def download(request, pk, artifact):
 
     if artifact not in names or (job.active and artifact != "journal"):
         raise Http404
-    path = job_directory(job) / names[artifact]
+    from .storage import artifact as stored_artifact
+    if s3_enabled(job) and artifact == "journal":
+        from django.http import HttpResponse
+        return HttpResponse(log_tail(job), content_type="text/plain; charset=utf-8")
+    path = stored_artifact(job, names[artifact])
     if not path.is_file():
         raise Http404
     return FileResponse(path.open("rb"), as_attachment=True, filename=names[artifact])

@@ -60,6 +60,8 @@ spec:
             - containerPort: 8000
 
           env: &matching-environment
+            - name: SESSION_IDLE_TIMEOUT_SECONDS
+              value: "1800"
             - name: MATCHING_JOB_ROOT
               value: /var/lib/rappro/imports
             - name: FILE_UPLOAD_TEMP_DIR

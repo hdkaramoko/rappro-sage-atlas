@@ -69,7 +69,7 @@ class DashboardTests(TestCase):
     def indicators(self, response):
         """Extrait uniquement les indicateurs publics et le périmètre de la réponse rendue."""
         return {key: response.context[key] for key in
-            ("total", "counts", "projects_count", "review_rate", "pending", "selected_project")}
+            ("total", "counts", "projects_count", "review_rate", "pending", "selected_departments")}
 
     def baseline(self, **params):
         """Rejoue le même calcul sans defer, comme avant le correctif, uniquement pendant ce test."""
@@ -80,7 +80,7 @@ class DashboardTests(TestCase):
         """Les cinq compteurs, le taux, les permissions et la campagne courante restent identiques."""
         for user in (self.user, self.admin):
             self.client.force_login(user)
-            for params in ({}, {"project": "P"}):
+            for params in ({}, {"department": "SANTE"}):
                 with self.subTest(user=user.username, params=params):
                     before = self.indicators(self.baseline(**params))
                     after = self.indicators(self.client.get(reverse("dashboard:index"), params))
@@ -89,9 +89,9 @@ class DashboardTests(TestCase):
         response = self.client.get(reverse("dashboard:index"))
         self.assertEqual(self.indicators(response), {"total": 5, "counts": {
             "draft": 2, "validated": 1, "rejected": 1, "stale": 1}, "projects_count": 1,
-            "review_rate": 20, "pending": 3, "selected_project": ""})
+            "review_rate": 20, "pending": 3, "selected_departments": []})
         self.assertNotContains(response, "Projet hors portefeuille")
-        self.assertEqual(self.client.get(reverse("dashboard:index"), {"project": "Q"}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("dashboard:index"), {"department": "PRIVATE"}).status_code, 404)
 
     def test_changed_sources_still_invalidate_decisions(self):
         """La mutation d'un montant ou d'une preuve continue d'être détectée par is_current."""
@@ -104,6 +104,58 @@ class DashboardTests(TestCase):
         ReviewGroup.objects.filter(pk=self.group.pk).update(evidence=[{"id": "changed", "rows": [{"Numéro pièce": "AUTRE"}]}])
         self.assertEqual(self.client.get(reverse("dashboard:index")).context["counts"]["stale"], 4)
 
+    def test_departments_missing_permissions_and_navigation(self):
+        """Every indicator intersects the selected department and the portfolio."""
+        missing = Project.objects.create(code="MISSING", label="Projet sans département")
+        ProjectPortfolio.objects.create(user=self.user, project=missing)
+        group = ReviewGroup.objects.create(project=missing, key="missing-group", rule="UNMATCHED",
+                                          match_status="UNMATCHED")
+        self.make_line("missing-department", group=group, version=0)
+        CampaignDepartment.objects.create(campaign=self.campaign, project_code="Q", consolidated="PRIVATE")
+        response = self.client.get(reverse("dashboard:index"))
+        self.assertEqual((response.context["total"], response.context["projects_count"]), (6, 2))
+        self.assertContains(response, "Tous les départements")
+        self.assertContains(response, "Sans département de rattachement")
+        self.assertNotContains(response, "PRIVATE")
+        self.assertNotContains(response, 'name="project"')
+        response = self.client.get(reverse("dashboard:index"), {"department": "SANTE"})
+        self.assertEqual(response.context["total"], 5)
+        self.assertEqual(response.context["projects_count"], 1)
+        self.assertContains(response, '?department=SANTE')
+        response = self.client.get(reverse("dashboard:index"), {"department": "__NO_DEPARTMENT__"})
+        self.assertEqual(response.context["total"], 1)
+        self.assertEqual(response.context["counts"]["draft"], 1)
+        self.assertEqual(response.context["projects_count"], 1)
+        self.assertEqual(self.client.get(reverse("dashboard:index"), {"department": "PRIVATE"}).status_code, 404)
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("dashboard:index"), {"department": "PRIVATE"})
+        self.assertEqual((response.context["total"], response.context["projects_count"]), (1, 1))
+
+    def test_odg_indicators_use_the_same_department(self):
+        from reconciliation.models import CampaignGlobalControl, CampaignInventory
+        self.client.force_login(self.admin)
+        CampaignDepartment.objects.create(campaign=self.campaign, project_code="Q", consolidated="OTHER")
+        for project, count in ((self.p, 1), (self.q, 2)):
+            CampaignGlobalControl.objects.create(campaign=self.campaign, project_code=project.code,
+                key="control-" + project.code, state="EQUILIBRE", data={"state": "EQUILIBRE",
+                "auto_validated": True, "atlas_count": count, "odg": {"rule": "ODG_R1"}})
+            for number in range(count):
+                CampaignInventory.objects.create(campaign=self.campaign, project_code=project.code,
+                    business_key=f"odg-{project.code}-{number}", source_id=f"odg-{number}", fiscal_year=2026,
+                    data={"bap_status": "Comptabilisé", "sage_document_number": "ODG123"})
+        for department, expected in (("", 3), ("SANTE", 1), ("OTHER", 2)):
+            response = self.client.get(reverse("dashboard:index"), {"department": department})
+            self.assertEqual(response.context["odg_total"], expected)
+            self.assertEqual(response.context["odg_matched"], expected)
+            self.assertEqual(response.context["odg_r1"], expected)
+
+    def test_missing_department_policy_does_not_invent_import_data(self):
+        self.campaign.metadata = {}
+        self.campaign.save(update_fields=["metadata"])
+        response = self.client.get(reverse("dashboard:index"), {"department": "__NO_DEPARTMENT__"})
+        self.assertEqual(response.context["total"], 5)
+        self.assertEqual([choice["value"] for choice in response.context["department_choices"]], ["__NO_DEPARTMENT__"])
+
     def test_no_metadata_fetch_or_n_plus_one_and_other_views_unchanged(self):
         """Les deux metadata restent hors SQL, sans lecture différée en boucle ni modification de visible."""
         for i in range(20):
@@ -114,11 +166,11 @@ class DashboardTests(TestCase):
             after = self.client.get(reverse("dashboard:index"))
         self.assertEqual(self.indicators(after), self.indicators(before))
         self.assertEqual(len(after_queries), len(before_queries))
-        self.assertFalse(any('"metadata"' in q["sql"] for q in after_queries))
+        self.assertFalse(any('"reconciliation_campaign"."metadata"' in q["sql"] for q in after_queries if 'FROM "reconciliation_linereview"' in q['sql']))
         self.assertTrue(any('"metadata"' in q["sql"] for q in before_queries))
         self.assertIn('"metadata"', str(visible(self.user).query))
         with CaptureQueriesContext(connection) as empty_queries:
-            self.client.get(reverse("dashboard:index"), {"project": "P"})
+            self.client.get(reverse("dashboard:index"), {"department": "SANTE"})
         self.assertLessEqual(len(empty_queries), len(after_queries) + 1)
 
     def test_empty_portfolio_and_legacy_without_campaign(self):

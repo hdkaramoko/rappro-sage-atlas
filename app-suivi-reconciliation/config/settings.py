@@ -90,6 +90,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "maintenance.middleware.MaintenanceMiddleware",
+    "accounts.session_idle.IdleSessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -106,6 +107,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "imports_app.context_processors.import_status",
+                "accounts.session_idle.session_context",
             ]
         },
     }
@@ -180,10 +182,19 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard:index"
 LOGOUT_REDIRECT_URL = "login"
 
-# Expiration après 10 minutes sans requête HTTP, renouvelée à chaque requête.
-SESSION_COOKIE_AGE = 600
-SESSION_SAVE_EVERY_REQUEST = True
+# L'échéance en base est renouvelée uniquement par une activité reconnue.
+try:
+    SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("SESSION_IDLE_TIMEOUT_SECONDS", "1800"))
+    if SESSION_IDLE_TIMEOUT_SECONDS <= 0:
+        raise ValueError()
+except ValueError as exc:
+    raise ImproperlyConfigured("SESSION_IDLE_TIMEOUT_SECONDS doit être un entier positif") from exc
+SESSION_IDLE_WARNING_SECONDS = 120
+SESSION_COOKIE_AGE = SESSION_IDLE_TIMEOUT_SECONDS
+SESSION_ENGINE = "accounts.session_backend"
+SESSION_SAVE_EVERY_REQUEST = False
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+CSRF_FAILURE_VIEW = "accounts.session_views.csrf_failure"
 
 MATCHING_JOB_ROOT = Path(os.getenv("MATCHING_JOB_ROOT", str(BASE_DIR / "var" / "matching")))
 MATCHING_JOB_RUNNER = os.getenv("MATCHING_JOB_RUNNER", "local")

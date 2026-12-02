@@ -101,13 +101,13 @@ def campaign_detail(request, pk):
         if change in CHANGES:
             rows = rows.filter(change=change)
         if query:
-            rows = rows.filter(source_id__icontains=query)
+            rows = rows.filter(Q(source_id__icontains=query) | Q(project_code__icontains=query))
     else:
         tab = "reviews"
         if change in COMPARISONS:
             rows = rows.filter(comparison=change)
         if query:
-            rows = rows.filter(source__source_id__icontains=query)
+            rows = rows.filter(Q(source__source_id__icontains=query) | Q(project__code__icontains=query))
     page = Paginator(rows.order_by("pk"), 50).get_page(request.GET.get("page"))
     for row in page:
         if tab == "inventory":

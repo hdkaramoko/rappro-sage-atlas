@@ -76,6 +76,8 @@ class MaintenanceMiddleware:
         name = match.view_name if match else ""
         if name == "maintenance-access":
             return None
+        if name in ("session-status", "session-renew", "session-logout") and can_manage(request.user):
+            return None
         if name in ("admin:index", "admin:maintenance_maintenancestate_changelist", "admin:maintenance-pilot") and can_manage(request.user):
             return None
         return unavailable(request, configuration=configuration)

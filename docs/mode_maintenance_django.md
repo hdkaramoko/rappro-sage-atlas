@@ -83,7 +83,7 @@ La page 503 est autonome et responsive : marque textuelle, CSS intégré, messag
 de lire la base, aucun fichier statique requis pour son rendu.
 
 Aucune session n’est supprimée et aucune déconnexion n’est imposée. La politique
-de session existante reste applicable, notamment l’expiration après dix minutes
+de session reste applicable, notamment l’expiration après trente minutes par défaut
 sans activité : une session encore valide retrouve ses accès à la réouverture,
 une session expirée nécessite une nouvelle connexion.
 

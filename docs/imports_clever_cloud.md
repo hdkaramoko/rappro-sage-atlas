@@ -1,5 +1,11 @@
 # Imports reprenables sur Clever Cloud
 
+Le paramètre web `SESSION_IDLE_TIMEOUT_SECONDS` vaut `1800` par défaut. Il peut
+être déclaré dans les variables Clever Cloud puis appliqué au redémarrage de
+toutes les instances web. Le stockage de session reste la base PostgreSQL partagée ;
+aucun cache local ou affinité d'instance n'est nécessaire. Le suivi automatique
+des imports ne prolonge plus la session. Voir [la gestion des sessions](ux_departements_sessions.md).
+
 ## Reconnexion S3 et continuité du worker — 2 décembre 2026
 
 Les lectures de source utilisent un budget de reconnexion commun à la

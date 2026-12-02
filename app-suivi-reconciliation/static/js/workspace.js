@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   if (refresh) {
     const timer = window.setInterval(() => {
-      if (!abandonDialog?.open) { window.clearInterval(timer); window.location.reload(); }
+      if (!abandonDialog?.open) { window.clearInterval(timer); const url = new URL(window.location.href); url.searchParams.set('_session_poll', '1'); window.location.replace(url.href); }
     }, Number(refresh.dataset.refreshMs));
   }
 });

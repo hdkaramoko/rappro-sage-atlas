@@ -48,6 +48,12 @@ Voir [le guide de validation et d'export](../docs/validation_simplifiee_export_j
 Application de validation par ligne Atlas des propositions du moteur de rapprochement.
 Les accès reposent sur le portefeuille de projets de chaque utilisateur.
 
+Le tableau de bord se filtre désormais par département de rattachement, dans le
+portefeuille autorisé. Les sessions expirent après 30 minutes sans activité reconnue,
+avec un avertissement 2 minutes avant la fin et une prolongation commune aux onglets.
+Configurer `SESSION_IDLE_TIMEOUT_SECONDS=1800` au besoin. Voir le
+[compte rendu et la recette](../docs/ux_departements_sessions.md).
+
 ## Démarrage
 
 Les nouveaux imports JSONL complètent le référentiel avec tous les projets Atlas,

@@ -69,6 +69,7 @@ class ProgressTests(SimpleTestCase):
         from .jobs import read_progress
 
         job = SimpleNamespace(pk="job", protocol_version=1, state="IMPORTING", storage_backend="filesystem",
+                              active=True, storage_retry={},
                               generation=uuid.uuid4(), phase="Finalisation et publication atomiques",
                               checkpoint={"counts": {"inventory": 500}})
         directory = self.path / job.pk

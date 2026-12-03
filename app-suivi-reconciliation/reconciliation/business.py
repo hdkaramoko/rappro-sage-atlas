@@ -256,28 +256,9 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     return inventory
 
 
-@transaction.atomic
-def correct_inventory(pk: int, user, *, reason: str = "", amount=None, comment: str = "",
-                      cancel: bool = False, expected_version: int, request_id=None):
-    """Crée/modifie/annule une correction locale de campagne et recalcule ses cibles.
-
-    `amount` est un Decimal EUR à deux décimales, même signe que la source connue.
-    DUPLICATE exclut explicitement la ligne (retenu zéro), sans effacer sa source.
-    Une correction ne crée aucune confirmation ; les liens antérieurs deviennent
-    à revoir si leur version de correction diffère. La fraîcheur de la décision
-    touchée est invalidée sans remplacer son état/auteur. Retourne CampaignInventory.
-    Droits, versions et UUID protègent les modifications ; toute erreur annule
-    écritures, recalcul et événement dans la même transaction.
-    Un incomplet exige une justification ; son signe de référence projet est conservé.
-    """
-    inventory = _locked_inventory(pk, user)
+def validate_adjustment(inventory, *, reason, amount, comment, cancel=False):
+    """Valide une correction sans écriture ; partagé par aperçu et enregistrement."""
     value = money(amount)
-    payload = {"kind": "CORRECTION", "reason": reason, "amount": str(value) if value is not None else None,
-               "comment": comment.strip(), "cancel": cancel, "version": expected_version}
-    key, fingerprint, done = _request(inventory, request_id, payload, expected_version)
-    if done:
-        return inventory
-    adjustment = getattr(inventory, "adjustment", None)
     from .incomplete_accounting import missing_mask
     incomplete = missing_mask(inventory.data, inventory.fiscal_year)
     if incomplete and not cancel and not comment.strip():
@@ -295,6 +276,26 @@ def correct_inventory(pk: int, user, *, reason: str = "", amount=None, comment: 
                 raise ValidationError("Le montant corrigé doit conserver le signe du montant source.")
         else:
             value = None
+    return value
+
+
+@transaction.atomic
+def correct_inventory(pk: int, user, *, reason: str = "", amount=None, comment: str = "",
+                      cancel: bool = False, expected_version: int, request_id=None):
+    """Corrige la ligne sous verrou, avec droits, version, idempotence et audit existants.
+
+    La validation pure est aussi utilisée pour les brouillons, sans les persister.
+    Toute erreur annule correction, recalcul et audit dans la même transaction.
+    """
+    inventory = _locked_inventory(pk, user)
+    value = money(amount)
+    payload = {"kind": "CORRECTION", "reason": reason, "amount": str(value) if value is not None else None,
+               "comment": comment.strip(), "cancel": cancel, "version": expected_version}
+    key, fingerprint, done = _request(inventory, request_id, payload, expected_version)
+    if done:
+        return inventory
+    adjustment = getattr(inventory, "adjustment", None)
+    value = validate_adjustment(inventory, reason=reason, amount=amount, comment=comment, cancel=cancel)
     if cancel and (adjustment is None or not adjustment.active):
         return inventory
     if adjustment and not cancel and adjustment.active and (adjustment.reason, adjustment.amount, adjustment.comment) == (reason, value, comment.strip()):

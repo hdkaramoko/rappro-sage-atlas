@@ -48,6 +48,12 @@ Voir [le guide de validation et d'export](../docs/validation_simplifiee_export_j
 Application de validation par ligne Atlas des propositions du moteur de rapprochement.
 Les accès reposent sur le portefeuille de projets de chaque utilisateur.
 
+Le tableau de bord se filtre désormais par département de rattachement, dans le
+portefeuille autorisé. Les sessions expirent après 30 minutes sans activité reconnue,
+avec un avertissement 2 minutes avant la fin et une prolongation commune aux onglets.
+Configurer `SESSION_IDLE_TIMEOUT_SECONDS=1800` au besoin. Voir le
+[compte rendu et la recette](../docs/ux_departements_sessions.md).
+
 ## Démarrage
 
 Les nouveaux imports JSONL complètent le référentiel avec tous les projets Atlas,
@@ -134,6 +140,9 @@ La migration `0010_multiple_controls_assignments` ajoute les contrôles de campa
 
 Pour PostgreSQL et le déploiement des imports volumineux, voir le
 [guide PostgreSQL](../docs/import_postgres.md).
+
+Pour Clever Cloud (Cellar, worker permanent et Clever Tasks), voir le
+[guide de déploiement et de reprise](../docs/imports_clever_cloud.md).
 
 La préparation des campagnes est isolée, les instantanés sont chargés par lots
 invisibles et la publication est atomique. Progression et durées sont visibles

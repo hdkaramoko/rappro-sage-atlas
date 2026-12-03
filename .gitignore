@@ -15,3 +15,5 @@ db.sqlite3.backup
 db.sqlite3-shm
 db.sqlite3-wal
 docs/audit_*
+.work_odg/
+.work_ods/

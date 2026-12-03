@@ -36,7 +36,69 @@ Un administrateur charge les fichiers depuis **Imports** et consulte immédiatem
 
 La barre latérale se réduit avec le bouton placé près du logo ; ce choix est conservé dans le navigateur. Sur mobile, le bouton de menu ouvre le volet, qui se ferme en touchant le fond ou avec Échap.
 
-Sur le tableau de bord, sélectionner un projet actualise directement les indicateurs.
+Sur le tableau de bord, **Votre périmètre** sélectionne un département de rattachement.
+**Tous les départements** est le choix initial ; **Sans département de rattachement**
+apparaît si nécessaire. Tous les indicateurs, l'avancement et les liens vers les
+rapprochements suivent ce choix. Seuls les projets de votre portefeuille sont inclus.
+Les sélecteurs de projets des autres écrans restent disponibles.
 Dans Envoyé SAGE, le sélecteur **Lignes** règle la taille de page. L'export
 **Corrections validées** conserve le périmètre autorisé de la campagne ; il ne
 constitue pas une nouvelle synthèse financière des filtres affichés.
+
+### Session et onglets
+
+Votre session expire après **30 minutes sans activité reconnue** par défaut.
+La navigation, les clics, le clavier et la saisie dans un onglet actif renouvellent
+le délai. La consultation passive, un onglet simplement ouvert ou le suivi
+automatique d'un import ne le prolongent pas. Une activité dans un onglet bénéficie
+aux autres onglets de la même session.
+
+Deux minutes avant l'expiration, une fenêtre affiche le temps restant.
+**Prolonger ma session** renouvelle le délai dans tous les onglets, sans recharger
+la page ni effacer les saisies. **Se déconnecter** ferme la session commune.
+Sans réponse, les onglets retournent à la connexion lorsque le serveur confirme
+l'expiration. Un onglet suspendu ou un ordinateur en veille vérifie la session
+à son retour ; une session expirée nécessite une nouvelle authentification.
+
+Si une page de connexion a été ouverte avant une connexion dans un autre onglet,
+l'application vérifie la session avant d'envoyer le formulaire. Un ancien formulaire
+refusé pour CSRF présente également une nouvelle page de connexion utilisable ;
+le mot de passe n'est jamais renvoyé automatiquement.
+
+### Recherche par projet et filtres de colonnes
+
+Dans **Envoyé SAGE**, la recherche accepte désormais un code projet entier ou
+partiel, en plus des libellés, identifiants Atlas, BAP et tiers. La consultation
+d'une campagne accepte aussi le code projet dans les deux onglets. La recherche
+se combine avec les filtres existants et reste limitée à votre portefeuille.
+Un filtre Décision ou Projet déjà sélectionné continue donc de restreindre les résultats.
+
+Cliquez sur **▽** dans un en-tête pour choisir une condition puis **Appliquer** :
+
+- Dans **Envoyé SAGE** : Montant Atlas, Charges SAGE dans Atlas et Date de création du BAP.
+- Dans **Contrôle des montants → Comptabilisés incomplets → Examiner** : Référence Atlas,
+  correspondant à la référence courante affichée, correction éventuelle comprise.
+- Dans la fiche d'un contrôle financier : Charges Sage dans Atlas et Montant des charges Sage.
+
+Les montants acceptent `>`, `≥`, `<`, `≤`, une égalité, un intervalle inclusif et
+un seuil en valeur absolue. Par exemple, un seuil absolu de `100` conserve les
+montants strictement inférieurs à `-100` ou strictement supérieurs à `100`.
+Vous pouvez saisir les décimales avec une virgule ou un point.
+
+Pour la date de création du BAP, utilisez le calendrier : une date précise,
+avant, après ou entre deux dates. « Avant » et « Après » excluent le jour saisi ;
+les deux jours de l'intervalle sont inclus. La date utilisée est celle de
+l'historique métier Atlas de la campagne, selon son jour source, sans conversion
+de fuseau. Les BAP sans date ne correspondent à aucun critère de date.
+
+Un bouton bleu et un récapitulatif signalent les filtres actifs. La croix efface
+un seul critère ; **Effacer les filtres de colonnes** les retire ensemble en
+conservant les autres critères. Les filtres se cumulent et suivent la pagination
+et les liens de retour. Appliquer ou effacer un critère ramène à la première page.
+Une saisie invalide affiche une erreur et aucun résultat jusqu'à sa correction.
+Les montants absents sont exclus d'un filtre numérique, même d'une égalité à zéro.
+
+Ces filtres concernent uniquement l'affichage des lignes. Les agrégats de cadrage,
+totaux et écarts de groupe conservent leur périmètre métier ; leurs filtres
+numériques seront ajoutés ultérieurement. Les exports de corrections restent
+des exports de décisions validées et ne reprennent pas ces critères de colonnes.

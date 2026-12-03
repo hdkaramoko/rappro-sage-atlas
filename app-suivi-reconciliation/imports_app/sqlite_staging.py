@@ -233,6 +233,9 @@ def stage_and_publish(db, maxima, expected, *, job, count, progress):
             lower = upper
     progress("Publication atomique")
     with write_batch(db, progress, "Publication atomique", expected=expected):
+        if job and db.execute("SELECT cancel_requested_at FROM imports_app_matchingjob WHERE id=?", (job.pk.hex,)).fetchone()[0]:
+            from .cancellation import ImportCancelled
+            raise ImportCancelled("Abandon demandé avant publication.")
         for table in PROJECTED:
             merge_projection(db, table, maxima[table])
         # La contrainte d'unicité de la campagne courante reste vraie à chaque instruction.
@@ -269,6 +272,15 @@ def staged_import(path, *, job=None, directory, progress):
             "Espace insuffisant pour préparer cet import sans toucher à la campagne courante"
         )
     db = open_database(database)
+    original_progress = progress
+
+    def progress(*args, **kwargs):
+        # Cette connexion reste sur la base réelle pendant le calcul sur copie.
+        if job and db.execute("SELECT cancel_requested_at FROM imports_app_matchingjob WHERE id=?", (job.pk.hex,)).fetchone()[0]:
+            from .cancellation import ImportCancelled
+            raise ImportCancelled("Abandon demandé pendant la préparation.")
+        original_progress(*args, **kwargs)
+
     try:
         revision(db)
         enable_wal(db)

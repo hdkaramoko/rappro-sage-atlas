@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Subquery
+from django.db.models import Exists, OuterRef
 from reconciliation_contract import ODS, control_identity, digest, money, snapshot
 from reconciliation_contract.ods_party import party_context
 
@@ -188,7 +188,7 @@ def finalize_controls(campaign, *, progress=None):
 
     uncovered = CampaignInventory.objects.filter(
         campaign=campaign, present=True, data__bap_status="Comptabilisé"
-    ).exclude(control_key__in=Subquery(campaign.controls.values("key")))
+    ).filter(~Exists(campaign.controls.filter(key=OuterRef("control_key"))))
     if uncovered.exists():
         raise ValidationError("Inventaire Comptabilisé non couvert par les contrôles")
     candidates = []
@@ -199,39 +199,43 @@ def finalize_controls(campaign, *, progress=None):
         "line__updated_by",
         "line__validation_origin",
     ).iterator(chunk_size=500)
-    for number, frozen in enumerate(rows, 1):
-        if progress and number % 500 == 0:
-            progress("Report des validations examiné", number)
-        line = frozen.line
-        prior_context = line.multiple_context
-        line.multiple_context = context_for(line)
-        was_carried = frozen.comparison == "CARRIED"
-        line.source_signature = (
-            signature(line)
-            if frozen.decision.get("current") and prior_context == line.multiple_context
-            else ""
-        )
-        if was_carried and not line.source_signature:
-            frozen.comparison = "CHANGED"
-            frozen.reasons.append(
-                "Contrôle multiple ou références SAGE modifiés / nouvellement disponibles"
+    try:
+        for number, frozen in enumerate(rows, 1):
+            if progress and number % 500 == 0:
+                progress("Report des validations examiné", number)
+            line = frozen.line
+            prior_context = line.multiple_context
+            line.multiple_context = context_for(line)
+            was_carried = frozen.comparison == "CARRIED"
+            line.source_signature = (
+                signature(line)
+                if frozen.decision.get("current") and prior_context == line.multiple_context
+                else ""
             )
-        if line.source_signature and line.state == "VALIDATED":
-            try:
-                plan = allocation_plan(line, effective(line), line.manual_assignment)
-                candidates.append((line, frozen, plan))
-                for control, amount, refs in plan:
-                    ControlContribution.objects.create(
-                        control=control, line=line, amount=amount, entries=refs
-                    )
-            except ValidationError as exc:
-                line.source_signature = ""
+            if was_carried and not line.source_signature:
                 frozen.comparison = "CHANGED"
-                frozen.reasons.extend(exc.messages)
-        line.save(update_fields=["multiple_context", "source_signature"])
-        frozen.fingerprint = signature(line)
-        frozen.decision = decision_record(line)
-        frozen.save(update_fields=["fingerprint", "decision", "comparison", "reasons"])
+                frozen.reasons.append(
+                    "Contrôle multiple ou références SAGE modifiés / nouvellement disponibles"
+                )
+            if line.source_signature and line.state == "VALIDATED":
+                try:
+                    plan = allocation_plan(line, effective(line), line.manual_assignment)
+                    candidates.append((line, frozen, plan))
+                    for control, amount, refs in plan:
+                        ControlContribution.objects.create(
+                            control=control, line=line, amount=amount, entries=refs
+                        )
+                except ValidationError as exc:
+                    line.source_signature = ""
+                    frozen.comparison = "CHANGED"
+                    frozen.reasons.extend(exc.messages)
+            line.save(update_fields=["multiple_context", "source_signature"])
+            frozen.fingerprint = signature(line)
+            frozen.decision = decision_record(line)
+            frozen.save(update_fields=["fingerprint", "decision", "comparison", "reasons"])
+    finally:
+        # Fermer avant le rollback : CLOSE après rollback viserait un curseur disparu.
+        rows.close()
     risky_keys = set()
     for line, _frozen, plan in candidates:
         diagnostic = diagnose_plan(line, plan, manual=bool(line.manual_assignment))

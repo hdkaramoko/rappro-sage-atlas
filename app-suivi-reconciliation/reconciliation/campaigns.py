@@ -7,13 +7,14 @@ des valeurs mutables de ReconciliationTransaction ou ReviewGroup.
 
 import hashlib
 import json
+import time
 from decimal import Decimal, InvalidOperation
 from itertools import islice
 
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
-from django.db.models import Subquery
+from django.db.models import Exists, OuterRef
 from reconciliation_contract.atlas_context import ATLAS_CONTEXT, context_number
 from reconciliation_contract.ods_party import POLICY as ODS_PARTY_POLICY, party_context
 
@@ -374,33 +375,43 @@ def archive_legacy(scope):
     return campaign
 
 
-def add_absences(campaign):
+def add_absences(campaign, *, progress=None):
     """Conserve les lignes absentes comme observations historiques non présentes."""
     if not campaign.previous_id or not campaign.previous.inventory_complete:
         return
-    current_keys = campaign.inventory.filter(present=True).values("business_key")
-    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).exclude(
-        business_key__in=Subquery(current_keys)
-    )
+    progress = progress or (lambda *args, **kwargs: None)
+    started = time.monotonic()
+    progress("Recherche des observations absentes", 0)
+    current = campaign.inventory.filter(present=True, business_key=OuterRef("business_key"))
+    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
+        ~Exists(current)
+    ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
     batch = []
+    inserted = 0
+    first_batch = True
     for old in missing.iterator(chunk_size=BATCH_SIZE):
+        if first_batch:
+            progress("Observations absentes en cours", 0,
+                     first_batch_seconds=round(time.monotonic() - started, 3))
+            first_batch = False
         batch.append(
             CampaignInventory(
                 campaign=campaign,
-                business_key=old.business_key,
-                project_code=old.project_code,
-                source_id=old.source_id,
-                fiscal_year=old.fiscal_year,
-                data=old.data,
+                **old,
                 present=False,
                 change="ABSENT",
             )
         )
         if len(batch) == BATCH_SIZE:
             CampaignInventory.objects.bulk_create(batch, batch_size=BATCH_SIZE)
+            inserted += len(batch)
+            progress("Observations absentes en cours", inserted)
             batch = []
     if batch:
         CampaignInventory.objects.bulk_create(batch, batch_size=BATCH_SIZE)
+        inserted += len(batch)
+    progress("Observations absentes préparées", inserted,
+             seconds=round(time.monotonic() - started, 3))
 
 
 @party_context()
@@ -849,7 +860,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         raise ValidationError("Des lignes Envoyé SAGE de l'inventaire n'ont pas de proposition")
     if reviews_batch:
         CampaignReview.objects.bulk_create(reviews_batch, batch_size=BATCH_SIZE)
-    add_absences(campaign)
+    add_absences(campaign, progress=progress)
     progress("Comparaison des campagnes terminée", count)
     if v3:
         from .multiple_import import finalize_controls
@@ -877,6 +888,8 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         from .business_carry import carry_business_actions
         carry_business_actions(campaign, progress=progress)
         progress("Reprise des actions métier contrôlée", count)
+        from .odg import apply_odg_cascade
+        apply_odg_cascade(campaign, progress=progress)
     from .control_index import rebuild_campaign
     rebuild_campaign(campaign, progress=progress)
     from .accounting import prepare_campaign

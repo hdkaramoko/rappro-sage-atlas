@@ -54,15 +54,24 @@ class OdsBapFilterTests(TestCase):
     def test_export_import_merges_absent_ods_parties_and_preserves_sources(self):
         """Les trois ODG -890 constituent un groupe bilatéral, avec NA/vide originaux conservés."""
         self.assertEqual(self.campaign.metadata["ods_party_policy"], POLICY)
-        control = self.campaign.global_controls.get(data__identity__strategy="ODS_ODG_BY_GROUP")
+        historical = self.campaign.global_controls.get(data__identity__strategy="ODS_ODG_BY_GROUP")
+        self.assertEqual((historical.data["atlas_count"], historical.data["sage_count"]), (3, 3))
+        self.assertTrue(historical.odg_retired)
+        self.assertEqual((historical.current_data["atlas_count"], historical.current_data["sage_count"]), (0, 0))
+        current_key = self.campaign.inventory.get(source_id="OD1").control_key
+        control = self.campaign.global_controls.get(key=current_key)
+        self.assertFalse(control.odg_retired)
         data = control.current_data or control.data
         self.assertEqual((data["atlas_count"], data["sage_count"], data["state"]), (3, 3, "EQUILIBRE"))
         self.assertEqual(Decimal(data["accounted_total"]), Decimal(-890))
         self.assertEqual(Decimal(data["sage_total"]), Decimal(-890))
         self.assertEqual(set(self.campaign.inventory.filter(source_id__startswith="OD").values_list("data__sage_third_party_code", flat=True)), {""})
         self.assertEqual(set(self.campaign.sage_inventory.filter(document__startswith="ODG").values_list("data__entry__third_party", flat=True)), {"NA"})
-        self.assertContains(self.workspace(), "Non renseigné (vide/NA)")
-        self.assertNotContains(self.workspace(), "TIERS_ABSENT_ODS")
+        response = self.workspace()
+        identifiers = {row.pk for row in response.context["page"].object_list}
+        self.assertNotIn(historical.pk, identifiers)
+        self.assertIn(control.pk, identifiers)
+        self.assertNotContains(response, "TIERS_ABSENT_ODS")
 
     def test_bap_distinct_accounted_entries_do_not_block_auto(self):
         """Quatre comptabilisées distinctes ne bloquent plus la seule preuve BAP et sa réservation unique."""

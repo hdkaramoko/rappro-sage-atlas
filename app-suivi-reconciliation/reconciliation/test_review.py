@@ -264,7 +264,7 @@ class ReviewTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.context["counts"]["stale"], 1)
         self.assertEqual(response.context["counts"]["validated"], 0)
-        self.assertEqual(self.client.get(url, {"project": "INACCESSIBLE"}).status_code, 404)
+        self.assertEqual(self.client.get(url, {"department": "INACCESSIBLE"}).status_code, 404)
 
     def test_only_review_workflow_is_accessible(self):
         response = self.client.get(reverse("reconciliation:reviews"))

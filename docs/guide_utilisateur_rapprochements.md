@@ -36,10 +36,34 @@ Un administrateur charge les fichiers depuis **Imports** et consulte immédiatem
 
 La barre latérale se réduit avec le bouton placé près du logo ; ce choix est conservé dans le navigateur. Sur mobile, le bouton de menu ouvre le volet, qui se ferme en touchant le fond ou avec Échap.
 
-Sur le tableau de bord, sélectionner un projet actualise directement les indicateurs.
+Sur le tableau de bord, **Votre périmètre** sélectionne un département de rattachement.
+**Tous les départements** est le choix initial ; **Sans département de rattachement**
+apparaît si nécessaire. Tous les indicateurs, l'avancement et les liens vers les
+rapprochements suivent ce choix. Seuls les projets de votre portefeuille sont inclus.
+Les sélecteurs de projets des autres écrans restent disponibles.
 Dans Envoyé SAGE, le sélecteur **Lignes** règle la taille de page. L'export
 **Corrections validées** conserve le périmètre autorisé de la campagne ; il ne
 constitue pas une nouvelle synthèse financière des filtres affichés.
+
+### Session et onglets
+
+Votre session expire après **30 minutes sans activité reconnue** par défaut.
+La navigation, les clics, le clavier et la saisie dans un onglet actif renouvellent
+le délai. La consultation passive, un onglet simplement ouvert ou le suivi
+automatique d'un import ne le prolongent pas. Une activité dans un onglet bénéficie
+aux autres onglets de la même session.
+
+Deux minutes avant l'expiration, une fenêtre affiche le temps restant.
+**Prolonger ma session** renouvelle le délai dans tous les onglets, sans recharger
+la page ni effacer les saisies. **Se déconnecter** ferme la session commune.
+Sans réponse, les onglets retournent à la connexion lorsque le serveur confirme
+l'expiration. Un onglet suspendu ou un ordinateur en veille vérifie la session
+à son retour ; une session expirée nécessite une nouvelle authentification.
+
+Si une page de connexion a été ouverte avant une connexion dans un autre onglet,
+l'application vérifie la session avant d'envoyer le formulaire. Un ancien formulaire
+refusé pour CSRF présente également une nouvelle page de connexion utilisable ;
+le mot de passe n'est jamais renvoyé automatiquement.
 
 ### Recherche par projet et filtres de colonnes
 

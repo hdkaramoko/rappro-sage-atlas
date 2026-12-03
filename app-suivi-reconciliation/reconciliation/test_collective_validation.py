@@ -94,6 +94,24 @@ class CollectiveTests(TestCase):
         self.assertEqual(ReviewEvent.objects.count(), 2)
         self.assertEqual(set(second.reviews.values_list("comparison", flat=True)), {"CARRIED"})
 
+    def test_stable_diagnoses_share_reads_and_do_not_leak_into_later_decisions(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .multiple_review import allocation_plan, diagnose_plan, stable_contributions
+        from .review import effective
+
+        campaign = self.load_records(self.records())
+        lines = list(LineReview.objects.select_related("transaction__project", "group", "campaign"))
+        plans = [allocation_plan(line, effective(line), line.manual_assignment) for line in lines]
+        expected = [diagnose_plan(line, plan) for line, plan in zip(lines, plans, strict=True)]
+        with stable_contributions(), CaptureQueriesContext(connection) as queries:
+            actual = [diagnose_plan(line, plan) for line, plan in zip(lines, plans, strict=True)]
+        self.assertEqual(actual, expected)
+        reads = [q for q in queries if 'FROM "reconciliation_controlcontribution"' in q["sql"]]
+        self.assertEqual(len(reads), 1)
+        ControlContribution.objects.filter(control__campaign=campaign).update(amount="999")
+        self.assertNotEqual(diagnose_plan(lines[0], plans[0]), expected[0])
+
     def test_repeated_combinations_are_assigned_distinct_entries(self):
         self.load_records(self.records(amounts=("50", "50")))
         self.assert_validated()

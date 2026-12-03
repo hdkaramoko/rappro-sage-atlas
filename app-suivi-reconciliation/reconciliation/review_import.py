@@ -8,12 +8,14 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from imports_app.services import _parse_new, build_business_key
+from imports_app.metrics import measured
 from projects.models import Project
 
 from .models import Campaign, LineReview, ReconciliationTransaction, ReviewGroup
 
 
-def upsert_group(payload, number, seen, *, projects=None):
+@measured("projection_writes")
+def upsert_group(payload, number, seen, *, projects=None, batch=None):
     """Met à jour la projection de travail ; campaigns.py conserve les photographies."""
     if payload.get("schema_version") not in (1, 2, 3) or not payload.get("atlas"):
         raise ValidationError("Format de propositions invalide")
@@ -65,18 +67,21 @@ def upsert_group(payload, number, seen, *, projects=None):
             label=row["atlas_label"],
             atlas_status_source=row["bap_status"],
         )
-        item = ReconciliationTransaction.objects.filter(
-            project=project, fiscal_year=row["fiscal_year"], source_id=row["source_id"]
-        ).first()
+        item = (batch.transactions.get((project.code, row["fiscal_year"], row["source_id"]))
+                if batch is not None else ReconciliationTransaction.objects.filter(
+                    project=project, fiscal_year=row["fiscal_year"], source_id=row["source_id"]
+                ).first())
         if item is None:
             item, _ = ReconciliationTransaction.objects.update_or_create(
                 business_key=key, defaults={"project": project, **defaults}
             )
-        else:
+        elif batch is None or item.pk not in batch.created:
             for field, value in defaults.items():
                 setattr(item, field, value)
             item.save()
-        line, _ = LineReview.objects.get_or_create(transaction=item, defaults={"group": group})
+        line = batch.lines.get(item.pk) if batch is not None else None
+        if line is None:
+            line, _ = LineReview.objects.get_or_create(transaction=item, defaults={"group": group})
         if line.group_id != group.pk:
             line.group = group
             line.save(update_fields=["group"])

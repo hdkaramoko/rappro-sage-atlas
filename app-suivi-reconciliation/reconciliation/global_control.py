@@ -1,6 +1,6 @@
 """API interne du contrôle global ; aucune tâche permanente ni déclencheur de validation."""
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from decimal import Decimal
 from itertools import islice
 from typing import Iterator
@@ -34,6 +34,9 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
     atlas_keys = campaign.inventory.filter(present=True, data__bap_status="Comptabilisé").values_list("control_key", flat=True)
     all_keys = sage_keys.union(atlas_keys).order_by("control_key")
     key_stream = iter(keys) if keys is not None else all_keys.iterator(chunk_size=100)
+    # These source columns are immutable within a campaign. Only cache this
+    # project-level fact, never mutable allocations, corrections or ODS counts.
+    uncertain_cache = OrderedDict()
     while batch := list(islice(key_stream, 100)):
         sage, atlas, allocations = defaultdict(list), defaultdict(list), defaultdict(list)
         for key, data in campaign.sage_inventory.filter(control_key__in=batch).values_list("control_key", "data").iterator(chunk_size=500):
@@ -49,7 +52,20 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
             adjustment__active=True, adjustment__reason="DUPLICATE").values("ods_scope").annotate(n=Count("pk")).values_list("ods_scope", "n"))
         projects = {r["entry"]["project_code"] for rows in sage.values() for r in rows}
         projects.update(a["project_code"] for sources in atlas.values() for a in sources)
-        uncertain = set(campaign.sage_inventory.filter(project_code__in=projects).filter(Q(fiscal_year__isnull=True) | Q(document="")).values_list("project_code", flat=True).distinct())
+        uncertain = {project for project in projects if uncertain_cache.get(project, False)}
+        missing_projects = projects - uncertain_cache.keys()
+        for project in sorted(projects - missing_projects):
+            uncertain_cache.move_to_end(project)
+        if missing_projects:
+            missing_uncertain = set(campaign.sage_inventory.filter(
+                project_code__in=missing_projects
+            ).filter(Q(fiscal_year__isnull=True) | Q(document="")).values_list(
+                "project_code", flat=True).distinct())
+            uncertain.update(missing_uncertain)
+            for project in sorted(missing_projects):
+                uncertain_cache[project] = project in missing_uncertain
+                if len(uncertain_cache) > 1000:
+                    uncertain_cache.popitem(last=False)
         contributions = list(ControlContribution.objects.filter(control__campaign=campaign, control__key__in=batch).select_related(
             "control", "line__transaction__project", "line__group", "line__campaign"))
         frozen = {r.line_id: r for r in CampaignReview.objects.filter(campaign=campaign, line_id__in=[c.line_id for c in contributions])}

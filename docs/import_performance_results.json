@@ -1,0 +1,385 @@
+{
+  "repetitions": 3,
+  "source_bytes": 1282772,
+  "source_sha256": "7aae930e5007d49c34bb25bb04338bdace50698660255fb55b85d5ff24ef05cf",
+  "pg_version": 180007,
+  "baseline_revision": "7519948b33657a945b77fb16af7371e0f5621780",
+  "business_equivalent": true,
+  "differences": [],
+  "scenarios": {
+    "first": {
+      "before": {
+        "seconds": 37.997893899999326,
+        "queries": 25705,
+        "sql_seconds": 23.301952999972855,
+        "peak_rss_bytes": 116465664,
+        "seconds_range": [
+          35.74310589999368,
+          39.00734190001094
+        ],
+        "phases": {
+          "upload": {
+            "seconds": 0.008923299988964573,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "verification": {
+            "seconds": 0.0532558999984758,
+            "queries": 7,
+            "sql_seconds": 0.008074800003669225
+          },
+          "preparation_batches": {
+            "seconds": 0.20647909998660907,
+            "queries": 17,
+            "sql_seconds": 0.10684990002482664
+          },
+          "preparation": {
+            "seconds": 0.36023400000703987,
+            "queries": 53,
+            "sql_seconds": 0.14818089998152573
+          },
+          "projection_writes": {
+            "seconds": 10.184721599769546,
+            "queries": 9000,
+            "sql_seconds": 7.083093399807694
+          },
+          "validation_carry": {
+            "seconds": 3.0834780000004685,
+            "queries": 2505,
+            "sql_seconds": 1.937971699910122
+          },
+          "automatic_collective_validations": {
+            "seconds": 18.80717350001214,
+            "queries": 11009,
+            "sql_seconds": 11.122059300469118
+          },
+          "global_controls": {
+            "seconds": 0.36598010000307113,
+            "queries": 19,
+            "sql_seconds": 0.09744219998538028
+          },
+          "business_carry": {
+            "seconds": 1.09999964479357e-05,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "odg_cascade": {
+            "seconds": 0.005615200003376231,
+            "queries": 4,
+            "sql_seconds": 0.004151699991780333
+          },
+          "control_index": {
+            "seconds": 0.06804909999482334,
+            "queries": 10,
+            "sql_seconds": 0.019383899998501875
+          },
+          "accounting": {
+            "seconds": 0.12114680001104716,
+            "queries": 22,
+            "sql_seconds": 0.030046100000618026
+          },
+          "campaign_publication": {
+            "seconds": 37.4148572999984,
+            "queries": 25614,
+            "sql_seconds": 23.106807899981504
+          },
+          "publication": {
+            "seconds": 37.49009840001236,
+            "queries": 25627,
+            "sql_seconds": 23.12012969996431
+          },
+          "resumable_import": {
+            "seconds": 37.85458800000197,
+            "queries": 25684,
+            "sql_seconds": 23.27425929994206
+          }
+        }
+      },
+      "after": {
+        "seconds": 31.56587849999778,
+        "queries": 19716,
+        "sql_seconds": 18.46663969985093,
+        "peak_rss_bytes": 116068352,
+        "seconds_range": [
+          28.746221599998535,
+          34.961143299995456
+        ],
+        "phases": {
+          "upload": {
+            "seconds": 0.008559599998989142,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "verification": {
+            "seconds": 0.05320390000997577,
+            "queries": 7,
+            "sql_seconds": 0.007348500002990477
+          },
+          "preparation_batches": {
+            "seconds": 0.2217827000276884,
+            "queries": 17,
+            "sql_seconds": 0.10236000003351364
+          },
+          "preparation": {
+            "seconds": 0.3611540999991121,
+            "queries": 53,
+            "sql_seconds": 0.14258349998272024
+          },
+          "publication_batch_reads": {
+            "seconds": 0.10803210003359709,
+            "queries": 7,
+            "sql_seconds": 0.04264249998959713
+          },
+          "projection_writes": {
+            "seconds": 4.8033524999336805,
+            "queries": 4501,
+            "sql_seconds": 3.3802165001106914
+          },
+          "proposal_decision_carry": {
+            "seconds": 1.0381471994915046,
+            "queries": 501,
+            "sql_seconds": 0.5184589001000859
+          },
+          "validation_carry": {
+            "seconds": 3.2261699000082444,
+            "queries": 2505,
+            "sql_seconds": 1.9988565997045953
+          },
+          "automatic_collective_validations": {
+            "seconds": 19.410843599995133,
+            "queries": 11009,
+            "sql_seconds": 11.301413000473985
+          },
+          "global_controls": {
+            "seconds": 0.3993291999940993,
+            "queries": 19,
+            "sql_seconds": 0.0996545000380138
+          },
+          "business_carry": {
+            "seconds": 1.2300006346777081e-05,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "odg_cascade": {
+            "seconds": 0.006204500008607283,
+            "queries": 4,
+            "sql_seconds": 0.004217199995764531
+          },
+          "control_index": {
+            "seconds": 0.061058500010403804,
+            "queries": 10,
+            "sql_seconds": 0.016413899953477085
+          },
+          "accounting": {
+            "seconds": 0.12802300001203548,
+            "queries": 22,
+            "sql_seconds": 0.033856200068839826
+          },
+          "campaign_publication": {
+            "seconds": 30.975478299995302,
+            "queries": 19625,
+            "sql_seconds": 18.27351639988774
+          },
+          "publication": {
+            "seconds": 31.048474899987923,
+            "queries": 19638,
+            "sql_seconds": 18.285831799861626
+          },
+          "resumable_import": {
+            "seconds": 31.438809400002356,
+            "queries": 19695,
+            "sql_seconds": 18.440096199847176
+          }
+        }
+      },
+      "gain_percent": 16.927294488818134
+    },
+    "renewal_manual": {
+      "before": {
+        "seconds": 21.889483100007055,
+        "queries": 13030,
+        "sql_seconds": 11.984002398792654,
+        "peak_rss_bytes": 128446464,
+        "seconds_range": [
+          18.39128979999805,
+          22.04215049999766
+        ],
+        "phases": {
+          "upload": {
+            "seconds": 0.008426100001088344,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "verification": {
+            "seconds": 0.05453749999287538,
+            "queries": 7,
+            "sql_seconds": 0.006739199976436794
+          },
+          "preparation_batches": {
+            "seconds": 0.23342930000217166,
+            "queries": 18,
+            "sql_seconds": 0.10545690001163166
+          },
+          "preparation": {
+            "seconds": 0.36414740000327583,
+            "queries": 54,
+            "sql_seconds": 0.1438563000119757
+          },
+          "projection_writes": {
+            "seconds": 4.693220300061512,
+            "queries": 3000,
+            "sql_seconds": 2.7022438996791607
+          },
+          "validation_carry": {
+            "seconds": 6.104073199996492,
+            "queries": 3825,
+            "sql_seconds": 3.409524799513747
+          },
+          "automatic_collective_validations": {
+            "seconds": 2.7325656000029994,
+            "queries": 1497,
+            "sql_seconds": 1.3421726002270589
+          },
+          "global_controls": {
+            "seconds": 0.3780325999978231,
+            "queries": 19,
+            "sql_seconds": 0.10128059994895011
+          },
+          "business_carry": {
+            "seconds": 0.004747800005134195,
+            "queries": 1,
+            "sql_seconds": 0.00337359998957254
+          },
+          "odg_cascade": {
+            "seconds": 0.006095000004279427,
+            "queries": 4,
+            "sql_seconds": 0.004189400002360344
+          },
+          "control_index": {
+            "seconds": 0.05373150001105387,
+            "queries": 10,
+            "sql_seconds": 0.016710000010789372
+          },
+          "accounting": {
+            "seconds": 0.10578420000092592,
+            "queries": 22,
+            "sql_seconds": 0.02800469998328481
+          },
+          "campaign_publication": {
+            "seconds": 21.28769420000026,
+            "queries": 12938,
+            "sql_seconds": 11.792039298801683
+          },
+          "publication": {
+            "seconds": 21.34767469999497,
+            "queries": 12951,
+            "sql_seconds": 11.804820798832225
+          },
+          "resumable_import": {
+            "seconds": 21.736771899988526,
+            "queries": 13009,
+            "sql_seconds": 11.958301798818866
+          }
+        }
+      },
+      "after": {
+        "seconds": 14.044679099999485,
+        "queries": 7716,
+        "sql_seconds": 7.757622200035257,
+        "peak_rss_bytes": 132550656,
+        "seconds_range": [
+          12.813134600000922,
+          17.599451300004148
+        ],
+        "phases": {
+          "upload": {
+            "seconds": 0.010284999996656552,
+            "queries": 0,
+            "sql_seconds": 0.0
+          },
+          "verification": {
+            "seconds": 0.06447450000268873,
+            "queries": 7,
+            "sql_seconds": 0.008885100003681146
+          },
+          "preparation_batches": {
+            "seconds": 0.232380599991302,
+            "queries": 18,
+            "sql_seconds": 0.10708240001986269
+          },
+          "preparation": {
+            "seconds": 0.3600200000073528,
+            "queries": 54,
+            "sql_seconds": 0.14371790003497154
+          },
+          "publication_batch_reads": {
+            "seconds": 0.14214970005559735,
+            "queries": 7,
+            "sql_seconds": 0.03840689997014124
+          },
+          "projection_writes": {
+            "seconds": 1.6294294001418166,
+            "queries": 1001,
+            "sql_seconds": 1.013882800063584
+          },
+          "proposal_decision_carry": {
+            "seconds": 1.184412400034489,
+            "queries": 501,
+            "sql_seconds": 0.6362580000859452
+          },
+          "validation_carry": {
+            "seconds": 5.336181299993768,
+            "queries": 3510,
+            "sql_seconds": 3.3657578997081146
+          },
+          "automatic_collective_validations": {
+            "seconds": 2.924590700000408,
+            "queries": 1497,
+            "sql_seconds": 1.4395090001344215
+          },
+          "global_controls": {
+            "seconds": 0.3903071000095224,
+            "queries": 19,
+            "sql_seconds": 0.09663969998655375
+          },
+          "business_carry": {
+            "seconds": 0.004973000002792105,
+            "queries": 1,
+            "sql_seconds": 0.003325300000142306
+          },
+          "odg_cascade": {
+            "seconds": 0.0060350999992806464,
+            "queries": 4,
+            "sql_seconds": 0.0040580999921076
+          },
+          "control_index": {
+            "seconds": 0.056926899997051805,
+            "queries": 10,
+            "sql_seconds": 0.016959200002020225
+          },
+          "accounting": {
+            "seconds": 0.10939919999509584,
+            "queries": 22,
+            "sql_seconds": 0.03021990008710418
+          },
+          "campaign_publication": {
+            "seconds": 13.467239699995844,
+            "queries": 7624,
+            "sql_seconds": 7.564934400041238
+          },
+          "publication": {
+            "seconds": 13.52673670000513,
+            "queries": 7637,
+            "sql_seconds": 7.579518500017002
+          },
+          "resumable_import": {
+            "seconds": 13.91332420000981,
+            "queries": 7695,
+            "sql_seconds": 7.726625200026319
+          }
+        }
+      },
+      "gain_percent": 35.83823320161015
+    }
+  }
+}

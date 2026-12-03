@@ -57,6 +57,26 @@ class S3Fixture:
 
 
 class S3StreamsTests(S3Fixture, SimpleTestCase):
+    def test_metrics_count_source_reads_and_existing_progress_writes_only(self):
+        from .metrics import import_metrics
+        from .storage import ObjectProgress
+
+        job = MatchingJob(storage_backend="s3")
+        source = artifact(job, "propositions.jsonl")
+        source.put(b"immutable source")
+        with patch.object(self.client_s3, "put_object", wraps=self.client_s3.put_object) as put:
+            with self.assertLogs("imports_app.metrics", level="INFO"):
+                with import_metrics("cellar") as metrics:
+                    with source.open("rb") as stream:
+                        self.assertEqual(stream.read(), b"immutable source")
+                    ObjectProgress(job)("Staging", 1)
+            self.assertEqual(put.call_count, 2)
+        self.assertEqual(metrics.counters["progress_put_attempts"], 1)
+        self.assertEqual(metrics.counters["event_put_attempts"], 1)
+        self.assertEqual(metrics.counters["source_opens"], 1)
+        self.assertEqual(metrics.counters["source_get_requests"], 1)
+        self.assertEqual(metrics.counters["source_bytes_read"], len(b"immutable source"))
+
     def test_progress_retries_concurrent_replacement_with_fresh_etag(self):
         job = MatchingJob(storage_backend="s3")
         target = artifact(job, "progress.json")

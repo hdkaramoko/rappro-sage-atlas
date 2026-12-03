@@ -15,6 +15,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.utils import timezone
+from .metrics import count, measured, phase, profile_import
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,9 @@ class RangeReader(io.RawIOBase):
         self.body = None
         self.client, self.params = client, params
         self.retry = retry or StorageRetryBudget(max_retries=0)
-        meta = self.retry.call(lambda: client.head_object(**params))
+        with phase("cellar_source_head"):
+            meta = self.retry.call(lambda: client.head_object(**params))
+        count("source_opens")
         self.size, self.etag = meta["ContentLength"], meta["ETag"]
         if expected_etag is not None and expected_etag != self.etag:
             from django.core.exceptions import ValidationError
@@ -185,16 +188,19 @@ class RangeReader(io.RawIOBase):
             except OSError:
                 pass
 
+    @measured("cellar_source_reads")
     def readinto(self, buffer):
         if self.position >= self.size:
             return 0
 
         def read():
             if self.body is None:
+                count("source_get_requests")
                 self.body = self.client.get_object(
                     **self.params, Range=f"bytes={self.position}-", IfMatch=self.etag
                 )["Body"]
             data = self.body.read(min(len(buffer), self.size - self.position))
+            count("source_bytes_read", len(data))
             if not data:
                 raise OSError("Source S3 tronquée pendant la lecture")
             return data
@@ -247,6 +253,8 @@ def artifact(job, name):
 
 
 @storage_errors
+@profile_import
+@measured("upload")
 def store_upload(job, uploaded):
     """Object upload finishes before the job can become QUEUED."""
     target = artifact(job, "propositions.jsonl")
@@ -269,6 +277,7 @@ class ObjectProgress:
     def __init__(self, job):
         self.job = job
 
+    @measured("cellar_progress")
     def __call__(self, phase, completed=None, **details):
         from datetime import UTC, datetime
 
@@ -280,8 +289,10 @@ class ObjectProgress:
             **details,
         }
         try:
+            count("progress_put_attempts")
             artifact(self.job, "progress.json").put(json.dumps(data).encode())
             # Immutable events avoid an ever-growing read/overwrite of a shared log.
+            count("event_put_attempts")
             artifact(self.job, f"events/{data['updated_at']}-{uuid.uuid4()}.json").put(
                 json.dumps(data).encode()
             )

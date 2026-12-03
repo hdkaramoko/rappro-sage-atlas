@@ -19,6 +19,7 @@ from reconciliation_contract.ods_party import party_context
 from reconciliation.models import Campaign, CampaignDepartment
 from .models import ImportIdentity, MatchingJob
 from .cancellation import check_cancelled
+from .metrics import count as metric_count, measured, phase
 
 PROTOCOL = 1
 PUBLICATION_PHASE = "Finalisation et publication atomiques"
@@ -39,16 +40,51 @@ def identity(value):
 class PersistentSet:
     def __init__(self, job, section, readonly=False):
         self.job, self.section, self.readonly = job, section, readonly
+        self.loaded = None
+        self.existing = set()
+        self.pending = set()
+
+    def prepare(self, values):
+        """One membership query per bounded publication batch, including old batches."""
+        self.flush()
+        self.loaded = {identity(value) for value in values}
+        self.existing = set(ImportIdentity.objects.filter(
+            job=self.job, section=self.section, key__in=self.loaded
+        ).values_list("key", flat=True))
+
+    def flush(self):
+        if self.pending:
+            # Keep the database constraint authoritative, including concurrent writes.
+            ImportIdentity.objects.bulk_create([
+                ImportIdentity(job=self.job, section=self.section, key=key)
+                for key in self.pending
+            ], batch_size=500)
+            self.existing.update(self.pending)
+            self.pending.clear()
 
     def __contains__(self, value):
-        return ImportIdentity.objects.filter(job=self.job, section=self.section, key=identity(value)).exists()
+        key = identity(value)
+        if key in self.pending or key in self.existing:
+            return True
+        if self.loaded is not None and key in self.loaded:
+            return False
+        return ImportIdentity.objects.filter(job=self.job, section=self.section, key=key).exists()
 
     def add(self, value):
         if self.readonly:
             return
+        if self.loaded is not None:
+            key = identity(value)
+            if key in self.pending or key in self.existing:
+                raise ValidationError("Identité répétée pendant la publication")
+            self.pending.add(key)
+            if len(self.pending) >= 500:
+                self.flush()
+            return
         ImportIdentity.objects.create(job=self.job, section=self.section, key=identity(value))
 
     def __len__(self):
+        self.flush()
         return ImportIdentity.objects.filter(job=self.job, section=self.section).count()
 
 
@@ -63,6 +99,7 @@ def assert_owner(job, stop=None):
         raise InterruptedImport("Le jeton du worker n'est plus valide.")
 
 
+@measured("verification")
 def verify_source(path, job, stop=None):
     """Relit le flux pour les deux SHA-256 ; aucun état hashlib n'est sérialisé.
 
@@ -72,6 +109,7 @@ def verify_source(path, job, stop=None):
     started = time.monotonic()
     raw_hash, normalized = hashlib.sha256(), hashlib.sha256()
     header, ending, size = None, None, 0
+    metric_count("verification_passes")
     with path.open("rb") as source:
         for number, raw in enumerate(source, 1):
             if number % 256 == 1:
@@ -80,6 +118,7 @@ def verify_source(path, job, stop=None):
                 raise InterruptedImport("Arrêt pendant la vérification de la source.")
             raw_hash.update(raw)
             size += len(raw)
+            metric_count("verification_bytes", len(raw))
             payload = json.loads(raw.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValidationError(f"Objet JSON attendu à la ligne {number}.")
@@ -149,6 +188,7 @@ def create_staging(job, header):
 
 
 @party_context()
+@measured("preparation_batches")
 def _stage_batch(campaign, job, rows, state):
     from reconciliation.campaigns import normalize_inventory, insert_inventory, inventory_key
     from reconciliation.sage_import import insert_sage_batch
@@ -242,54 +282,58 @@ def publication_lock():
     yield
 
 
+@measured("resumable_import")
 def staged_postgres_import(path, job, header, progress, stop=None):
     from reconciliation.campaigns import import_campaign
 
-    if job.protocol_version not in (0, PROTOCOL):
-        raise IncompatibleImport("Version du protocole incompatible ; déployer une version compatible.")
-    campaign = Campaign.all_objects.filter(job=job).first()
-    if campaign is None:
-        with transaction.atomic():
-            assert_owner(job, stop)
-            campaign = create_staging(job, header)
+    with phase("preparation"):
+        if job.protocol_version not in (0, PROTOCOL):
+            raise IncompatibleImport("Version du protocole incompatible ; déployer une version compatible.")
+        campaign = Campaign.all_objects.filter(job=job).first()
+        if campaign is None:
+            with transaction.atomic():
+                assert_owner(job, stop)
+                campaign = create_staging(job, header)
+                with path.open("rb") as source:
+                    source.readline()
+                    job.next_offset = source.tell()
+                job.protocol_version, job.line_number = PROTOCOL, 1
+                job.checkpoint = {**job.checkpoint, "counts": {}, "section": "inventory"}
+                job.save(update_fields=["protocol_version", "next_offset", "line_number", "checkpoint"])
+        elif campaign.published:
+            raise IncompatibleImport("Campagne déjà publiée : ne pas rejouer la publication.")
+        if campaign.metadata != header:
+            raise IncompatibleImport("En-tête différent du staging enregistré.")
+        batch_size = max(1, settings.MATCHING_IMPORT_BATCH_SIZE)
+        if job.checkpoint.get("section") != "complete":
+            metric_count("preparation_passes")
             with path.open("rb") as source:
-                source.readline()
-                job.next_offset = source.tell()
-            job.protocol_version, job.line_number = PROTOCOL, 1
-            job.checkpoint = {**job.checkpoint, "counts": {}, "section": "inventory"}
-            job.save(update_fields=["protocol_version", "next_offset", "line_number", "checkpoint"])
-    elif campaign.published:
-        raise IncompatibleImport("Campagne déjà publiée : ne pas rejouer la publication.")
-    if campaign.metadata != header:
-        raise IncompatibleImport("En-tête différent du staging enregistré.")
-    batch_size = max(1, settings.MATCHING_IMPORT_BATCH_SIZE)
-    if job.checkpoint.get("section") != "complete":
-        with path.open("rb") as source:
-            source.seek(job.next_offset)
-            while True:
-                rows = []
-                for index in range(batch_size):
-                    raw = source.readline()
-                    if not raw:
+                source.seek(job.next_offset)
+                while True:
+                    rows = []
+                    for index in range(batch_size):
+                        raw = source.readline()
+                        if not raw:
+                            break
+                        metric_count("preparation_bytes", len(raw))
+                        rows.append((job.line_number + index + 1, json.loads(raw.decode("utf-8")), source.tell()))
+                    if not rows:
                         break
-                    rows.append((job.line_number + index + 1, json.loads(raw.decode("utf-8")), source.tell()))
-                if not rows:
-                    break
-                # JSON copy : un rollback ne doit pas laisser les compteurs Python
-                # avancer au-delà de l'état commité.
-                state = json.loads(json.dumps(job.checkpoint))
-                with transaction.atomic():
-                    assert_owner(job, stop)
-                    _stage_batch(campaign, job, rows, state)
-                    assert_owner(job, stop)
-                    job.checkpoint = state
-                    job.next_offset, job.line_number = rows[-1][2], rows[-1][0]
-                    job.committed_batches += 1
-                    job.phase = "Préparation : " + state["section"]
-                    job.save(update_fields=["checkpoint", "next_offset", "line_number", "committed_batches", "phase"])
-                progress(job.phase, sum(state["counts"].values()), durable=True)
-    if job.checkpoint.get("section") != "complete":
-        raise ValidationError("Campagne interrompue : marqueur de fin absent")
+                    # JSON copy : un rollback ne doit pas laisser les compteurs Python
+                    # avancer au-delà de l'état commité.
+                    state = json.loads(json.dumps(job.checkpoint))
+                    with transaction.atomic():
+                        assert_owner(job, stop)
+                        _stage_batch(campaign, job, rows, state)
+                        assert_owner(job, stop)
+                        job.checkpoint = state
+                        job.next_offset, job.line_number = rows[-1][2], rows[-1][0]
+                        job.committed_batches += 1
+                        job.phase = "Préparation : " + state["section"]
+                        job.save(update_fields=["checkpoint", "next_offset", "line_number", "committed_batches", "phase"])
+                    progress(job.phase, sum(state["counts"].values()), durable=True)
+        if job.checkpoint.get("section") != "complete":
+            raise ValidationError("Campagne interrompue : marqueur de fin absent")
     assert_owner(job, stop)
     job.phase = PUBLICATION_PHASE
     job.save(update_fields=["phase"])
@@ -301,8 +345,9 @@ def staged_postgres_import(path, job, header, progress, stop=None):
         assert_owner(job, stop)
         progress(*args, **kwargs)
 
-    with transaction.atomic(), publication_lock():
+    with phase("publication"), transaction.atomic(), publication_lock():
         assert_owner(job, stop)
+        metric_count("publication_passes")
         with path.open(encoding="utf-8") as source:
             source.readline()
             count = import_campaign(header, source, job=job, progress=publication_progress, prepared=campaign)

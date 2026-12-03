@@ -29,7 +29,11 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
     inventories = list(CampaignInventory.objects.filter(campaign=campaign, present=True).filter(
         Q(control_key__in=keys) | Q(business_key__in=business_keys) |
         Q(inventory_match__allocations__active=True, inventory_match__allocations__entry__control_key__in=keys)
-    ).distinct().select_related("campaign", "adjustment", "inventory_match"))
+    ).distinct().select_related("adjustment", "inventory_match"))
+    # The queryset fixes this FK; avoid returning a full immutable header per
+    # inventory row (also used by global controls and accounting preparation).
+    for inventory in inventories:
+        inventory.campaign = campaign
     indexed = {i.business_key: i for i in inventories}
     by_identity = {(i.project_code, i.fiscal_year, i.source_id): i for i in inventories}
     reasons, provenance, manual = defaultdict(list), defaultdict(list), defaultdict(list)

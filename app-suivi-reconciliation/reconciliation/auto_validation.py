@@ -51,9 +51,11 @@ def automatic_blockers(campaign):
                 campaign.reviews.values_list("source", flat=True).iterator(chunk_size=500)),
                 ({**data["entry"], "matching_reference": data.get("attributes", {}).get("Référence")}
                  for data in campaign.sage_inventory.values_list("data", flat=True).iterator(chunk_size=500)), precise_atlas=precise)
-    rows = campaign.reviews.select_related("group", "line__group", "line__campaign", "line__transaction__project")
+    rows = campaign.reviews.select_related("group", "line__group", "line__transaction__project")
     for frozen in rows.iterator(chunk_size=500):
         line, data = frozen.line, frozen.group.data
+        if line.campaign_id == campaign.pk:
+            line.campaign = campaign
         proofs = [r for c in data.get("evidence", []) for r in c.get("rows", [])]
         keys = set()
         for raw in proofs:
@@ -159,13 +161,15 @@ def apply_automatic_validations(campaign, *, progress=None):
     ControlContribution.objects.filter(control__campaign=campaign, line_id__in=stale.values("pk")).delete()
     stale.update(source_signature="")
     rows = campaign.reviews.select_related(
-        "group", "line__transaction__project", "line__group", "line__campaign",
+        "group", "line__transaction__project", "line__group",
         "line__updated_by", "line__validation_origin",
-    )
+    ).defer("line__validation_origin__metadata")
     for number, frozen in enumerate(rows.iterator(chunk_size=500), 1):
         if progress and number % 500 == 0:
             progress("Validations automatiques examinées", number)
         line = frozen.line
+        if line.campaign_id == campaign.pk:
+            line.campaign = campaign
         if line.pk in handled:
             continue
         if LOCAL_BUSINESS_REVIEW_REASON in frozen.reasons:

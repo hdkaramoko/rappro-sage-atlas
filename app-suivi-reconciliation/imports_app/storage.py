@@ -289,10 +289,43 @@ class ObjectProgress:
             logger.exception("Écriture du suivi S3 impossible pour %s", self.job.pk)
 
 
+@storage_errors
+def _read_mutable_progress(job):
+    """Read one complete revision; only concurrent replacements get a fresh ETag.
+
+    Immutable sources and persisted segments must keep using RangeReader, whose
+    pinned ETag deliberately rejects changes across reads and resume attempts.
+    """
+    from botocore.exceptions import ClientError
+
+    target = artifact(job, "progress.json")
+    client = s3_client(source=True)
+    for attempt in range(3):
+        meta = client.head_object(**target.params)
+        try:
+            response = client.get_object(**target.params, IfMatch=meta["ETag"])
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] not in {"PreconditionFailed", "412"}:
+                raise
+            if attempt == 2:
+                raise
+            continue
+        body = response["Body"]
+        try:
+            data = body.read()
+            if len(data) != meta["ContentLength"]:
+                raise OSError("Incomplete S3 progress snapshot")
+            progress = json.loads(data)
+            if not isinstance(progress, dict):
+                raise ValueError("S3 progress must be a JSON object")
+            return progress
+        finally:
+            body.close()
+
+
 def object_progress(job):
     try:
-        with artifact(job, "progress.json").open() as stream:
-            return json.load(stream)
+        return _read_mutable_progress(job)
     except FileNotFoundError:
         return {}
     except Exception:

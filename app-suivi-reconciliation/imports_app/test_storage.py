@@ -2,10 +2,11 @@
 
 import hashlib
 import io
+import json
 import os
 import uuid
 from unittest import skipUnless
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import boto3
 from django.core.exceptions import ValidationError
@@ -18,7 +19,7 @@ from reconciliation.models import Campaign
 from . import test_resumable
 from .jobs import run_job
 from .models import MatchingJob
-from .storage import RangeReader, artifact, delete_objects, store_upload
+from .storage import RangeReader, artifact, delete_objects, object_progress, store_upload
 from .test_resumable import KilledWorker, ResumableImportTests
 
 
@@ -56,6 +57,75 @@ class S3Fixture:
 
 
 class S3StreamsTests(S3Fixture, SimpleTestCase):
+    def test_progress_retries_concurrent_replacement_with_fresh_etag(self):
+        job = MatchingJob(storage_backend="s3")
+        target = artifact(job, "progress.json")
+        target.put(b'{"completed": 1}')
+        original_get = self.client_s3.get_object
+        bodies = []
+
+        def get(**kwargs):
+            if not bodies:
+                target.put(b'{"completed": 200}')
+                bodies.append(None)
+            response = original_get(**kwargs)
+            response["Body"].close = Mock(wraps=response["Body"].close)
+            bodies.append(response["Body"])
+            return response
+
+        with patch.object(self.client_s3, "get_object", side_effect=get) as mocked:
+            self.assertEqual(object_progress(job), {"completed": 200})
+        self.assertEqual(mocked.call_count, 2)
+        self.assertNotEqual(mocked.call_args_list[0].kwargs["IfMatch"],
+                            mocked.call_args_list[1].kwargs["IfMatch"])
+        bodies[-1].close.assert_called_once_with()
+
+    def test_progress_contention_is_bounded_and_falls_back_to_checkpoint(self):
+        from .jobs import read_progress
+
+        job = MatchingJob(storage_backend="s3", protocol_version=1,
+                          state="IMPORTING", generation=uuid.uuid4(),
+                          phase="Staging", checkpoint={"counts": {"inventory": 7}})
+        target = artifact(job, "progress.json")
+        target.put(b'{"completed": 1}')
+        original_get = self.client_s3.get_object
+        revision = 0
+
+        def get(**kwargs):
+            nonlocal revision
+            revision += 1
+            target.put(json.dumps({"completed": revision + 1}).encode())
+            return original_get(**kwargs)
+
+        with patch.object(self.client_s3, "get_object", side_effect=get) as mocked:
+            with self.assertLogs("imports_app.storage", level="ERROR"):
+                self.assertEqual(read_progress(job),
+                                 {"phase": "Staging", "completed": 7, "durable": True})
+        self.assertEqual(mocked.call_count, 3)
+
+    def test_progress_other_errors_are_not_retried(self):
+        from botocore.exceptions import ClientError
+
+        job = MatchingJob(storage_backend="s3")
+        artifact(job, "progress.json").put(b'{}')
+        for code in ("AccessDenied", "ServiceUnavailable"):
+            with self.subTest(code=code):
+                failure = ClientError({"Error": {"Code": code}}, "GetObject")
+                with patch.object(self.client_s3, "get_object", side_effect=failure) as get:
+                    with self.assertLogs("imports_app.storage", level="ERROR"):
+                        self.assertEqual(object_progress(job), {})
+                self.assertEqual(get.call_count, 1)
+
+    def test_immutable_object_rejects_replacement_between_head_and_get(self):
+        for name in ("propositions.jsonl", "segments/batch.jsonl"):
+            with self.subTest(name=name):
+                target = artifact(MatchingJob(storage_backend="s3"), name)
+                target.put(b"original")
+                with target.open("rb") as stream:
+                    target.put(b"replacement")
+                    with self.assertRaises(ValidationError):
+                        stream.read()
+
     def test_provider_errors_follow_the_runner_retry_policy(self):
         from botocore.exceptions import ClientError, EndpointConnectionError
 
@@ -95,6 +165,31 @@ class S3StreamsTests(S3Fixture, SimpleTestCase):
 
 class S3ResumableTests(S3Fixture, ResumableImportTests):
     """Reuse the same rollback, equivalence and business-isolation assertions."""
+
+    def test_progress_read_failure_does_not_interrupt_import(self):
+        from .storage import ObjectProgress
+
+        job, path = self.job()
+        original_get = self.client_s3.get_object
+        failures = []
+
+        def get(**kwargs):
+            if kwargs["Key"].endswith("progress.json"):
+                failures.append(True)
+                raise OSError("Progress unavailable")
+            return original_get(**kwargs)
+
+        def progress(*args, **kwargs):
+            ObjectProgress(job)(*args, **kwargs)
+            self.assertEqual(object_progress(job), {})
+
+        with patch.object(self.client_s3, "get_object", side_effect=get):
+            with self.assertLogs("imports_app.storage", level="ERROR"):
+                self.execute(job, path, progress)
+        self.assertTrue(failures)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "SUCCESS")
+        self.assertEqual(Campaign.objects.get(job=job).inventory.count(), 5)
 
     def execute(self, job, path, progress=lambda *args, **kwargs: None):
         job.storage_backend, job.storage_bucket = "s3", self.bucket

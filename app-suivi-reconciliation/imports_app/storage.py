@@ -15,6 +15,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.utils import timezone
+from .metrics import count, measured, phase, profile_import
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,9 @@ class RangeReader(io.RawIOBase):
         self.body = None
         self.client, self.params = client, params
         self.retry = retry or StorageRetryBudget(max_retries=0)
-        meta = self.retry.call(lambda: client.head_object(**params))
+        with phase("cellar_source_head"):
+            meta = self.retry.call(lambda: client.head_object(**params))
+        count("source_opens")
         self.size, self.etag = meta["ContentLength"], meta["ETag"]
         if expected_etag is not None and expected_etag != self.etag:
             from django.core.exceptions import ValidationError
@@ -185,16 +188,19 @@ class RangeReader(io.RawIOBase):
             except OSError:
                 pass
 
+    @measured("cellar_source_reads")
     def readinto(self, buffer):
         if self.position >= self.size:
             return 0
 
         def read():
             if self.body is None:
+                count("source_get_requests")
                 self.body = self.client.get_object(
                     **self.params, Range=f"bytes={self.position}-", IfMatch=self.etag
                 )["Body"]
             data = self.body.read(min(len(buffer), self.size - self.position))
+            count("source_bytes_read", len(data))
             if not data:
                 raise OSError("Source S3 tronquée pendant la lecture")
             return data
@@ -247,6 +253,8 @@ def artifact(job, name):
 
 
 @storage_errors
+@profile_import
+@measured("upload")
 def store_upload(job, uploaded):
     """Object upload finishes before the job can become QUEUED."""
     target = artifact(job, "propositions.jsonl")
@@ -269,6 +277,7 @@ class ObjectProgress:
     def __init__(self, job):
         self.job = job
 
+    @measured("cellar_progress")
     def __call__(self, phase, completed=None, **details):
         from datetime import UTC, datetime
 
@@ -280,8 +289,10 @@ class ObjectProgress:
             **details,
         }
         try:
+            count("progress_put_attempts")
             artifact(self.job, "progress.json").put(json.dumps(data).encode())
             # Immutable events avoid an ever-growing read/overwrite of a shared log.
+            count("event_put_attempts")
             artifact(self.job, f"events/{data['updated_at']}-{uuid.uuid4()}.json").put(
                 json.dumps(data).encode()
             )
@@ -289,10 +300,43 @@ class ObjectProgress:
             logger.exception("Écriture du suivi S3 impossible pour %s", self.job.pk)
 
 
+@storage_errors
+def _read_mutable_progress(job):
+    """Read one complete revision; only concurrent replacements get a fresh ETag.
+
+    Immutable sources and persisted segments must keep using RangeReader, whose
+    pinned ETag deliberately rejects changes across reads and resume attempts.
+    """
+    from botocore.exceptions import ClientError
+
+    target = artifact(job, "progress.json")
+    client = s3_client(source=True)
+    for attempt in range(3):
+        meta = client.head_object(**target.params)
+        try:
+            response = client.get_object(**target.params, IfMatch=meta["ETag"])
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] not in {"PreconditionFailed", "412"}:
+                raise
+            if attempt == 2:
+                raise
+            continue
+        body = response["Body"]
+        try:
+            data = body.read()
+            if len(data) != meta["ContentLength"]:
+                raise OSError("Incomplete S3 progress snapshot")
+            progress = json.loads(data)
+            if not isinstance(progress, dict):
+                raise ValueError("S3 progress must be a JSON object")
+            return progress
+        finally:
+            body.close()
+
+
 def object_progress(job):
     try:
-        with artifact(job, "progress.json").open() as stream:
-            return json.load(stream)
+        return _read_mutable_progress(job)
     except FileNotFoundError:
         return {}
     except Exception:

@@ -22,6 +22,7 @@ from reconciliation.review_import import import_bundle
 
 from .cancellation import ImportCancelled, check_cancelled, finish_cancelled
 from .models import MatchingJob
+from .metrics import identify_job, profile_import
 from .progress import ImportProgress, read_progress_file
 from .storage import ObjectProgress, artifact, object_log, object_progress, s3_enabled, StorageRetriesExhausted, StorageRetryBudget
 
@@ -199,6 +200,7 @@ def assert_worker_session():
         raise WorkerSessionLost("Session du verrou inaccessible : arrêt de la tentative.") from exc
 
 
+@profile_import
 def run_job(job_id=None, resume=False, stop=None):
     """Exécute au plus un job éligible ; retourne son UUID ou None si file vide."""
     from .resumable import (
@@ -228,6 +230,7 @@ def run_job(job_id=None, resume=False, stop=None):
             if job_id is None:
                 return None
         job = MatchingJob.objects.get(pk=job_id)
+        identify_job(job.pk)
         assert_worker_session()
         if job.cancel_requested_at:
             finish_cancelled(job)

@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LABELS = [
     "imports_app.test_resumable", "imports_app.test_job_actions", "imports_app.test_jobs",
     "imports_app.test_postgres_import", "imports_app.test_progress", "reconciliation.test_campaigns",
+    "imports_app.test_metrics", "imports_app.test_persistent_set",
+    "reconciliation.test_import_batches", "reconciliation.test_collective_validation",
     "reconciliation.test_multiples", "reconciliation.test_auto_validation",
     "reconciliation.test_accounting", "reconciliation.test_business",
     "reconciliation.test_odg", "reconciliation.test_ods_labels", "reconciliation.test_ods_bap_filters",

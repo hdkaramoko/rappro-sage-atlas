@@ -1,6 +1,8 @@
 """Affectations explicites et projection par pièce, sous verrou de campagne."""
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -12,6 +14,43 @@ from reconciliation_contract.matching_policy import rule_tolerance
 from reconciliation_contract.ods_party import party_context
 
 from .models import Campaign, ControlContribution, MultipleControl, MultipleEvent
+
+_stable_contributions = ContextVar("stable_import_contributions", default=None)
+
+
+@contextmanager
+def stable_contributions():
+    """Only for the read-only diagnosis pass, before any reservation is removed.
+
+    Bound the cache by both pieces and contribution rows. It must never surround
+    automatic/manual decisions, where reservations change between two lines.
+    """
+    token = _stable_contributions.set(OrderedDict())
+    try:
+        yield
+    finally:
+        _stable_contributions.reset(token)
+
+
+def _other_contributions(control, line):
+    cache = _stable_contributions.get()
+    if cache is None:
+        return list(control.contributions.exclude(line=line).select_related(
+            "line__transaction__project", "line__group", "line__campaign"))
+    if control.pk in cache:
+        rows = cache.pop(control.pk)
+        cache[control.pk] = rows
+    else:
+        rows = list(control.contributions.select_related(
+            "line__transaction__project", "line__group"))
+        for row in rows:
+            if row.line.campaign_id == line.campaign_id:
+                row.line.campaign = line.campaign
+        if len(rows) <= 500:
+            while cache and (len(cache) >= 16 or sum(map(len, cache.values())) + len(rows) > 500):
+                cache.popitem(last=False)
+            cache[control.pk] = rows
+    return [row for row in rows if row.line_id != line.pk]
 
 
 def candidates_for(line):
@@ -303,8 +342,7 @@ def diagnose_plan(line, plan, *, manual=False, automatic=False):
     diagnostics = []
     for control, amount, refs in plan:
         data = control.data
-        others = list(control.contributions.exclude(line=line).select_related(
-            "line__transaction__project", "line__group", "line__campaign"))
+        others = _other_contributions(control, line)
         contributions = [c.amount for c in others] + [amount]
         source_amounts = [r.get(data["amount_field"]) for r in data["atlas"]]
         diagnostic = compare(

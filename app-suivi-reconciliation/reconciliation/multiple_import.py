@@ -183,7 +183,7 @@ def finalize_controls(campaign, *, progress=None):
     toutes les revendications de la pièce sont à revoir, jamais « la dernière ».
     """
     from .campaigns import decision_record
-    from .multiple_review import allocation_plan, context_for, diagnose_plan
+    from .multiple_review import allocation_plan, context_for, diagnose_plan, stable_contributions
     from .review import effective, signature
 
     uncovered = CampaignInventory.objects.filter(
@@ -195,15 +195,18 @@ def finalize_controls(campaign, *, progress=None):
     rows = campaign.reviews.select_related(
         "line__transaction__project",
         "line__group",
-        "line__campaign",
         "line__updated_by",
         "line__validation_origin",
-    ).iterator(chunk_size=500)
+    ).defer("line__validation_origin__metadata").iterator(chunk_size=500)
     try:
         for number, frozen in enumerate(rows, 1):
             if progress and number % 500 == 0:
                 progress("Report des validations examiné", number)
             line = frozen.line
+            # The imported header is immutable. Reuse it instead of decoding
+            # the same (potentially large) JSON once per carried candidate.
+            if line.campaign_id == campaign.pk:
+                line.campaign = campaign
             prior_context = line.multiple_context
             line.multiple_context = context_for(line)
             was_carried = frozen.comparison == "CARRIED"
@@ -237,19 +240,20 @@ def finalize_controls(campaign, *, progress=None):
         # Fermer avant le rollback : CLOSE après rollback viserait un curseur disparu.
         rows.close()
     risky_keys = set()
-    for line, _frozen, plan in candidates:
-        diagnostic = diagnose_plan(line, plan, manual=bool(line.manual_assignment))
-        previous = line.multiple_diagnostic
-        accepted = (
-            {d["key"]: set(d.get("shared_entries", [])) for d in previous.get("controls", [])}
-            if previous.get("derogation")
-            else {}
-        )
-        for d in diagnostic:
-            if d["status"] in ("EXCESS", "UNKNOWN") or not set(
-                d.get("shared_entries", [])
-            ).issubset(accepted.get(d["key"], set())):
-                risky_keys.add(d["key"])
+    with stable_contributions():
+        for line, _frozen, plan in candidates:
+            diagnostic = diagnose_plan(line, plan, manual=bool(line.manual_assignment))
+            previous = line.multiple_diagnostic
+            accepted = (
+                {d["key"]: set(d.get("shared_entries", [])) for d in previous.get("controls", [])}
+                if previous.get("derogation")
+                else {}
+            )
+            for d in diagnostic:
+                if d["status"] in ("EXCESS", "UNKNOWN") or not set(
+                    d.get("shared_entries", [])
+                ).issubset(accepted.get(d["key"], set())):
+                    risky_keys.add(d["key"])
     invalid = [
         (line, frozen)
         for line, frozen, plan in candidates

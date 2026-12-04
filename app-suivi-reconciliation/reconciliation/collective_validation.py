@@ -93,7 +93,7 @@ def prepare_piece(campaign, rows, owners):
 
 
 def validate_piece(campaign, rows, owners):
-    from .multiple_review import allocation_plan, diagnose_plan
+    from .multiple_review import allocation_plan, diagnose_plan, stable_contributions
     assignments = prepare_piece(campaign, rows, owners)
     if all(r.line.state == "VALIDATED" and r.line.validation_source == "AUTO"
            and r.line.automatic_assignment == assignments[r.source["source_id"]]
@@ -116,10 +116,11 @@ def validate_piece(campaign, rows, owners):
         for control, amount, refs in plan:
             ControlContribution.objects.create(control=control, line=line, amount=amount, entries=refs)
     # Toutes les réservations sont présentes avant la première décision.
-    for line, plan in plans:
-        for d in diagnose_plan(line, plan):
-            if d["status"] not in ("BALANCED", "SHORTFALL") or d["shared_entries"] or d["shared_piece"]:
-                raise ValidationError("Projection collective incompatible ou écriture déjà consommée")
+    with stable_contributions():
+        for line, plan in plans:
+            for d in diagnose_plan(line, plan):
+                if d["status"] not in ("BALANCED", "SHORTFALL") or d["shared_entries"] or d["shared_piece"]:
+                    raise ValidationError("Projection collective incompatible ou écriture déjà consommée")
     for frozen in rows:
         line = LineReview.objects.select_related("transaction__project", "group", "campaign").get(pk=frozen.line_id)
         values = {name: {"mode": "KEEP"} for name in FIELDS}

@@ -206,7 +206,10 @@ class DepartmentTests(TestCase):
             self.assertEqual(menu["selected"], [])
         self.assertEqual(self.response("controls", pole="Hors DP").context["page"].paginator.count, 1)
         self.assertEqual(self.response("controls", pole=["Hors DP", "Agriculture"]).context["page"].paginator.count, 7)
-        self.assertEqual(self.response("controls", pole="Hors DP", department="SANTE").context["page"].paginator.count, 0)
+        # A parent change now drops an incompatible pole before applying the scope.
+        response = self.response("controls", pole="Hors DP", department="SANTE")
+        self.assertEqual(response.context["page"].paginator.count, 6)
+        self.assertEqual(next(menu for menu in response.context["filter_menus"] if menu["name"] == "pole")["selected"], [])
         self.assertEqual(self.response("controls", pole="Agriculture", piece_type="ODS/ODG").context["page"].paginator.count, 1)
         for i in range(60):
             CampaignGlobalControl.objects.create(campaign=self.campaign, project_code="P", key=f"POLE-{i}", state="ECART",

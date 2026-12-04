@@ -71,11 +71,10 @@ def review_list(request):
     scope = items
     projects = list(scope.order_by("transaction__project__code").values_list("transaction__project__code", flat=True).distinct())
     rules = rule_choices(list(scope.order_by("group__rule").values_list("group__rule", flat=True).distinct()))
-    from .departments import department_filter, pole_filter
+    from .organization_cascade import cascade_filters
     campaign = Campaign.objects.filter(is_current=True).first()
-    items, department_menu = department_filter(items, campaign, request, "transaction__project__code", has_projects=bool(projects))
-    items, pole_menu = pole_filter(items, campaign, request, "transaction__project__code", has_projects=bool(projects), scope=scope)
-    selected_projects = selections(request.GET, "project", projects)
+    items, organization_menus, organization_context = cascade_filters(items, campaign, request, projects, "transaction__project__code")
+    selected_projects = organization_menus[2]["selected"]
     states = [("DRAFT", "À examiner"), ("VALIDATED", "Validé"), ("REJECTED", "Refusé")]
     state = selections(request.GET, "state", [key for key, _ in states], ("DRAFT",))
     rule = selections(request.GET, "rule", [key for key, _ in rules] + ["UNMATCHED"])
@@ -99,8 +98,6 @@ def review_list(request):
             | Q(transaction__sage_third_party_code__icontains=search)
             | Q(transaction__third_party_name__icontains=search)
         )
-    if selected_projects:
-        items = items.filter(transaction__project__code__in=selected_projects)
     if state:
         stale = CampaignReview.objects.filter(campaign_id=OuterRef("campaign_id"), line_id=OuterRef("pk"),
             decision__current=False).exclude(decision__version=0)
@@ -117,7 +114,7 @@ def review_list(request):
     if origins:
         items = items.filter(validation_source__in=origins)
     from .column_filters import REVIEW_COLUMNS, apply_columns, column_context, review_columns
-    if any(request.GET.get("bap_created_" + suffix) for suffix in ("op", "value", "end")):
+    if any(request.GET.get(name + "_" + suffix) for name in ("bap_created", "bap_modified") for suffix in ("op", "value", "end")):
         items = review_columns(items)
     items, column_states = apply_columns(items, request, REVIEW_COLUMNS)
     size = request.GET.get("page_size", "50")
@@ -154,6 +151,7 @@ def review_list(request):
         request,
         "reconciliation/reviews.html",
         {
+            **organization_context,
             **column_context(request, column_states),
             "page": page,
             "campaign": campaign,
@@ -163,9 +161,7 @@ def review_list(request):
             "match_status": match_status,
             "search": search,
             "page_size": size,
-            "filter_menus": [filter_menu("project", "Projet", [(p, p) for p in projects], selected_projects),
-                             department_menu,
-                             pole_menu,
+            "filter_menus": [*organization_menus,
                              filter_menu("rule", "Règle", rules, ["__NO_MATCH__" if r == "UNMATCHED" else r for r in rule]),
                              filter_menu("state", "Décision", states, state),
                              filter_menu("validation_source", "Origine", [("AUTO", "Automatique"), ("MANUAL", "Manuelle")], origins)],

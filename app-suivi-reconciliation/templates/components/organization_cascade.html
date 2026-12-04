@@ -1,0 +1,5 @@
+{% load static %}{% if organization_cascade %}
+<p class="muted organization-notice" data-organization-notice role="status"{% if not organization_notice %} hidden{% endif %}>{{ organization_notice }}</p>
+{{ organization_cascade|json_script:"organization-cascade" }}
+<script src="{% static 'js/organization_cascade.js' %}" defer></script>
+{% endif %}

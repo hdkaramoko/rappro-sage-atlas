@@ -110,6 +110,18 @@ le mot de passe n'est jamais renvoyé automatiquement.
 
 ### Recherche par projet et filtres de colonnes
 
+Les listes organisationnelles suivent maintenant l'ordre **Département → Pôle → Projet**
+dans Envoyé SAGE, Comptabilisés incomplets, Contrôles financiers et Cadrage comptable.
+Choisir un département actualise immédiatement les pôles et projets proposés ;
+choisir un pôle restreint les projets. Plusieurs départements ou pôles sont possibles.
+Les listes suivent les associations réelles : un pôle peut couvrir plusieurs départements.
+
+Les sélections encore compatibles sont conservées. Les choix devenus incompatibles
+sont retirés avec un message discret. **Toutes** dans un parent restaure ses options
+en tenant compte des autres sélections. Vous pouvez toujours choisir directement un
+projet sans sélectionner de département ou pôle. **Le tableau reste inchangé tant que
+vous ne cliquez pas sur Appliquer.** Seuls les projets de votre portefeuille sont proposés.
+
 Dans **Envoyé SAGE**, la recherche accepte désormais un code projet entier ou
 partiel, en plus des libellés, identifiants Atlas, BAP et tiers. La consultation
 d'une campagne accepte aussi le code projet dans les deux onglets. La recherche
@@ -119,6 +131,8 @@ Un filtre Décision ou Projet déjà sélectionné continue donc de restreindre 
 Cliquez sur **▽** dans un en-tête pour choisir une condition puis **Appliquer** :
 
 - Dans **Envoyé SAGE** : Montant Atlas, Charges SAGE dans Atlas et Date de création du BAP.
+- Dans **Envoyé SAGE** : également Dernière modification du BAP, cumulable avec la date de création.
+- Dans **Contrôles financiers** : Écart consolidé, calculé sur l'ensemble du contrôle.
 - Dans **Contrôle des montants → Comptabilisés incomplets → Examiner** : Référence Atlas,
   correspondant à la référence courante affichée, correction éventuelle comprise.
 - Dans la fiche d'un contrôle financier : Charges Sage dans Atlas et Montant des charges Sage.
@@ -142,6 +156,15 @@ Une saisie invalide affiche une erreur et aucun résultat jusqu'à sa correction
 Les montants absents sont exclus d'un filtre numérique, même d'une égalité à zéro.
 
 Ces filtres concernent uniquement l'affichage des lignes. Les agrégats de cadrage,
-totaux et écarts de groupe conservent leur périmètre métier ; leurs filtres
-numériques seront ajoutés ultérieurement. Les exports de corrections restent
+totaux et écarts de groupe conservent leur périmètre métier. Le nouveau filtre
+sur l'écart consolidé sélectionne des contrôles déjà calculés, sans toucher leurs
+écritures constitutives. Un tiret signifie un écart absent ou non calculable ;
+il ne correspond pas à zéro. Les exports de corrections restent
 des exports de décisions validées et ne reprennent pas ces critères de colonnes.
+
+Dans **Contrôles financiers**, les raccourcis **Tous**, **Pièces dans Atlas uniquement**,
+**Pièces dans SAGE uniquement** et **Pièces communes** appliquent immédiatement
+le filtre Origine, en conservant les autres critères du formulaire et en revenant
+à la première page. Le raccourci actif est mis en évidence. Le menu Origine et
+les raccourcis sont synchronisés ; une sélection multiple ne correspondant à aucun
+raccourci ne laisse aucun raccourci actif. **Tous** ne réinitialise que l'origine.

@@ -2,11 +2,11 @@
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from django import forms
-from django.db.models import DecimalField, F, Q, Value
+from django.db.models import Case, F, Func, IntegerField, Q, TextField, Value, When
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, NullIf
 
 
 NUMBER_OPERATORS = (
@@ -32,11 +32,52 @@ REVIEW_COLUMNS = (
     Column("atlas_amount", "Montant Atlas", "transaction__total_project_charges"),
     Column("atlas_sage_amount", "Charges SAGE dans Atlas", "transaction__total_sage_charges"),
     Column("bap_created", "Date de création du BAP", "filter_bap_created", "date"),
+    Column("bap_modified", "Dernière modification du BAP", "filter_bap_modified", "date"),
 )
 SOURCE_COLUMNS = (
     Column("source_atlas_amount", "Charges Sage dans Atlas", "data__total_sage_charges", json=True),
     Column("source_sage_amount", "Montant des charges Sage", "amount"),
 )
+CONTROL_COLUMNS = (Column("consolidated_gap", "Écart consolidé", "result__gap", json=True),)
+
+# Calendar-valid ISO source days, including leap years, with optional source time.
+YEAR = r"(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[1-9])"
+LEAP_YEAR = r"(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)"
+VALID_BAP_TIMESTAMP = (
+    r"^(?:" + YEAR + r"-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|"
+    r"(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|"
+    + LEAP_YEAR + r"-02-29)(?:T(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+    r"(?::[0-5][0-9](?:\.[0-9]+)?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?)?$"
+)
+NUMBER_TEXT = r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+
+
+def decimal_compare(left, right):
+    if left is None or right is None:
+        return None
+    try:
+        left, right = Decimal(str(left)), Decimal(str(right))
+        return (int(left > right) - int(left < right)) if left.is_finite() and right.is_finite() else None
+    except InvalidOperation:
+        return None
+
+
+class DecimalCompare(Func):
+    """Exact comparison of canonical JSON monetary strings on both databases."""
+    function = "atlas_decimal_compare"
+    output_field = IntegerField()
+
+    def as_sqlite(self, compiler, connection, **extra_context):
+        connection.ensure_connection()
+        if getattr(connection, "_atlas_decimal_compare_connection", None) is not connection.connection:
+            connection.connection.create_function(self.function, 2, decimal_compare, deterministic=True)
+            connection._atlas_decimal_compare_connection = connection.connection
+        return super().as_sql(compiler, connection, **extra_context)
+
+    def as_postgresql(self, compiler, connection, **extra_context):
+        left, left_params = compiler.compile(self.source_expressions[0])
+        right, right_params = compiler.compile(self.source_expressions[1])
+        return f"SIGN(CAST({left} AS NUMERIC) - CAST({right} AS NUMERIC))", [*left_params, *right_params]
 
 
 class Criterion(forms.Form):
@@ -105,9 +146,22 @@ def apply_columns(rows, request, columns):
         field = column.field
         if column.json:
             field = "filter_" + column.name
-            rows = rows.exclude(**{column.field: None}).alias(**{
-                field: Cast(NullIf(NullIf(KeyTextTransform.from_lookup(column.field), Value("null")), Value("")),
-                            DecimalField(max_digits=24, decimal_places=6))})
+            text_field = field + "_text"
+            rows = rows.alias(**{text_field: KeyTextTransform.from_lookup(column.field)})
+            safe_field = field + "_safe"
+            rows = rows.alias(**{safe_field: Case(When(**{text_field + "__regex": NUMBER_TEXT},
+                then=F(text_field)), default=Value(None), output_field=TextField())})
+            rows = rows.alias(**{field: DecimalCompare(F(safe_field), Value(str(value)))})
+            if op in ("between", "abs_gt"):
+                other = end if op == "between" else -value
+                rows = rows.alias(**{field + "_end": DecimalCompare(F(safe_field), Value(str(other)))})
+            if op == "between":
+                rows = rows.filter(**{field + "__gte": 0, field + "_end__lte": 0})
+            elif op == "abs_gt":
+                rows = rows.filter(Q(**{field + "__gt": 0}) | Q(**{field + "_end__lt": 0}))
+            else:
+                rows = rows.filter(**{field + "__" + ("exact" if op == "eq" else op): 0})
+            continue
         if isinstance(value, date):
             value = value.isoformat()
             end = end.isoformat() if end else None
@@ -134,8 +188,11 @@ def review_columns(items):
         campaign_id=OuterRef("campaign_id"), project_code=OuterRef("transaction__project__code"),
         bap_sage_number=OuterRef("filter_bap_reference"),
         campaign__metadata__bap_history_policy__isnull=False)
-    return items.alias(filter_bap_created=Subquery(
-        history.annotate(day=Substr("bap_created_at", 1, 10)).values("day")[:1]))
+    aliases = {}
+    for name, field in (("created", "bap_created_at"), ("modified", "bap_modified_at")):
+        valid = history.filter(**{field + "__regex": VALID_BAP_TIMESTAMP})
+        aliases["filter_bap_" + name] = Subquery(valid.annotate(day=Substr(field, 1, 10)).values("day")[:1])
+    return items.alias(**aliases)
 
 
 def column_context(request, states):

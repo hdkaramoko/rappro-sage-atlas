@@ -197,6 +197,7 @@ def _stage_batch(campaign, job, rows, state):
     from reconciliation_contract.sage_inventory import CAPABILITY
 
     inventory, sage, bap, keys = [], [], [], []
+    bap_targets = set()
     counts = state.setdefault("counts", {})
     phase = state.get("section", "inventory")
     order = {"inventory": 0, "bap_history": 1, "sage_inventory": 2, "proposal": 3, "control": 4, "complete": 5}
@@ -216,8 +217,7 @@ def _stage_batch(campaign, job, rows, state):
             target = bap_key(data.get("display_bap", ""))
             if metadata.get("bap_history_policy") and target:
                 # Ces couples sont un ensemble (contrairement aux identités uniques).
-                ImportIdentity.objects.get_or_create(job=job, section="bap_targets",
-                                                     key=identity((data["project_code"], target)))
+                bap_targets.add(identity((data["project_code"], target)))
         elif section == "bap_history":
             if not metadata.get("bap_history_policy") or metadata["schema_version"] != 3:
                 raise ValidationError("Historique BAP sans capacité compatible")
@@ -248,6 +248,11 @@ def _stage_batch(campaign, job, rows, state):
                 raise ValidationError("Compteur BAP incohérent")
             if CAPABILITY in metadata.get("capabilities", []) and payload.get("sage_inventory_count") != counts.get("sage_inventory", 0):
                 raise ValidationError("Compteur Sage incohérent")
+    if bap_targets:
+        ImportIdentity.objects.bulk_create([
+            ImportIdentity(job=job, section="bap_targets", key=key)
+            for key in sorted(bap_targets)
+        ], batch_size=500, ignore_conflicts=True)
     if inventory:
         insert_inventory(campaign, inventory)
     if sage:
@@ -334,6 +339,16 @@ def staged_postgres_import(path, job, header, progress, stop=None):
                     progress(job.phase, sum(state["counts"].values()), durable=True)
         if job.checkpoint.get("section") != "complete":
             raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    assert_owner(job, stop)
+    from reconciliation.import_statistics import analyze_import_tables
+    from reconciliation.models import CampaignInventory, CampaignSageEntry
+    progress("Actualisation des statistiques des inventaires")
+    with phase("inventory_statistics"):
+        counts = job.checkpoint.get("counts", {})
+        analyze_import_tables(
+            (CampaignInventory, counts.get("inventory", 0)),
+            (CampaignSageEntry, counts.get("sage_inventory", 0)),
+        )
     assert_owner(job, stop)
     job.phase = PUBLICATION_PHASE
     job.save(update_fields=["phase"])

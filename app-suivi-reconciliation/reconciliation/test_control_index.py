@@ -4,6 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import skipUnless
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -132,6 +133,59 @@ class ControlIndexTests(TestCase):
         self.assertEqual(self.campaign.review_control_contexts.count(), count)
         self.assertEqual(list(self.campaign.reviews.values_list("pk", "decision")), decisions)
         self.assertEqual(list(self.campaign.global_controls.values_list("pk", "data", "current_data", "current_version")), controls)
+
+    @skipUnless(connection.vendor == "postgresql", "PostgreSQL bulk-load regression")
+    def test_second_campaign_bulk_pending_index_preserves_project_and_decisions(self):
+        """New uncommitted campaign rows must not cause a quadratic pending update."""
+        from .control_index import rebuild_campaign
+        from .models import Campaign, CampaignGroup
+
+        previous = self.campaign
+        review = previous.reviews.select_related("project", "line").first()
+
+        def seed(campaign, size):
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    INSERT INTO reconciliation_campaignglobalcontrol
+                    (campaign_id,key,project_code,state,data,current_version,
+                     sage_incomplete_count,has_pending,odg_retired)
+                    SELECT %s,lpad(to_hex(n),64,'0'),%s,'INDETERMINE','{}'::jsonb,
+                           0,0,false,false FROM generate_series(1,%s) n
+                """, [campaign.pk, review.project.code, size])
+
+        seed(previous, 10_000)
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE reconciliation_campaignglobalcontrol")
+            cursor.execute("ANALYZE reconciliation_reviewcontrolcontext")
+        current = Campaign.objects.create(name="Second bulk campaign", scope=previous.scope,
+                                          previous=previous)
+        seed(current, 100_000)
+        keys = {f"{n:064x}": "unchanged-proof" for n in range(1, 10_001)}
+        decision = {"state": "DRAFT", "current": False, "multiple_context": {"controls": keys}}
+        group = CampaignGroup.objects.create(campaign=current, key="bulk", data={})
+        # A snapshot can reuse the canonical line of its preceding campaign.
+        CampaignReview.objects.bulk_create([CampaignReview(campaign=current, line=review.line,
+            group=group, project=review.project, source={}, decision=decision, fingerprint="proof")])
+        wrong_project = current.global_controls.get(key=f"{1:064x}")
+        CampaignGlobalControl.objects.filter(pk=wrong_project.pk).update(project_code="OTHER")
+        # A formerly pending control with no remaining context must be cleared.
+        current.global_controls.filter(key=f"{100_000:064x}").update(has_pending=True)
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '10s'")
+        try:
+            self.assertEqual(rebuild_campaign(current), 10_000)
+            self.assertEqual(current.global_controls.filter(has_pending=True).count(), 9_999)
+            wrong_project.refresh_from_db()
+            self.assertFalse(wrong_project.has_pending)
+            self.assertFalse(current.global_controls.get(key=f"{100_000:064x}").has_pending)
+            self.assertEqual(current.reviews.get().decision, decision)
+            self.assertEqual(current.reviews.get().fingerprint, "proof")
+            self.assertEqual(current.review_control_contexts.count(), 10_000)
+        finally:
+            # TestCase rolls back a failed statement before its outer transaction.
+            if not connection.needs_rollback:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL statement_timeout = 0")
 
 
 class ControlIndexMigrationTests(TransactionTestCase):

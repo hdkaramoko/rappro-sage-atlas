@@ -32,6 +32,49 @@ sur des sources identiques et uniques ; les changements nécessitent confirmatio
 Consultez [le parcours détaillé](parcours_metier_rapprochements.md)
 pour les exemples, droits et contrôles de sécurité.
 
+### Traiter une ligne comptabilisée incomplète
+
+Depuis **Contrôle des montants → Comptabilisés incomplets → Examiner**, ouvrez
+la ligne à traiter. La fiche commence en haut, avec les informations Atlas et
+la liste des anomalies sources. **Recherche de correspondance | Correction**
+est repliée à l'arrivée : ouvrez-la pour commencer.
+
+Le montant de référence et la tolérance affichés viennent de la campagne.
+La tolérance de ce rapprochement peut différer de celle du cadrage comptable.
+
+1. **Rechercher et sélectionner** : utilisez les critères habituels et cochez
+   les écritures Sage. La sélection suit les recherches et les pages du tableau.
+   Cliquez sur **Voir le récapitulatif**.
+2. **Récapituler et corriger si nécessaire** : comparez la référence Atlas, la
+   somme Sage, l'écart et les disponibilités actuelles. Le bouton de retour
+   retrouve la recherche et les sélections. Si le montant doit être corrigé,
+   cochez l'option de correction et renseignez le montant ainsi qu'une justification
+   distincte. **Utiliser le montant Sage sélectionné** propose ce montant uniquement
+   sur votre demande, lorsque les règles le permettent. **Actualiser l'aperçu**
+   recalcule l'écart ; **Annuler la correction envisagée** revient à la référence
+   enregistrée, en conservant la sélection. Ces aperçus n'enregistrent aucune correction.
+3. **Confirmer** : expliquez le rapprochement et confirmez-le explicitement.
+   Si un rapprochement existe déjà, son remplacement exige la case dédiée.
+   La correction éventuelle et l'affectation Sage sont enregistrées ensemble.
+   En cas de refus, aucune de ces deux opérations ne persiste et vos champs restent
+   disponibles pour corriger ou réessayer.
+
+Après succès, la fiche revient en haut, affiche **Rapprochement validé** et replie
+l'espace de travail. Les montants, contrôles et historique sont actualisés ;
+les anomalies des données sources Atlas restent visibles. Le tag reflète le lien
+réellement enregistré et reste présent lors d'une nouvelle consultation tant que
+ce rapprochement est courant.
+
+Le mode **Corriger la ligne** conserve la possibilité d'enregistrer une correction
+indépendante. Le bouton indique explicitement cet enregistrement : cette opération
+ne confirme aucun rapprochement et peut rendre une ancienne association à réexaminer.
+En cas d'erreur de saisie dans ce mode, la recherche et le brouillon de rapprochement
+restent disponibles dans l'autre mode.
+
+Les mises à jour intermédiaires se font sans rechargement complet avec JavaScript.
+Une panne de réseau affiche une erreur et conserve le contexte. Évitez de changer
+de page avec un brouillon non confirmé ; il n'est pas enregistré automatiquement.
+
 Un administrateur charge les fichiers depuis **Imports** et consulte immédiatement le bilan détaillé.
 
 La barre latérale se réduit avec le bouton placé près du logo ; ce choix est conservé dans le navigateur. Sur mobile, le bouton de menu ouvre le volet, qui se ferme en touchant le fond ou avec Échap.

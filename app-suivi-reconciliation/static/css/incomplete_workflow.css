@@ -1,0 +1,20 @@
+.incomplete-workspace {overflow-anchor:none}
+#inventory-detail-content,.incomplete-workspace,.workflow-summary {min-width:0}
+.incomplete-workspace>summary {font-weight:700;cursor:pointer;padding:6px 0}
+.workflow-steps {display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:8px;margin:18px 0;color:var(--muted);font-size:12px}
+.workflow-steps li {padding:6px 10px;background:#f0f4fb;border-radius:6px}
+.workflow-selection-bar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0}
+.workflow-selection-bar>span {margin-right:auto}
+.workflow-summary {margin-top:16px}
+.workflow-summary>.button {margin-bottom:18px}
+.workflow-draft {border:1px solid var(--line);border-radius:8px;padding:16px;margin:20px 0;min-width:0}
+.workflow-draft legend {padding:0 6px;font-weight:600}
+.workflow-loading {color:#315bab;font-weight:600}
+.incomplete-workspace [data-workflow-mode][aria-pressed=true] {background:#e8efff;color:#244bb0;border-color:#98afe2}
+.incomplete-workspace [disabled] {opacity:.55;cursor:not-allowed}
+.incomplete-workspace .field {margin:14px 0}
+.incomplete-workspace .filter-bar {flex-wrap:wrap}
+.incomplete-workspace .filter-bar>p {flex:1 1 180px;min-width:0}
+.incomplete-workspace input[type=checkbox] {width:18px;height:18px;min-height:18px;flex:0 0 18px;padding:0;margin:0;vertical-align:middle;accent-color:#2855e8}
+.workflow-check {display:flex;align-items:center;gap:8px}
+.incomplete-workspace .field input:not([type=checkbox]),.incomplete-workspace textarea {width:100%;max-width:640px}

@@ -53,6 +53,24 @@ class CancelLinkForm(BusinessActionForm):
                               widget=forms.Textarea(attrs={"rows": 2}))
 
 
+class IncompleteWorkflowForm(BusinessActionForm):
+    """Correction envisagée uniquement : sa validation ne persiste aucune donnée."""
+    apply_correction = forms.BooleanField(label="Corriger le montant pour ce rapprochement", required=False)
+    corrected_amount = forms.DecimalField(label="Montant corrigé (€)", max_digits=18,
+        decimal_places=2, localize=True, required=False)
+    correction_comment = forms.CharField(label="Justification de la correction", max_length=2000,
+        required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def clean(self):
+        values = super().clean()
+        if values.get("apply_correction"):
+            if values.get("corrected_amount") is None:
+                self.add_error("corrected_amount", "Renseignez le montant corrigé.")
+            if not values.get("correction_comment", "").strip():
+                self.add_error("correction_comment", "Justifiez distinctement la correction.")
+        return values
+
+
 class SageSearchForm(forms.Form):
     """Quatre filtres facultatifs sur l'inventaire du périmètre déjà autorisé.
 

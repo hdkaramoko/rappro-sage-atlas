@@ -4,7 +4,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from reconciliation_contract import money
@@ -13,7 +15,7 @@ from reconciliation_contract.sage_inventory import CAPABILITY
 from .business import (affected_keys, cancel_inventory_link, confirm_inventory_link,
                        contribution_is_current, correct_inventory, line_for, retained_amount, search_sage,
                        selection_summary, source_amount)
-from .business_forms import AdjustmentForm, BusinessActionForm, CancelLinkForm, SageSearchForm
+from .business_forms import AdjustmentForm, BusinessActionForm, CancelLinkForm, SageSearchForm, IncompleteWorkflowForm
 from .journey import safe_return
 from .campaign_views import inventory_for
 from .models import CampaignInventory, ControlContribution, ManualAllocation
@@ -42,6 +44,7 @@ def inventory_detail(request, pk):
     adjustment = getattr(inventory, "adjustment", None)
     from .incomplete_accounting import missing_labels, comparison_amount
     diagnostic = missing_labels(inventory)
+    enhanced = bool(diagnostic)
     pending = inventory.business_events.filter(kind="CARRY_PENDING").first() if inventory.business_version == 0 else None
     correction_initial = {**initial, "reason": adjustment.reason if adjustment and adjustment.active else "AMOUNT",
                           "amount": comparison_amount(inventory)}
@@ -52,7 +55,34 @@ def inventory_detail(request, pk):
     operation = BusinessActionForm(request.POST if action and action != "correct" else None, initial=initial, auto_id="operation_%s")
     cancellation = CancelLinkForm(request.POST if action == "cancel_link" else None, initial=initial, auto_id="cancel_%s")
     preview = None
-    if request.method == "POST":
+    workflow_action = enhanced and action in ("workflow_preview", "workflow_confirm")
+    workflow_form = IncompleteWorkflowForm(request.POST if workflow_action else None, initial=initial, auto_id="workflow_%s")
+    selected_entries = request.POST.getlist("entries") if request.method == "POST" else request.GET.getlist("entries")
+    selected_entries = list(dict.fromkeys(str(value) for value in selected_entries))[:100]
+    if workflow_action and workflow_form.is_valid():
+        from .incomplete_workflow import confirm_workflow, workflow_summary
+        values = workflow_form.cleaned_data
+        try:
+            if action == "workflow_confirm":
+                confirm_workflow(pk, request.user, entry_ids=request.POST.getlist("entries"), values=values)
+                messages.success(request, "Rapprochement validé. La correction éventuelle et l’association ont été enregistrées.")
+                query = request.GET.copy()
+                for name in ("workspace", "mode", "revise", "page", "entries"):
+                    query.pop(name, None)
+                query["outcome"] = "validated"
+                return redirect(request.path + "?" + query.urlencode())
+            if values["version"] != inventory.business_version:
+                raise ValidationError("Cette ligne a changé. Actualisez avant de confirmer.")
+            preview = workflow_summary(inventory, request.user, request.POST.getlist("entries"), values)
+        except ValidationError as exc:
+            workflow_form.add_error(None, exc)
+            # Keep all fields and selected IDs. A failed confirmation never writes.
+            if action == "workflow_confirm":
+                try:
+                    preview = workflow_summary(inventory, request.user, request.POST.getlist("entries"), values)
+                except ValidationError:
+                    pass
+    if request.method == "POST" and not workflow_action:
         form = correction if action == "correct" else cancellation if action == "cancel_link" else operation
         if form.is_valid():
             try:
@@ -83,6 +113,11 @@ def inventory_detail(request, pk):
             else:
                 if action != "preview":
                     messages.success(request, "Action enregistrée. Les contrôles concernés ont été actualisés.")
+                    if enhanced:
+                        query = request.GET.copy()
+                        query["outcome"] = "updated"
+                        query.pop("entries", None)
+                        return redirect(request.path + "?" + query.urlencode())
                     return redirect(request.get_full_path())
     search = SageSearchForm(request.GET, auto_id="search_%s")
     page, search_error = None, ""
@@ -132,7 +167,7 @@ def inventory_detail(request, pk):
     confirmed = bool(line and line.state == "VALIDATED" and is_current(line) or
                      not line and link and link.active and link.adjustment_version == (adjustment.version if adjustment else 0))
     original, retained = source_amount(inventory), retained_amount(inventory)
-    return render(request, "reconciliation/inventory_detail.html", {
+    context = {
         "inventory": inventory, "source_amount": source_amount(inventory), "retained": retained_amount(inventory),
         "sage_missing_labels": diagnostic, "search_reference": comparison_amount(inventory),
         "correction_gap": retained - original if retained is not None and original is not None else None,
@@ -154,4 +189,39 @@ def inventory_detail(request, pk):
         "controls": controls, "controls_available": CAPABILITY in inventory.campaign.metadata.get("capabilities", []),
         "events": Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page")),
         "readonly": not inventory.campaign.is_current or not inventory.present,
-    })
+    }
+    if enhanced:
+        from .incomplete_workflow import tolerance_for
+        from .incomplete_accounting import current_manual_link
+        visible_ids = {str(entry.pk) for entry in page.object_list} if page else set()
+        if page:
+            for entry in page.object_list:
+                entry.workflow_selected = str(entry.pk) in selected_entries
+        back_query = request.GET.copy()
+        back_query["workspace"] = "1"
+        back_query.setlist("entries", selected_entries)
+        back_query.pop("outcome", None)
+        context.update(incomplete_workflow=True, workflow_form=workflow_form,
+            review_tolerance=tolerance_for(inventory), selected_entries=selected_entries,
+            selected_count=len(selected_entries), workflow_summary_open=workflow_action,
+            selected_offpage=[value for value in selected_entries if value not in visible_ids],
+            workflow_search_url=request.path + "?" + back_query.urlencode(),
+            confirmed=bool(current_manual_link(inventory)) or bool(line and line.state == "VALIDATED" and is_current(line)),
+            revision_open=bool(action) or request.GET.get("workspace") == "1" or request.GET.get("revise") == "1",
+            workflow_outcome=request.GET.get("outcome", ""))
+        if request.headers.get("X-Incomplete-Workflow") == "1":
+            part = request.headers.get("X-Workflow-Part", "")
+            if request.GET.get("outcome"):
+                target, template = "detail", "reconciliation/inventory_detail_content.html"
+            elif workflow_action:
+                target, template = "summary", "components/incomplete_summary.html"
+            elif request.method == "GET" and part == "results":
+                target, template = "results", "components/incomplete_candidates.html"
+            elif request.method == "POST" and action in ("correct", "cancel_correction"):
+                target, template = "correction", "components/incomplete_correction.html"
+            else:
+                target, template = "workspace", "components/incomplete_workspace.html"
+            context["partial_response"] = True
+            return JsonResponse({"target": target, "html": render_to_string(template, context, request=request),
+                                 "confirmed": context["confirmed"], "version": inventory.business_version})
+    return render(request, "reconciliation/inventory_detail.html", context)

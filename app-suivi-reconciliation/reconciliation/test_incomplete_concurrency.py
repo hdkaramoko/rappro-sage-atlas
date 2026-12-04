@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest import skipUnless
+from decimal import Decimal
+from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import connection, connections
@@ -59,3 +61,35 @@ class IncompleteConcurrencyTests(IncompleteFixture, TransactionTestCase):
             results = list(executor.map(attempt, identifiers))
         self.assertCountEqual(results, ["OK", "CONFLICT"])
         self.assertEqual(ManualAllocation.objects.filter(active=True, entry_id=entry_id).count(), 1)
+
+    def test_integrated_correction_is_rolled_back_for_the_losing_confirmation(self):
+        """Deux parcours atomiques : une seule correction et une seule réservation persistent."""
+        from .incomplete_workflow import confirm_workflow
+        from .models import AtlasAdjustment
+        insert_inventory(self.campaign, [{**self.source, "source_id": "SECOND"}])
+        identifiers = list(self.campaign.inventory.values_list("pk", flat=True))
+        barrier = Barrier(2)
+        user_id, entry_id = self.user.pk, self.entry.pk
+
+        def attempt(pk):
+            try:
+                actor = User.objects.get(pk=user_id)
+                barrier.wait(timeout=20)
+                try:
+                    confirm_workflow(pk, actor, entry_ids=[entry_id], values={
+                        "version": 0, "request_id": uuid4(), "comment": "Facture vérifiée",
+                        "replace_existing": False, "apply_correction": True,
+                        "corrected_amount": Decimal("4213.38"),
+                        "correction_comment": "Conversion vérifiée"})
+                    return "OK"
+                except ValidationError:
+                    return "CONFLICT"
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(attempt, identifiers))
+        self.assertCountEqual(results, ["OK", "CONFLICT"])
+        self.assertEqual(AtlasAdjustment.objects.count(), 1)
+        self.assertEqual(ManualAllocation.objects.filter(active=True).count(), 1)
+        self.assertEqual(sorted(self.campaign.inventory.values_list("business_version", flat=True)), [0, 2])

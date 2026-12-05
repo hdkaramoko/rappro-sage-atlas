@@ -152,3 +152,18 @@ Pour mettre à niveau une installation existante, après la fin de tout ancien
 import : `uv run python manage.py prepare_sqlite_imports --migrate`, puis redémarrer
 le serveur. Cette commande sauvegarde la base, applique les migrations et active
 WAL ; elle refuse de s'exécuter si un worker détient encore le verrou.
+
+## Validation collective
+
+Depuis le détail d'une ligne d'un groupe éligible, utiliser **Proposition
+d'affectation du groupe** pour accepter ou modifier les écritures Sage proposées.
+Le tableau permet plusieurs écritures par ligne, le retrait d'une affectation,
+une permutation explicitement confirmée et la restauration de la proposition.
+La recherche et la pagination facilitent le traitement des groupes volumineux.
+
+**Valider les rapprochements du groupe** confirme toutes les lignes restantes
+en une transaction. Les décisions déjà validées sont conservées et restent
+révisables individuellement. Aucun changement de brouillon n'est persisté avant
+confirmation. Les groupes non éligibles conservent leur parcours individuel.
+
+Voir le [compte rendu technique et de recette](../docs/validation-collective-app.md).

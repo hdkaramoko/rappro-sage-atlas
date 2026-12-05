@@ -1,0 +1,38 @@
+{% load review_ui static l10n %}
+{% if collective or collective_error %}
+<section class="card decision-card" id="group-decision">
+  <div class="section-heading"><h2>Proposition d'affectation du groupe</h2></div>
+  {% if collective_error %}<p class="notice danger" role="alert">{{ collective_error }}</p><p><a href="{{ request.get_full_path }}">Actualiser la proposition</a> (les modifications non enregistrées seront perdues).</p>{% endif %}
+  {% if collective %}
+  <p>{{ collective.rows|length }} lignes Atlas · {{ collective.sage_count }} écritures Sage · {{ collective.validated }} déjà validées · {{ collective.pending }} restant à valider.</p>
+  <p>Atlas retenu : {{ collective.atlas_total|euros }} · Total Sage : {{ collective.sage_total|euros }} · Écart global : {{ collective.global_gap|euros }} · Montant disponible : {{ collective.available|euros }}.</p>
+  {% if collective.pending %}
+  <form method="post" id="group-review-form" data-prevent-double-submit>
+    {% csrf_token %}<input type="hidden" name="action" value="COLLECTIVE">
+    <input type="hidden" name="collective_token" value="{{ collective.token }}">
+    <p>Acceptez la proposition ou choisissez une ou plusieurs écritures par ligne (Ctrl/Cmd pour une sélection multiple). Les décisions déjà validées sont conservées.</p>
+    <label for="group-search">Rechercher une écriture (pièce, ligne, tiers, libellé)</label>
+    <input type="search" id="group-search" placeholder="Filtrer les écritures disponibles">
+    <div class="table-scroll"><table class="work-table"><thead><tr><th>Ligne Atlas</th><th>Montant Atlas retenu</th><th>Écritures Sage attribuées</th><th>Montant affecté</th><th>Écart</th></tr></thead><tbody>
+      {% for row in collective.rows %}<tr data-group-row data-amount="{{ row.amount|unlocalize }}" data-fixed="{{ row.fixed|yesno:'true,false' }}">
+        <td>{{ row.line.transaction.source_id }}</td><td>{{ row.amount|euros }}</td>
+        {% if row.fixed %}<td>Déjà validée{% for entry in row.assigned %}<small class="cell-sub">{{ entry.document }} · {{ entry.line }}/{{ entry.analytic_line }}</small>{% empty %}<small class="cell-sub">Répartition existante conservée</small>{% endfor %}</td><td>{{ row.allocated|euros }}</td><td>—</td>
+        {% else %}<td><select multiple name="group_refs_{{ row.line.pk }}" aria-label="Écritures Sage pour {{ row.line.transaction.source_id }}" size="3" data-group-select>
+          {% for entry in row.selected %}<option value="{{ entry.ref }}" selected>{{ entry.document }} · {{ entry.line }}/{{ entry.analytic_line }} · {{ entry.amount }} € · {{ entry.date }} · {{ entry.third_party }} · {{ entry.label }}</option>{% endfor %}
+        </select><button type="button" class="button ghost compact" data-group-clear>Retirer l'affectation</button><small class="cell-sub" data-group-error></small></td><td><output data-group-total>—</output></td><td><output data-group-gap>—</output></td>{% endif %}
+      </tr>{% endfor %}
+    </tbody></table></div>
+    <p id="group-page-controls" hidden><button type="button" class="button ghost compact" id="group-prev">Précédent</button> <span id="group-page-status"></span> <button type="button" class="button ghost compact" id="group-next">Suivant</button></p>
+    <p><button type="button" class="button ghost compact" id="group-restore">Restaurer la proposition initiale</button></p>
+    <label for="group-comment">Commentaire (facultatif)</label><textarea id="group-comment" name="collective_comment">{{ collective.comment }}</textarea>
+    <p role="status" id="group-summary">Cette opération permettra de valider {{ collective.pending }} rapprochement(s).</p>
+    <button class="button" type="submit" id="group-confirm">Valider les rapprochements du groupe</button>
+  </form>
+  {{ collective.entries|json_script:"group-entries" }}
+  {{ collective.initial|json_script:"group-initial" }}
+  {{ collective.tolerance|json_script:"group-tolerance" }}
+  <script src="{% static 'js/group-review.js' %}" defer></script>
+  {% else %}<p class="badge success">Toutes les lignes du groupe sont validées.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}

@@ -220,14 +220,44 @@ def review_detail(request, pk):
 
     manual_candidates = list(candidates_for(line).values())
     form = LineReviewForm(
-        request.POST if request.method == "POST" else None,
+        request.POST if request.method == "POST" and request.POST.get("action") not in ("COLLECTIVE", "REVISE") else None,
         initial=initial,
         candidates=manual_candidates,
     )
     from .revision import RevisionForm, reopen_review
+    from .group_review import confirm_group, prepare_group
+    collective = None
+    collective_error = ""
+    if line.group.lines.count() > 1:
+        try:
+            collective = prepare_group(line, request.user)
+        except ValidationError as exc:
+            collective_error = " ; ".join(exc.messages)
+    if request.method == "POST" and request.POST.get("action") == "COLLECTIVE":
+        assignments = {
+            key.removeprefix("group_refs_"): request.POST.getlist(key)
+            for key in request.POST if key.startswith("group_refs_")
+        }
+        try:
+            count, amount = confirm_group(line.pk, request.user,
+                token=request.POST.get("collective_token", ""), assignments=assignments,
+                comment=request.POST.get("collective_comment", ""))
+        except ValidationError as exc:
+            collective_error = " ; ".join(exc.messages)
+            if collective:
+                collective["token"] = request.POST.get("collective_token", "")
+                collective["comment"] = request.POST.get("collective_comment", "")
+                for row in collective["rows"]:
+                    row["refs"] = assignments.get(str(row["line"].pk), [])
+                    row["selected"] = [entry for entry in collective["entries"] if entry["ref"] in row["refs"]]
+        else:
+            messages.success(request, f"Rapprochement collectif validé : {count} ligne(s) nouvellement validée(s), pour {amount:.2f} €.")
+            return redirect(request.get_full_path().split("#")[0])
     revision = RevisionForm(request.POST if request.method == "POST" and request.POST.get("action") == "REVISE" else None,
                             initial={"version": line.version, "group_version": line.group.version, "source": signature(line)})
-    if request.method == "POST" and request.POST.get("action") == "REVISE":
+    if request.method == "POST" and request.POST.get("action") == "COLLECTIVE":
+        pass
+    elif request.method == "POST" and request.POST.get("action") == "REVISE":
         if revision.is_valid():
             try:
                 reopen_review(line.pk, request.user, version=revision.cleaned_data["version"],
@@ -303,6 +333,8 @@ def review_detail(request, pk):
         request,
         "reconciliation/review_detail.html",
         {
+            "collective": collective,
+            "collective_error": collective_error,
             "piece_check": campaign_snapshot.group.data.get("piece_coherence") if campaign_snapshot else None,
             "piece_active": bool(line.campaign_id and line.campaign.metadata.get("piece_coherence_mode") == "ACTIVE"),
             "piece_assignment": line.automatic_assignment,

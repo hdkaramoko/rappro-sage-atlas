@@ -329,11 +329,16 @@ def review_detail(request, pk):
         if candidate.get("rows")
     ]
     campaign_snapshot = line.campaign_reviews.select_related("group").filter(campaign_id=line.campaign_id).first() if line.campaign_id else None
+    from .review_workspace import workspace_context
+    workspace = workspace_context(line, siblings, collective, manual_candidates, {
+        **actions, "individual_error": form.is_bound or revision.is_bound,
+    })
     return render(
         request,
         "reconciliation/review_detail.html",
         {
             "collective": collective,
+            "workspace": workspace,
             "collective_error": collective_error,
             "piece_check": campaign_snapshot.group.data.get("piece_coherence") if campaign_snapshot else None,
             "piece_active": bool(line.campaign_id and line.campaign.metadata.get("piece_coherence_mode") == "ACTIVE"),

@@ -93,59 +93,46 @@ def run(page):
                 request("Emulation.setFocusEmulationEnabled", {"enabled": True})
                 request("Page.navigate", {"url": page.resolve().as_uri()})
                 for _ in range(100):
-                    if evaluate("document.readyState === 'complete' && document.getElementById('group-summary')?.textContent.includes('complète')"):
+                    if evaluate("document.readyState === 'complete' && document.getElementById('decision-workspace')?.dataset.simulationPending === 'false'"):
                         break
                     time.sleep(0.05)
                 else:
                     raise AssertionError("Le JavaScript de groupe ne s'est pas initialisé")
-                checks = evaluate("""(() => {
-                  const selects = [...document.querySelectorAll('[data-group-select]')];
-                  const rows = [...document.querySelectorAll('[data-group-row]')];
-                  const button = document.getElementById('group-confirm');
-                  const selected = select => [...select.selectedOptions].map(option => option.value);
-                  const original = selects.map(selected);
-                  const check = (condition, message) => { if (!condition) throw Error(message); };
-                  check(selects.length === 30 && !button.disabled, 'initial proposal');
-                  check(rows.filter(row => !row.hidden).length === 25, 'first page');
-                  document.getElementById('group-next').click();
-                  check(rows.filter(row => !row.hidden).length === 5, 'second page');
-                  document.getElementById('group-prev').click();
-                  selects[0].focus();
-                  check(selects[0].options.length === 30, 'lazy options: ' + selects[0].options.length + ' active=' + document.activeElement?.outerHTML.slice(0,100));
-                  window.confirm = () => true;
-                  selects[0].value = original[1][0];
-                  selects[0].dispatchEvent(new Event('change'));
-                  check(selected(selects[1])[0] === original[0][0] && !button.disabled, 'explicit swap');
-                  selects[0].closest('tr').querySelector('[data-group-clear]').click();
-                  check(button.disabled && selected(selects[0]).length === 0, 'remove blocks confirmation');
-                  document.getElementById('group-restore').click();
-                  check(!button.disabled && selected(selects[0])[0] === original[0][0], 'restore');
-                  window.confirm = () => false;
-                  selects[0].value = original[1][0];
-                  selects[0].dispatchEvent(new Event('change'));
-                  check(button.disabled, 'duplicate blocks confirmation');
-                  document.getElementById('group-restore').click();
-                  const search = document.getElementById('group-search');
-                  search.value = 'no-such-document'; search.dispatchEvent(new Event('input'));
-                  check(selects[0].options.length === 1 && !button.disabled, 'search preserves selection');
-                  document.getElementById('group-review-form').dispatchEvent(new Event('submit', {cancelable: true}));
-                  check(button.disabled && document.getElementById('group-summary').textContent.includes('cours'), 'submitting feedback');
-                  return {interactions: 9, rows: rows.length, options: selects.reduce((n, s) => n+s.options.length, 0)};
-                })()""")
+                checks = evaluate(Path(__file__).with_name("review_workspace_checks.js").read_text(encoding="utf-8"))
                 print(json.dumps(checks), flush=True)
-                for width in (390, 1440):
+                for width in (390, 1024, 1440):
                     request("Emulation.setDeviceMetricsOverride", {"width": width, "height": 1200,
                         "deviceScaleFactor": 1, "mobile": False})
+                    evaluate("window.scrollTo(0, scrollY)")
                     layout = evaluate("({width: innerWidth, page: document.documentElement.scrollWidth})")
+                    if layout["page"] > width:
+                        print(evaluate("JSON.stringify([...document.querySelectorAll('.decision-tabs,.group-toolbar,.group-table-scroll,.group-footer,.simulation-actions,.group-confirmation')].map(e => {const old=e.style.display;e.style.setProperty('display','none','important');const width=document.documentElement.scrollWidth;e.style.display=old;return {cls:e.className,width,scroll:e.scrollWidth,client:e.clientWidth};}))"), flush=True)
+                        print(evaluate("JSON.stringify([...document.querySelectorAll('.review-page > *, .main-content > header, dialog, .svg-sprite')].map(e => {const old=e.style.display;e.style.setProperty('display','none','important');const width=document.documentElement.scrollWidth;e.style.display=old;return {tag:e.tagName,cls:e.className,width};}))"), flush=True)
+                        print(evaluate("JSON.stringify({x:scrollX,body:document.body.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => ({tag:e.tagName,cls:e.className,text:e.textContent.slice(0,60),right:e.getBoundingClientRect().right})).slice(0,15)})"), flush=True)
                     assert layout["page"] <= width, layout
-                    evaluate("document.getElementById('group-decision').scrollIntoView({block: 'start'})")
+                    evaluate("document.getElementById('decision-workspace').scrollIntoView({block: 'start', inline: 'nearest'})")
                     screenshot = request("Page.captureScreenshot", {"format": "png"})
-                    page.with_name(f"group-review-{width}.png").write_bytes(base64.b64decode(screenshot["data"]))
+                    page.with_name(f"{page.stem}-{width}.png").write_bytes(base64.b64decode(screenshot["data"]))
                     print(f"Layout {width}px OK", flush=True)
+                    dropdown = evaluate("""(() => {
+                      const trigger = document.querySelector('[data-group-row]:not([hidden]) [data-picker-trigger]');
+                      if (!trigger) return true;
+                      trigger.click();
+                      const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+                      const rect = menu.getBoundingClientRect();
+                      const valid = !menu.hidden && rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+                      menu.querySelector('[data-picker-close]').click();
+                      return valid;
+                    })()""")
+                    assert dropdown, f"Dropdown overflows at {width}px"
         finally:
             browser.terminate()
             browser.wait(timeout=10)
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    page = Path(sys.argv[1])
+    pages = [page, *sorted(page.parent.glob("review-ui-*.html"))] if "--suite" in sys.argv else [page]
+    for current in pages:
+        print(current.name, flush=True)
+        run(current)

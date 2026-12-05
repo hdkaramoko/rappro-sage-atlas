@@ -1,0 +1,41 @@
+{% load review_ui static l10n %}
+<div id="group-decision">
+  {% if collective_error %}<p class="notice danger" role="alert">{{ collective_error }}</p><a href="{{ request.get_full_path }}">Actualiser la proposition</a>{% endif %}
+  {% if collective.pending %}
+  <div class="group-toolbar"><div><h3>Proposition d'affectation du groupe</h3><p class="muted">{{ collective.pending }} ligne(s) à traiter · Les validations existantes sont conservées.</p></div><span class="badge neutral" id="group-validity" role="status">Affectations à vérifier</span></div>
+  <form method="post" id="group-review-form" data-prevent-double-submit>
+    {% csrf_token %}<input type="hidden" name="action" value="COLLECTIVE"><input type="hidden" name="collective_token" value="{{ collective.token }}">
+    <div class="group-table-scroll"><table class="work-table group-table"><thead><tr><th>Ligne Atlas</th><th class="numeric">Atlas initial</th><th class="numeric">Atlas retenu proposé <small>Simulation locale</small></th><th>Écriture(s) Sage attribuée(s)</th><th class="numeric">Sage affecté</th><th class="numeric">Écart <small>Sage − Atlas proposé</small></th></tr></thead><tbody>
+    {% for row in collective.rows %}
+      <tr data-group-row data-amount="{{ row.amount|unlocalize }}" data-fixed="{{ row.fixed|yesno:'true,false' }}" data-initial="{{ row.display.initial|unlocalize }}" data-allocated="{{ row.allocated|unlocalize }}"{% if row.fixed %} class="row-validated"{% endif %}>
+        <td><strong>{{ row.line.transaction.source_id }}</strong>{% if row.fixed %}<small class="cell-sub"><span class="badge success">Validée</span></small>{% endif %}</td>
+        <td class="numeric">{{ row.display.initial|euros }}</td>
+        <td class="numeric">{% if row.display.editable and not row.fixed %}
+          <label class="sr-only" for="proposed-{{ row.line.pk }}">Atlas retenu proposé pour {{ row.line.transaction.source_id }}</label>
+          <div class="amount-proposal"><input type="text" inputmode="decimal" id="proposed-{{ row.line.pk }}" value="{{ row.amount|default_if_none:''|unlocalize }}" data-atlas-proposed data-current="{{ row.amount|default_if_none:''|unlocalize }}" autocomplete="off" disabled><button type="button" class="amount-reset" data-restore-amount title="Restaurer le montant actuel" aria-label="Restaurer le montant actuel pour {{ row.line.transaction.source_id }}">↶</button></div>
+          <small class="cell-sub">Actuel : {{ row.amount|euros }}</small><small class="cell-sub" data-amount-state></small>
+          {% else %}{{ row.amount|euros }}{% endif %}</td>
+        <td>{% if row.fixed %}{% for entry in row.assigned %}<span class="assigned-entry">{{ entry.document }} · {{ entry.line }}/{{ entry.analytic_line }}</span>{% empty %}<span class="muted">Affectation conservée</span>{% endfor %}
+          {% else %}<div class="sage-picker" data-sage-picker>
+            <select name="group_refs_{{ row.line.pk }}" multiple hidden data-group-select aria-label="Écritures Sage pour {{ row.line.transaction.source_id }}">{% for entry in row.selected %}<option value="{{ entry.ref }}" selected>{{ entry.document }} · {{ entry.line }}/{{ entry.analytic_line }}</option>{% endfor %}</select>
+            <button type="button" class="sage-picker-trigger" aria-expanded="false" aria-controls="sage-options-{{ row.line.pk }}" data-picker-trigger><span data-picker-label>Choisir les écritures Sage</span><span aria-hidden="true">⌄</span></button>
+            <div class="sage-picker-menu" id="sage-options-{{ row.line.pk }}" hidden>
+              <label class="sr-only" for="sage-search-{{ row.line.pk }}">Rechercher dans les écritures de cette ligne</label><input id="sage-search-{{ row.line.pk }}" type="search" placeholder="Pièce, ligne, tiers…" data-picker-search>
+              <div class="sage-picker-options" data-picker-options></div><div class="picker-pagination" data-picker-pagination></div>
+              <button type="button" class="button ghost compact" data-picker-close>Terminer la sélection</button>
+            </div>
+          </div><small class="cell-sub row-error" data-group-error aria-live="polite"></small>{% endif %}</td>
+        <td class="numeric"><output data-group-total>{% if row.fixed %}{{ row.allocated|euros }}{% else %}—{% endif %}</output></td><td class="numeric"><output data-group-gap>—</output></td>
+      </tr>
+    {% endfor %}
+    </tbody><tfoot><tr><th>Total du groupe</th><td class="numeric">{{ workspace.initial_total|euros }}</td><td class="numeric"><output data-proposed-total>{{ collective.atlas_total|euros }}</output><small class="cell-sub" data-total-simulation hidden>Simulé</small></td><td></td><td class="numeric"><output data-sage-total>—</output></td><td class="numeric"><output data-total-gap>—</output></td></tr></tfoot></table></div>
+    <div class="group-footer"><p id="group-page-controls" hidden><button type="button" class="button ghost compact" id="group-prev">Précédent</button><span id="group-page-status"></span><button type="button" class="button ghost compact" id="group-next">Suivant</button></p>
+      <button type="button" class="button ghost compact" id="group-restore" title="Restaurer uniquement les affectations Sage">Restaurer la proposition initiale</button>
+    </div>
+    <div class="simulation-actions"><span class="muted">Montants proposés · simulation uniquement</span><button type="button" class="button ghost compact" data-align-group>Aligner les montants proposés sur Sage</button><button type="button" class="button ghost compact" data-restore-group-amounts>Restaurer les montants actuels</button></div>
+    <div class="group-confirmation"><div class="field"><label for="group-comment">Commentaire facultatif</label><textarea id="group-comment" name="collective_comment" rows="2">{{ collective.comment }}</textarea></div><div><p role="status" id="group-summary">Vérification des affectations…</p><button class="button" type="submit" id="group-confirm">Valider les rapprochements du groupe</button></div></div>
+  </form>
+  {{ collective.entries|json_script:"group-entries" }}{{ workspace.entries|json_script:"group-candidates" }}{{ collective.initial|json_script:"group-initial" }}{{ collective.tolerance|json_script:"group-tolerance" }}
+  <script src="{% static 'js/group-review.js' %}" defer></script>
+  {% else %}<p class="notice success">Toutes les lignes du groupe sont validées.</p>{% endif %}
+</div>

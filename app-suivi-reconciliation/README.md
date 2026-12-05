@@ -167,3 +167,9 @@ révisables individuellement. Aucun changement de brouillon n'est persisté avan
 confirmation. Les groupes non éligibles conservent leur parcours individuel.
 
 Voir le [compte rendu technique et de recette](../docs/validation-collective-app.md).
+
+L'[interface de validation](../docs/refonte-validation-interface.md) propose désormais
+un espace de décision pleine largeur, avec les modes groupe et individuel.
+Les corrections de montant proposées dans cet espace sont des **simulations locales** :
+elles ne sont pas enregistrées et suspendent la validation jusqu'à restauration
+des montants actuels. La correction métier existante conserve son parcours.

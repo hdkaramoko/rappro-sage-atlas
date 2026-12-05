@@ -1,0 +1,16 @@
+{% load review_ui %}
+<section class="card group-synthesis">
+  <div class="section-heading"><p class="eyebrow">{% if workspace.count > 1 %}Vue d'ensemble{% else %}Correspondance{% endif %}</p><h2>{% if workspace.count > 1 %}Synthèse du groupe{% else %}Proposition du moteur{% endif %}</h2></div>
+  <p><span class="badge rule" title="{{ line.group.rule }}">{{ line.group.rule|rule_label }}</span> <span class="badge {% if line.group.match_status == 'MATCHED' %}success{% else %}warning{% endif %}">{% if line.group.match_status == 'MATCHED' %}Correspondance trouvée{% elif line.group.match_status == 'AMBIGUOUS' %}Plusieurs candidats{% else %}Non trouvée{% endif %}</span></p>
+  <dl class="group-metrics">
+    <div><dt>Atlas initial</dt><dd>{{ workspace.initial_total|euros }}</dd></div>
+    <div><dt>Atlas retenu actuel</dt><dd>{{ workspace.current_total|euros }}</dd></div>
+    <div><dt>Montant Sage</dt><dd>{{ line.group.sage_total|euros }}</dd></div>
+    <div><dt>Écart global actuel</dt><dd class="{% if workspace.gap == 0 %}balanced{% endif %}">{{ workspace.gap|signed_euros }}</dd></div>
+  </dl>
+  <div class="group-counts"><span><strong>{{ workspace.count }}</strong> lignes Atlas</span><span><strong>{{ workspace.sage_count }}</strong> écritures Sage</span>{% if collective %}<span>Disponible <strong>{{ collective.available|euros }}</strong></span>{% endif %}</div>
+  <div class="group-progress"><div><strong>{{ workspace.validated }} / {{ workspace.count }} lignes validées</strong><span>{{ workspace.pending }} restante(s)</span></div><progress max="{{ workspace.count }}" value="{{ workspace.validated }}" aria-label="Avancement des validations du groupe"></progress></div>
+  <p class="muted">L'équilibre global et la validité des affectations sont vérifiés séparément.</p>
+  <div class="simulated-overview" data-simulated-overview hidden><span class="badge warning">Simulation locale</span><p>Atlas retenu proposé : <strong data-simulated-atlas></strong> · Écart simulé Sage − Atlas : <strong data-simulated-gap></strong></p></div>
+  {% if not candidates %}<p class="muted">{% if line.group.rule == 'MATCH_CONFIRMED_ATLAS' %}Les champs de preuve sont présents dans Atlas. Leur présence ne prouve pas l’existence de la pièce dans SAGE.{% else %}Pas de correspondance SAGE identifiée dans les justificatifs importés.{% endif %}</p>{% endif %}
+</section>

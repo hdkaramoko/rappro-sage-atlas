@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef
 
 indexing_suspended = ContextVar("control_indexing_suspended", default=False)
@@ -88,9 +88,16 @@ def rebuild_campaign(campaign, *, progress=None):
     pending = ReviewControlContext.objects.filter(campaign=campaign, project_code=OuterRef("project_code"),
         key=OuterRef("key"), pending=True)
     controls = CampaignGlobalControl.objects.filter(campaign=campaign)
+    if connection.vendor == "postgresql":
+        from .import_statistics import analyze_import_tables
+        analyze_import_tables(
+            (ReviewControlContext, count),
+            (CampaignGlobalControl, controls.count()),
+        )
     controls.filter(has_pending=True).update(has_pending=False)
-    pending_keys = ReviewControlContext.objects.filter(campaign=campaign, pending=True).values("key")
-    controls.filter(key__in=pending_keys).update(has_pending=Exists(pending))
+    # EXISTS in WHERE can become a semi-join. In SET it is evaluated separately
+    # for every control; the preliminary IN also duplicated the context lookup.
+    controls.filter(Exists(pending)).update(has_pending=True)
     if progress:
         progress("Index de consultation préparés", count)
     return count

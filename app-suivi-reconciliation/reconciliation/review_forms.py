@@ -38,6 +38,12 @@ class LineReviewForm(forms.Form):
     version = forms.IntegerField(widget=forms.HiddenInput)
     group_version = forms.IntegerField(widget=forms.HiddenInput)
     source = forms.CharField(widget=forms.HiddenInput)
+    request_id = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    inventory_version = forms.IntegerField(required=False, min_value=0, widget=forms.HiddenInput)
+    atlas_proposed = forms.DecimalField(label="Atlas retenu proposé", required=False,
+        max_digits=25, decimal_places=9, localize=True)
+    correction_justification = forms.CharField(label="Justification de la correction", required=False,
+        max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, candidates=(), **kwargs):
         """Construit les choix uniquement avec les preuves transmises par le moteur."""

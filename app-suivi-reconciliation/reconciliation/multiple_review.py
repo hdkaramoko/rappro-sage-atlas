@@ -13,7 +13,7 @@ from reconciliation_contract.fuzzy_safety import INDIVIDUAL_RULES
 from reconciliation_contract.matching_policy import rule_tolerance
 from reconciliation_contract.ods_party import party_context
 
-from .models import Campaign, ControlContribution, MultipleControl, MultipleEvent
+from .models import Campaign, ControlContribution, MultipleControl, MultipleEvent, ReviewGroup
 
 _stable_contributions = ContextVar("stable_import_contributions", default=None)
 
@@ -32,17 +32,32 @@ def stable_contributions():
         _stable_contributions.reset(token)
 
 
+def _contribution_rows(queryset, line):
+    """Charge chaque groupe une fois, sans répéter ses preuves sur chaque ligne.
+
+    La jointure précédente répétait tout le JSON des preuves du groupe pour
+    chaque contribution, à chaque diagnostic. Les réservations restent relues
+    à chaque appel ; seuls leurs groupes communs sont dédupliqués dans cet appel.
+    """
+    rows = list(queryset.select_related("line__transaction__project", "line__campaign"))
+    groups = {line.group_id: line.group}
+    other_ids = {row.line.group_id for row in rows} - groups.keys()
+    if other_ids:
+        groups.update(ReviewGroup.objects.in_bulk(other_ids))
+    for row in rows:
+        row.line.group = groups[row.line.group_id]
+    return rows
+
+
 def _other_contributions(control, line):
     cache = _stable_contributions.get()
     if cache is None:
-        return list(control.contributions.exclude(line=line).select_related(
-            "line__transaction__project", "line__group", "line__campaign"))
+        return _contribution_rows(control.contributions.exclude(line=line), line)
     if control.pk in cache:
         rows = cache.pop(control.pk)
         cache[control.pk] = rows
     else:
-        rows = list(control.contributions.select_related(
-            "line__transaction__project", "line__group"))
+        rows = _contribution_rows(control.contributions.all(), line)
         for row in rows:
             if row.line.campaign_id == line.campaign_id:
                 row.line.campaign = line.campaign
@@ -158,6 +173,14 @@ def context_for(line):
             )
     controls = list(line.campaign.controls.filter(key__in=keys))
     indexed = {c.key: c for c in controls}
+    # La vérification reste une égalité de preuve complète. Indexer par référence
+    # évite de rescanner toutes les écritures de la pièce pour chaque candidate.
+    proofs = {}
+    for control in controls:
+        by_ref = defaultdict(list)
+        for entry in control.data["entries"]:
+            by_ref[entry.get("ref")].append(entry)
+        proofs[control.key] = by_ref
     for entry in candidates.values():
         key = digest(control_identity(entry, sage=True))
         if (
@@ -165,7 +188,7 @@ def context_for(line):
             or entry["fiscal_year"] != line.transaction.fiscal_year
         ):
             raise ValidationError("Candidate SAGE hors projet ou exercice")
-        if key not in indexed or entry not in indexed[key].data["entries"]:
+        if key not in indexed or entry not in proofs[key].get(entry["ref"], ()):
             raise ValidationError(
                 "Candidate absente ou contradictoire avec les preuves de contrôle"
             )

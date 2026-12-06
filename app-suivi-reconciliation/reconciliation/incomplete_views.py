@@ -10,7 +10,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from .campaign_views import inventory_for, projects_for
-from .departments import department_filter, pole_filter
 from .incomplete_accounting import comparison_amount, current_manual_link, missing_labels
 from .journey import filter_menu, safe_return, selections
 from .models import Campaign
@@ -92,14 +91,8 @@ def project_list(request):
     campaign = Campaign.objects.filter(is_current=True).first()
     rows = incomplete_rows(request.user, campaign)
     codes = list(rows.order_by("project_code").values_list("project_code", flat=True).distinct())
-    organization_scope = rows
-    rows, department_menu = department_filter(rows, campaign, request, has_projects=bool(codes))
-    rows, pole_menu = pole_filter(
-        rows, campaign, request, has_projects=bool(codes), scope=organization_scope
-    )
-    selected = selections(request.GET, "project", codes)
-    if selected:
-        rows = rows.filter(project_code__in=selected)
+    from .organization_cascade import cascade_filters
+    rows, organization_menus, organization_context = cascade_filters(rows, campaign, request, codes)
     search = request.GET.get("q", "").strip()
     if search:
         labels = projects_for(request.user).filter(label__icontains=search).values("code")
@@ -127,6 +120,7 @@ def project_list(request):
         request,
         "reconciliation/incomplete_projects.html",
         {
+            **organization_context,
             "active_view": "controls",
             "control_channel": "incomplete",
             "campaign": campaign,
@@ -139,9 +133,7 @@ def project_list(request):
             if state_menu["selected"] == ["resolved"]
             else "Nombre de lignes",
             "filter_menus": [
-                filter_menu("project", "Projet", [(code, code) for code in codes], selected),
-                department_menu,
-                pole_menu,
+                *organization_menus,
                 state_menu,
             ],
             "page_range": page.paginator.get_elided_page_range(page.number),

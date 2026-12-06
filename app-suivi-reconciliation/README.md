@@ -152,3 +152,32 @@ Pour mettre à niveau une installation existante, après la fin de tout ancien
 import : `uv run python manage.py prepare_sqlite_imports --migrate`, puis redémarrer
 le serveur. Cette commande sauvegarde la base, applique les migrations et active
 WAL ; elle refuse de s'exécuter si un worker détient encore le verrou.
+
+## Validation collective
+
+Depuis le détail d'une ligne d'un groupe éligible, utiliser **Proposition
+d'affectation du groupe** pour accepter ou modifier les écritures Sage proposées.
+Le tableau permet plusieurs écritures par ligne, le retrait d'une affectation,
+une permutation explicitement confirmée et la restauration de la proposition.
+La recherche et la pagination facilitent le traitement des groupes volumineux.
+
+**Valider les rapprochements du groupe** confirme toutes les lignes restantes
+en une transaction. Les décisions déjà validées sont conservées et restent
+révisables individuellement. Aucun changement de brouillon n'est persisté avant
+confirmation. Les groupes non éligibles conservent leur parcours individuel.
+
+Voir le [compte rendu technique et de recette](../docs/validation-collective-app.md).
+
+L'[interface de validation](../docs/refonte-validation-interface.md) propose désormais
+un espace de décision pleine largeur, avec les modes groupe et individuel.
+Les montants Atlas proposés sont enregistrés avec la validation individuelle ou
+collective des Envoyé SAGE standard. Toute modification exige une justification
+(commune au groupe si souhaité). Correction, rapprochement et affectations sont
+confirmés ensemble. Réviser une ligne corrigée permet de conserver la correction
+ou de revenir au montant source. Voir le [lot 1 de persistance](../docs/lot1-correction-envoye-sage-persistance.md).
+
+Les imports suivants conservent séparément les corrections Atlas et les validations
+compatibles, avec leurs affectations Sage. Une correction intégrée dans la source
+cesse de produire un ajustement supplémentaire. Les décisions incompatibles sont
+accessibles depuis **À réexaminer**, y compris après passage à Comptabilisé ; leur
+résolution exige une justification. Voir le [lot 2 intercampagnes](../docs/lot2-conservation-intercampagnes-corrections-validations.md).

@@ -45,7 +45,8 @@ function initializeInterface() {
     form.querySelectorAll("select").forEach((select) => select.addEventListener("change", () => { form.classList.add("is-loading"); form.requestSubmit(); }));
   });
   document.querySelectorAll("[data-prevent-double-submit]").forEach((form) => {
-    form.addEventListener("submit", () => {
+    form.addEventListener("submit", event => {
+      if (event.defaultPrevented) return;
       form.querySelectorAll("button[type='submit'], button:not([type])").forEach((button) => {
         window.setTimeout(() => { button.disabled = true; }, 0);
       });

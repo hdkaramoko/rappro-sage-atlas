@@ -1,0 +1,27 @@
+{% load review_ui %}
+<section class="card notice warning" id="reexamination">
+  <h2>À réexaminer</h2>
+  {% for reason in carry_pending.after.reasons %}<p>{{ reason }}</p>{% endfor %}
+  {% if reex_history_visible %}
+  <div class="table-scroll"><table class="work-table"><thead><tr><th>Information</th><th>Campagne précédente</th><th>Campagne courante</th></tr></thead><tbody>
+    <tr><th>Statut source</th><td>{{ carry_pending.after.source.bap_status|default:"—" }}</td><td>{{ inventory.data.bap_status }}</td></tr>
+    <tr><th>Charges projet source</th><td>{{ carry_pending.after.source.total_project_charges|euros }}</td><td>{{ inventory.data.total_project_charges|euros }}</td></tr>
+    <tr><th>Charges Sage dans Atlas</th><td>{{ carry_pending.after.source.total_sage_charges|euros }}</td><td>{{ inventory.data.total_sage_charges|euros }}</td></tr>
+    <tr><th>Correction Atlas</th><td>{{ carry_pending.after.adjustment.amount|euros }}</td><td>{{ retained|euros }}</td></tr>
+    <tr><th>Sage affecté</th><td>{{ carry_pending.after.decision.effective.amount|euros }}</td><td>{% if confirmed %}Confirmation actuelle{% else %}Non confirmé{% endif %}</td></tr>
+  </tbody></table></div>
+  <p>Décision précédente : {{ carry_pending.after.decision.actor|default:"—" }} · {{ carry_pending.after.decision.updated_at|bap_datetime_fr }}.</p>
+  <p>{{ carry_pending.after.adjustment.comment }} {{ carry_pending.after.decision.comment }}</p>
+  {% for entry in carry_pending.after.decision.manual_assignment %}<p>Écriture précédente : {{ entry.document }} · {{ entry.date|date_fr }} · {{ entry.amount|euros }}.</p>{% endfor %}
+  <a href="{% url 'reconciliation:inventory-detail' carry_pending.after.origin_inventory %}">Consulter l'historique autorisé</a>
+  {% else %}<p>Les détails historiques appartiennent à un périmètre auquel vous n'avez pas accès.</p>{% endif %}
+  {% if not readonly %}
+  <form method="post" data-prevent-double-submit>{% csrf_token %}
+    {{ reexamination.as_p }}
+    <details><summary>Choisir une nouvelle sélection Sage</summary><p>Utilisez les filtres de recherche ci-dessous pour trouver les écritures actuelles, puis choisissez « Confirmer une nouvelle sélection Sage ».</p>
+    {% for entry in page %}<label class="field"><input type="checkbox" name="entries" value="{{ entry.pk }}" {% if entry.occupied %}disabled{% endif %} {% if entry.reex_selected %}checked{% endif %}>{{ entry.document }} · {{ entry.data.entry.date|date_fr }} · {{ entry.data.entry.label }} · {{ entry.data.entry.amount|euros }}</label>{% empty %}<p>Aucune écriture dans la recherche actuelle.</p>{% endfor %}</details>
+    <p>Une résolution sans affectation retire l'alerte et laisse le rapprochement non confirmé. Les choix sont contrôlés de nouveau à la confirmation.</p>
+    <button class="button" name="action" value="resolve_reexamination">Confirmer la résolution</button>
+  </form>
+  {% endif %}
+</section>

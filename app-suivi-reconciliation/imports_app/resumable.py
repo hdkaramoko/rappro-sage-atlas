@@ -12,14 +12,16 @@ from contextlib import contextmanager
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 from reconciliation_contract.ods_party import party_context
 
 from reconciliation.models import Campaign, CampaignDepartment
-from .models import ImportIdentity, MatchingJob
+
 from .cancellation import check_cancelled
-from .metrics import count as metric_count, measured, phase
+from .metrics import count as metric_count
+from .metrics import measured, phase
+from .models import ImportIdentity, MatchingJob
 
 PROTOCOL = 1
 PUBLICATION_PHASE = "Finalisation et publication atomiques"
@@ -197,6 +199,7 @@ def _stage_batch(campaign, job, rows, state):
     from reconciliation_contract.sage_inventory import CAPABILITY
 
     inventory, sage, bap, keys = [], [], [], []
+    bap_targets = set()
     counts = state.setdefault("counts", {})
     phase = state.get("section", "inventory")
     order = {"inventory": 0, "bap_history": 1, "sage_inventory": 2, "proposal": 3, "control": 4, "complete": 5}
@@ -216,8 +219,7 @@ def _stage_batch(campaign, job, rows, state):
             target = bap_key(data.get("display_bap", ""))
             if metadata.get("bap_history_policy") and target:
                 # Ces couples sont un ensemble (contrairement aux identités uniques).
-                ImportIdentity.objects.get_or_create(job=job, section="bap_targets",
-                                                     key=identity((data["project_code"], target)))
+                bap_targets.add(identity((data["project_code"], target)))
         elif section == "bap_history":
             if not metadata.get("bap_history_policy") or metadata["schema_version"] != 3:
                 raise ValidationError("Historique BAP sans capacité compatible")
@@ -248,6 +250,11 @@ def _stage_batch(campaign, job, rows, state):
                 raise ValidationError("Compteur BAP incohérent")
             if CAPABILITY in metadata.get("capabilities", []) and payload.get("sage_inventory_count") != counts.get("sage_inventory", 0):
                 raise ValidationError("Compteur Sage incohérent")
+    if bap_targets:
+        ImportIdentity.objects.bulk_create([
+            ImportIdentity(job=job, section="bap_targets", key=key)
+            for key in sorted(bap_targets)
+        ], batch_size=500, ignore_conflicts=True)
     if inventory:
         insert_inventory(campaign, inventory)
     if sage:
@@ -263,23 +270,36 @@ def _stage_batch(campaign, job, rows, state):
 
 
 @contextmanager
-def publication_lock():
+def publication_lock(*, business_write=False):
     """Gèle uniquement les écritures métier pendant la finalisation.
 
     SHARE ROW EXCLUSIVE laisse les SELECT ordinaires lire l'ancienne version.
     Acquérir tous les verrous avant de relire les décisions protège aussi les
     corrections historiques qui ne verrouillent pas la ligne Campaign.
+    Les nouvelles opérations de revue prennent d'abord le verrou consultatif
+    partagé ; la publication prend son exclusif avant les verrous de tables.
+    Cela évite le cycle table publication / ligne Campaign / écriture de revue.
     """
     if connection.vendor != "postgresql":
         yield
         return
     tables = sorted({model._meta.db_table for model in apps.get_models()
                      if model._meta.app_label in {"reconciliation", "projects"}})
-    with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL lock_timeout = '10s'")
-        cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
-                       + " IN SHARE ROW EXCLUSIVE MODE")
-    yield
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL lock_timeout = '10s'")
+            lock = "pg_advisory_xact_lock_shared" if business_write else "pg_advisory_xact_lock"
+            cursor.execute(f"SELECT {lock}(%s)", [734129827])
+            if not business_write:
+                cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
+                               + " IN SHARE ROW EXCLUSIVE MODE")
+        yield
+    except OperationalError as exc:
+        if business_write and getattr(exc.__cause__, "sqlstate", None) in ("55P03", "40P01", "40001"):
+            raise ValidationError(
+                "Une publication ou une autre opération est en cours. Actualisez la proposition avant de réessayer."
+            ) from exc
+        raise
 
 
 @measured("resumable_import")
@@ -334,6 +354,16 @@ def staged_postgres_import(path, job, header, progress, stop=None):
                     progress(job.phase, sum(state["counts"].values()), durable=True)
         if job.checkpoint.get("section") != "complete":
             raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    assert_owner(job, stop)
+    from reconciliation.import_statistics import analyze_import_tables
+    from reconciliation.models import CampaignInventory, CampaignSageEntry
+    progress("Actualisation des statistiques des inventaires")
+    with phase("inventory_statistics"):
+        counts = job.checkpoint.get("counts", {})
+        analyze_import_tables(
+            (CampaignInventory, counts.get("inventory", 0)),
+            (CampaignSageEntry, counts.get("sage_inventory", 0)),
+        )
     assert_owner(job, stop)
     job.phase = PUBLICATION_PHASE
     job.save(update_fields=["phase"])

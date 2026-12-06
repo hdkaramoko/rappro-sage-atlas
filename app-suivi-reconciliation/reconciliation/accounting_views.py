@@ -78,15 +78,10 @@ def accounting_list(request):
     rows = AccountingProject.objects.filter(campaign=campaign,
         project_code__in=projects_for(request.user).values("code"), data__prepared=True)
     projects = list(rows.order_by("project_code").values_list("project_code", flat=True))
-    from .departments import department_filter, pole_filter
-    organization_scope = rows
-    rows, department_menu = department_filter(rows, campaign, request, has_projects=bool(projects))
-    rows, pole_menu = pole_filter(rows, campaign, request, has_projects=bool(projects), scope=organization_scope)
-    selected = selections(request.GET, "project", projects)
+    from .organization_cascade import cascade_filters
+    rows, organization_menus, organization_context = cascade_filters(rows, campaign, request, projects)
     states = selections(request.GET, "state", [key for key, _ in STATES])
     search = request.GET.get("q", "").strip()
-    if selected:
-        rows = rows.filter(project_code__in=selected)
     if states:
         rows = rows.filter(state__in=states)
     if search:
@@ -100,11 +95,10 @@ def accounting_list(request):
     paginator.count = totals["count"]
     page = paginator.get_page(request.GET.get("page"))
     return render(request, "reconciliation/accounting_list.html", {"campaign": campaign,
+        **organization_context,
         "availability": availability, "legacy_campaign": "campaign" in request.GET,
         "page": page, "search": search, "statistics": statistics, "totals": totals,
-        "filter_menus": [filter_menu("project", "Projet", [(p, p) for p in projects], selected),
-                         department_menu,
-                         pole_menu,
+        "filter_menus": [*organization_menus,
                          filter_menu("state", "État du cadrage", STATES, states)],
         "page_range": page.paginator.get_elided_page_range(page.number)})
 

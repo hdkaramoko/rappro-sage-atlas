@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,11 +15,17 @@ from django.urls import reverse
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
-from .models import Campaign, CampaignInventory, CampaignReview, LineReview, ReconciliationTransaction
+from .journey import filter_menu, line_actions, no_match_query, safe_return, selections
+from .models import (
+    Campaign,
+    CampaignInventory,
+    CampaignReview,
+    LineReview,
+    ReconciliationTransaction,
+)
 from .presentation import decorate, history_rows, rule_choices
 from .review import decide, effective, is_current, signature
 from .review_forms import LineReviewForm
-from .journey import filter_menu, line_actions, no_match_query, safe_return, selections
 
 
 def visible(user):
@@ -60,6 +67,9 @@ def review_list(request):
     Le canal Comptabilisés incomplets délègue à une file projet distincte, sans
     modifier les lignes ni les décisions du parcours Envoyé SAGE.
     """
+    if "REEXAMINE" in request.GET.getlist("state"):
+        from .reexamination_views import reexamination_list
+        return reexamination_list(request)
     if request.GET.get("view") == "controls":
         if request.GET.get("channel") == "incomplete":
             from .incomplete_views import project_list
@@ -75,7 +85,7 @@ def review_list(request):
     campaign = Campaign.objects.filter(is_current=True).first()
     items, organization_menus, organization_context = cascade_filters(items, campaign, request, projects, "transaction__project__code")
     selected_projects = organization_menus[2]["selected"]
-    states = [("DRAFT", "À examiner"), ("VALIDATED", "Validé"), ("REJECTED", "Refusé")]
+    states = [("DRAFT", "À examiner"), ("REEXAMINE", "À réexaminer"), ("VALIDATED", "Validé"), ("REJECTED", "Refusé")]
     state = selections(request.GET, "state", [key for key, _ in states], ("DRAFT",))
     rule = selections(request.GET, "rule", [key for key, _ in rules] + ["UNMATCHED"])
     origins = selections(request.GET, "validation_source", ["AUTO", "MANUAL"])
@@ -190,8 +200,14 @@ def review_detail(request, pk):
     attach_history([line])
     inventory = CampaignInventory.objects.filter(campaign_id=line.campaign_id, business_key=line.transaction.business_key,
         present=True).select_related("adjustment").first() if line.campaign_id else None
+    from .reexamination import pending_event
+    if request.method == "GET" and inventory and pending_event(inventory):
+        return redirect(reverse("reconciliation:inventory-detail", args=[inventory.pk]) +
+                        "?" + urlencode({"return": return_url}) + "#reexamination")
     actions = line_actions(line, inventory)
     initial = {
+        "request_id": uuid4(),
+        "inventory_version": inventory.business_version if inventory else None,
         "version": line.version,
         "group_version": line.group.version,
         "source": signature(line),
@@ -220,19 +236,69 @@ def review_detail(request, pk):
 
     manual_candidates = list(candidates_for(line).values())
     form = LineReviewForm(
-        request.POST if request.method == "POST" else None,
+        request.POST if request.method == "POST" and request.POST.get("action") not in ("COLLECTIVE", "REVISE") else None,
         initial=initial,
         candidates=manual_candidates,
     )
-    from .revision import RevisionForm, reopen_review
+    from .group_review import confirm_group, prepare_group
+    from .review_operation import confirm_group_corrections, confirm_individual
+    from .revision import RevisionForm, reopen_review, revision_correction
+    collective = None
+    collective_error = ""
+    collective_request_id = str(uuid4())
+    if line.group.lines.count() > 1:
+        try:
+            collective = prepare_group(line, request.user)
+        except ValidationError as exc:
+            collective_error = " ; ".join(exc.messages)
+    if request.method == "POST" and request.POST.get("action") == "COLLECTIVE":
+        assignments = {
+            key.removeprefix("group_refs_"): request.POST.getlist(key)
+            for key in request.POST if key.startswith("group_refs_")
+        }
+        try:
+            if request.POST.get("group_request_id"):
+                collective_request_id = request.POST["group_request_id"]
+                count, amount = confirm_group_corrections(line.pk, request.user,
+                    token=request.POST.get("collective_token", ""), assignments=assignments,
+                    proposed_amounts={key.removeprefix("group_atlas_"): request.POST[key]
+                                      for key in request.POST if key.startswith("group_atlas_")},
+                    comment=request.POST.get("collective_comment", ""),
+                    justification=request.POST.get("group_justification", ""),
+                    request_id=collective_request_id)
+            else:
+                if any(key.startswith("group_atlas_") for key in request.POST):
+                    raise ValidationError("Identifiant de demande manquant. Actualisez le formulaire avant de confirmer les montants.")
+                count, amount = confirm_group(line.pk, request.user,
+                    token=request.POST.get("collective_token", ""), assignments=assignments,
+                    comment=request.POST.get("collective_comment", ""))
+        except ValidationError as exc:
+            collective_error = " ; ".join(exc.messages)
+            if collective:
+                collective["token"] = request.POST.get("collective_token", "")
+                collective["comment"] = request.POST.get("collective_comment", "")
+                collective["justification"] = request.POST.get("group_justification", "")
+                for row in collective["rows"]:
+                    row["proposed"] = request.POST.get(f"group_atlas_{row['line'].pk}", row["amount"])
+                    row["refs"] = assignments.get(str(row["line"].pk), [])
+                    row["selected"] = [entry for entry in collective["entries"] if entry["ref"] in row["refs"]]
+        else:
+            messages.success(request, f"Rapprochement collectif validé : {count} ligne(s) nouvellement validée(s), pour {amount:.2f} €.")
+            return redirect(request.get_full_path().split("#")[0])
+    correction_for_revision = revision_correction(line) if actions["can_revise"] else None
+    from .business import source_amount
     revision = RevisionForm(request.POST if request.method == "POST" and request.POST.get("action") == "REVISE" else None,
+                            corrected=bool(correction_for_revision),
                             initial={"version": line.version, "group_version": line.group.version, "source": signature(line)})
-    if request.method == "POST" and request.POST.get("action") == "REVISE":
+    if request.method == "POST" and request.POST.get("action") == "COLLECTIVE":
+        pass
+    elif request.method == "POST" and request.POST.get("action") == "REVISE":
         if revision.is_valid():
             try:
                 reopen_review(line.pk, request.user, version=revision.cleaned_data["version"],
                     group_version=revision.cleaned_data["group_version"], source=revision.cleaned_data["source"],
-                    comment=revision.cleaned_data["comment"])
+                    comment=revision.cleaned_data["comment"],
+                    correction_action=revision.cleaned_data.get("correction_action") or "KEEP")
             except ValidationError as exc:
                 revision.add_error(None, exc)
             else:
@@ -241,13 +307,12 @@ def review_detail(request, pk):
                     return redirect(reverse("reconciliation:inventory-detail", args=[inventory.pk]) + "?" +
                                     urlencode({"return": return_url}) + "#search")
                 return redirect(request.get_full_path())
-    elif request.method == "POST" and actions["confirmed"]:
+    elif request.method == "POST" and actions["confirmed"] and not (
+            request.POST.get("action") == "VALIDATED" and request.POST.get("request_id") and inventory):
         form.add_error(None, "Utilisez Réviser le rapprochement pour modifier une validation existante.")
     elif request.method == "POST" and form.is_valid():
         try:
-            decide(
-                line.pk,
-                request.user,
+            decision = dict(
                 state=request.POST.get("action"),
                 values=form.snapshot(),
                 comment=form.cleaned_data["comment"],
@@ -262,6 +327,19 @@ def review_detail(request, pk):
                 manual_confirm=True,
                 multiple_confirm=request.POST.get("action") == "VALIDATED",
             )
+            if request.POST.get("action") == "VALIDATED" and form.cleaned_data.get("request_id") and inventory:
+                confirm_individual(line.pk, request.user,
+                    proposed_amount=request.POST.get("atlas_proposed") if "atlas_proposed" in request.POST else None,
+                    justification=form.cleaned_data["correction_justification"],
+                    request_id=form.cleaned_data["request_id"],
+                    inventory_version=form.cleaned_data["inventory_version"], **decision)
+            else:
+                if "atlas_proposed" in request.POST:
+                    from .business import retained_amount
+                    proposed = form.cleaned_data["atlas_proposed"]
+                    if inventory is None or proposed != retained_amount(inventory):
+                        raise ValidationError("Une correction Atlas doit être confirmée avec un rapprochement validé.")
+                decide(line.pk, request.user, **decision)
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
@@ -299,10 +377,24 @@ def review_detail(request, pk):
         if candidate.get("rows")
     ]
     campaign_snapshot = line.campaign_reviews.select_related("group").filter(campaign_id=line.campaign_id).first() if line.campaign_id else None
+    from .review_workspace import workspace_context
+    workspace = workspace_context(line, siblings, collective, manual_candidates, {
+        **actions, "individual_error": form.is_bound or revision.is_bound,
+    })
+    workspace["individual"]["proposed"] = request.POST.get("atlas_proposed", workspace["individual"].get("current")) if form.is_bound else workspace["individual"].get("current")
+    if collective:
+        for row in collective["rows"]:
+            row.setdefault("proposed", row["amount"])
     return render(
         request,
         "reconciliation/review_detail.html",
         {
+            "collective": collective,
+            "workspace": workspace,
+            "collective_request_id": collective_request_id,
+            "revision_correction": correction_for_revision,
+            "revision_source_amount": source_amount(correction_for_revision) if correction_for_revision else None,
+            "collective_error": collective_error,
             "piece_check": campaign_snapshot.group.data.get("piece_coherence") if campaign_snapshot else None,
             "piece_active": bool(line.campaign_id and line.campaign.metadata.get("piece_coherence_mode") == "ACTIVE"),
             "piece_assignment": line.automatic_assignment,

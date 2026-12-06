@@ -148,7 +148,7 @@ class ReviewTests(TestCase):
     def test_portfolio_and_pages(self):
         self.assertContains(
             self.client.get(reverse("reconciliation:review-detail", args=[self.line.pk])),
-            "Correspondance SAGE",
+            "Justificatifs et correspondances Sage",
         )
         self.assertNotContains(self.client.get(reverse("reconciliation:reviews")), "Brouillon")
         self.client.force_login(self.other)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load review_ui static column_ui %}{% block title %}Mes rapprochements{% endblock %}{% block content %}
 <header class="page-heading"><div><p class="eyebrow">Espace de validation</p><h1>Mes rapprochements</h1><p>Examinez les propositions Atlas × SAGE, une ligne à la fois.</p></div><a class="button ghost" href="{% url 'reconciliation:conservation-export' %}?project={{ project|urlencode }}"><svg aria-hidden="true"><use href="#icon-download"></use></svg>Corrections validées{% if project %} du projet{% endif %}</a></header>
 {% include "components/review_tabs.html" %}
-<p class="journey-shortcuts"><a href="{% url 'reconciliation:reviews' %}">À examiner</a> · <a href="{% url 'reconciliation:reviews' %}?rule=__NO_MATCH__">Sans correspondance</a> · <a href="{% url 'reconciliation:reviews' %}?state=VALIDATED">Validées</a> · <a href="{% url 'reconciliation:reviews' %}?state=REJECTED">Refusées</a></p>
+<p class="journey-shortcuts"><a href="{% url 'reconciliation:reviews' %}">À examiner</a> · <a href="{% url 'reconciliation:reviews' %}?state=REEXAMINE">À réexaminer</a> · <a href="{% url 'reconciliation:reviews' %}?rule=__NO_MATCH__">Sans correspondance</a> · <a href="{% url 'reconciliation:reviews' %}?state=VALIDATED">Validées</a> · <a href="{% url 'reconciliation:reviews' %}?state=REJECTED">Refusées</a></p>
 <div class="review-filter-layout">
 <form method="get" class="filter-bar review-filters workspace-filters">
 {% include "components/column_filter_hidden.html" %}

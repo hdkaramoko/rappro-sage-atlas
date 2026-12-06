@@ -38,6 +38,15 @@ def duplicate_witnesses(inventory):
 
 
 def carry_business_actions(campaign, *, progress=None):
+    from .intercampaign import _sources, carry_decisions
+    sources = _sources(campaign) if campaign.previous_id else {}
+    # Les corrections Comptabilisé déterminent C et donc la capacité disponible
+    # des confirmations Envoyé. Conserver cet ordre, sans élargir les règles ODS.
+    _carry_legacy_actions(campaign, progress=progress, handled=sources)
+    carry_decisions(campaign, progress=progress, sources=sources)
+
+
+def _carry_legacy_actions(campaign, *, progress=None, handled=()):
     """Réapplique les corrections/liens identiques après initialisation des contrôles.
 
     Chaque ligne est atomique : échec de droits, capacité ou unicité => proposition
@@ -70,6 +79,8 @@ def carry_business_actions(campaign, *, progress=None):
     plans = []
     for old in sources:
         target = current.get(old.business_key)
+        if old.business_key in handled:
+            continue
         if target is None or target.business_version or target.business_events.filter(kind__in=["CARRY", "CARRY_PENDING"]).exists():
             continue
         correction, link = getattr(old, "adjustment", None), getattr(old, "inventory_match", None)

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load review_ui static %}
+{% block title %}Décisions à réexaminer{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">Mes rapprochements</p><h1>Décisions à réexaminer</h1><p>Les nouvelles données sources font foi, y compris pour les lignes devenues Comptabilisé.</p></div></header>
+{% include "components/review_tabs.html" %}
+<p class="journey-shortcuts"><a href="{% url 'reconciliation:reviews' %}">À examiner</a> · <strong>À réexaminer</strong> · <a href="{% url 'reconciliation:reviews' %}?state=VALIDATED">Validées</a></p>
+<form method="get" class="filter-bar"><input type="hidden" name="state" value="REEXAMINE">{% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
+<div class="field"><label for="reex-search">Recherche</label><input id="reex-search" name="q" value="{{ search }}"></div>
+<div class="field"><label for="source-status">Statut source courant</label><select name="source_status" id="source-status"><option value="">Tous</option><option {% if request.GET.source_status == 'Envoyé SAGE' %}selected{% endif %}>Envoyé SAGE</option><option {% if request.GET.source_status == 'Comptabilisé' %}selected{% endif %}>Comptabilisé</option></select></div><button>Appliquer</button></form>
+{% include "components/organization_cascade.html" %}
+<p><strong>{{ page.paginator.count|integer_fr }}</strong> décision(s) à réexaminer</p>
+<div class="table-scroll"><table class="work-table"><thead><tr><th>Projet / ID Atlas</th><th>Statut source</th><th>Montant source projet</th><th>Motif</th><th>Action</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{ row.project_code }} · {{ row.source_id }}<small>{{ row.data.atlas_label }}</small></td><td>{{ row.data.bap_status }}<span class="badge warning">À réexaminer</span></td><td>{{ row.data.total_project_charges|euros }}</td><td>{% for reason in row.reexamination.after.reasons %}<p>{{ reason }}</p>{% empty %}<p>Décision devenue obsolète : révision et confirmation nécessaires.</p>{% endfor %}</td><td>{% if row.reexamination %}<a class="button ghost compact" href="{% url 'reconciliation:inventory-detail' row.pk %}?return={{ request.get_full_path|urlencode }}#reexamination">Examiner et résoudre</a>{% else %}<a class="button ghost compact" href="{% url 'reconciliation:review-detail' row.current_review_id %}?return={{ request.get_full_path|urlencode }}">Réviser la décision</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Aucune décision à réexaminer dans ce périmètre.</td></tr>{% endfor %}</tbody></table></div>
+{% include "components/pagination.html" %}<script src="{% static 'js/multifilter.js' %}" defer></script>
+{% endblock %}

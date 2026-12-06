@@ -45,12 +45,34 @@ def inventory_detail(request, pk):
     from .incomplete_accounting import missing_labels, comparison_amount
     diagnostic = missing_labels(inventory)
     enhanced = bool(diagnostic)
-    pending = inventory.business_events.filter(kind="CARRY_PENDING").first() if inventory.business_version == 0 else None
+    from .reexamination import pending_event
+    pending = pending_event(inventory)
+    from .campaign_views import projects_for
+    history_visible = bool(pending and projects_for(request.user).filter(
+        code=pending.after.get("source", {}).get("project_code", inventory.project_code)).exists())
     correction_initial = {**initial, "reason": adjustment.reason if adjustment and adjustment.active else "AMOUNT",
                           "amount": comparison_amount(inventory)}
-    if pending and pending.after.get("adjustment"):
+    if pending and history_visible and pending.after.get("adjustment"):
         correction_initial.update(pending.after["adjustment"])
     action = request.POST.get("action", "") if request.method == "POST" else ""
+    from .reexamination_resolution import ReexaminationForm, resolve_reexamination
+    reexamination = ReexaminationForm(request.POST if action == "resolve_reexamination" else None,
+        inventory=inventory, pending=pending, history_visible=history_visible,
+        initial={**initial, "pending_id": pending.pk, "correction_action": "KEEP" if
+                 pending.after.get("adjustment") else "SOURCE", "review_action": "NONE"},
+        auto_id="reexamination_%s") if pending else None
+    if action == "resolve_reexamination" and reexamination and reexamination.is_valid():
+        values = reexamination.cleaned_data
+        try:
+            resolve_reexamination(pk, request.user, version=values["version"], pending_id=values["pending_id"],
+                request_id=values["request_id"], comment=values["comment"],
+                correction_action=values["correction_action"], review_action=values["review_action"],
+                amount=values["amount"], entry_ids=request.POST.getlist("entries"))
+        except ValidationError as exc:
+            reexamination.add_error(None, exc)
+        else:
+            messages.success(request, "Réexamen résolu et historisé.")
+            return redirect(request.get_full_path())
     correction = AdjustmentForm(request.POST if action == "correct" else None, initial=correction_initial, auto_id="correction_%s")
     operation = BusinessActionForm(request.POST if action and action != "correct" else None, initial=initial, auto_id="operation_%s")
     cancellation = CancelLinkForm(request.POST if action == "cancel_link" else None, initial=initial, auto_id="cancel_%s")
@@ -82,7 +104,7 @@ def inventory_detail(request, pk):
                     preview = workflow_summary(inventory, request.user, request.POST.getlist("entries"), values)
                 except ValidationError:
                     pass
-    if request.method == "POST" and not workflow_action:
+    if request.method == "POST" and not workflow_action and action != "resolve_reexamination":
         form = correction if action == "correct" else cancellation if action == "cancel_link" else operation
         if form.is_valid():
             try:
@@ -149,6 +171,7 @@ def inventory_detail(request, pk):
                     and contribution_is_current(contribution, bases[contribution.line.transaction.business_key])):
                 legacy_refs.update(contribution.entries)
         for entry in entries:
+            entry.reex_selected = str(entry.pk) in request.POST.getlist("entries")
             data = capacities.get(entry.control_key)
             entry.occupied = entry.pk in reserved or entry.entry_ref in legacy_refs
             entry.available = (money(data["sage_total"]) - money(data["accounted_total"]) - money(data["confirmed_sent_total"])) if data and data["state"] not in ("INDETERMINE", "EXCLU") and all(money(data[k]) is not None for k in ("sage_total", "accounted_total", "confirmed_sent_total")) else None
@@ -167,6 +190,17 @@ def inventory_detail(request, pk):
     confirmed = bool(line and line.state == "VALIDATED" and is_current(line) or
                      not line and link and link.active and link.adjustment_version == (adjustment.version if adjustment else 0))
     original, retained = source_amount(inventory), retained_amount(inventory)
+    events_page = Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page"))
+    origin_projects = {event.after.get("source", {}).get("project_code") for event in events_page}
+    allowed_origins = {inventory.project_code} | set(projects_for(request.user).filter(
+        code__in=origin_projects - {None, inventory.project_code}).values_list("code", flat=True))
+    for event in events_page:
+        origin = event.after.get("source", {}).get("project_code")
+        if origin and origin not in allowed_origins:
+            # Masquage de présentation uniquement : l'audit stocké reste intact.
+            event.before, event.after = {}, {}
+        event.display_decision = event.after.get("current_decision") or (
+            event.after.get("decision") if event.kind != "CARRY_PENDING" else None)
     context = {
         "inventory": inventory, "source_amount": source_amount(inventory), "retained": retained_amount(inventory),
         "sage_missing_labels": diagnostic, "search_reference": comparison_amount(inventory),
@@ -182,12 +216,13 @@ def inventory_detail(request, pk):
         "business_mode": ("correct" if action in ("correct", "cancel_correction") else "search") if action else
                          ("correct" if request.GET.get("mode") == "correct" else "search"),
         "carry_pending": pending, "carry_event": inventory.business_events.filter(kind="CARRY").first(),
+        "reexamination": reexamination, "reex_history_visible": history_visible,
         "allocations": link.allocations.filter(active=True).select_related("entry") if link else [],
         "odg_group": odg_group,
         "requires_replace": bool(odg_group or preview and preview.get("requires_odg_replace")
                                  or link and link.active or line and line.version and line.state in ("VALIDATED", "REJECTED")),
         "controls": controls, "controls_available": CAPABILITY in inventory.campaign.metadata.get("capabilities", []),
-        "events": Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page")),
+        "events": events_page,
         "readonly": not inventory.campaign.is_current or not inventory.present,
     }
     if enhanced:

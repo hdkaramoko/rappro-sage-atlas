@@ -59,6 +59,10 @@ def index(request):
     odg_rules = {r["odg_rule"]: r["n"] for r in odg_controls.order_by().values("odg_rule").annotate(
         n=Sum(Cast(KeyTextTransform.from_lookup("result__atlas_count"), IntegerField())))}
     odg_total, odg_matched = odg_sources.count(), sum(odg_rules.values())
+    from reconciliation.campaign_views import inventory_for
+    from reconciliation.reexamination import pending_inventory
+    reexamine_count = pending_inventory(inventory_for(request.user).filter(
+        campaign=campaign, present=True, project_code__in=projects.values("code"))).count()
     return render(
         request,
         "dashboard/index.html",
@@ -68,6 +72,7 @@ def index(request):
             "department_query": urlencode({"department": selected_departments}, doseq=True),
             "total": sum(counts.values()),
             "counts": counts,
+            "reexamine_count": reexamine_count,
             "odg_total": odg_total,
             "odg_matched": odg_matched,
             "odg_remaining": odg_total - odg_matched,

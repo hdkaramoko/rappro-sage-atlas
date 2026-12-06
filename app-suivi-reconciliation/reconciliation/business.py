@@ -1,5 +1,6 @@
 """Actions métier Lot 2 : corrections et liens d'inventaire, atomiques et audités."""
 
+from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -16,6 +17,7 @@ from .models import (AtlasAdjustment, Campaign, CampaignAction, CampaignGlobalCo
                      LineReview, ManualAllocation, ManualReconciliation, ReviewEvent)
 
 IMPORTING = ContextVar("lot2_importing", default=False)
+_COLLECTIVE_CHANGES = ContextVar("collective_review_changes", default=None)
 LOCAL_BUSINESS_REVIEW_REASON = "Correction ou rapprochement manuel local à la campagne précédente : nouvelle confirmation requise"
 
 
@@ -168,8 +170,11 @@ def _locked_inventory(pk: int, user) -> CampaignInventory:
     campaign = Campaign.all_objects.select_for_update().get(pk=entry.campaign_id)
     if not campaign.is_current or not campaign.published or not entry.present:
         raise ValidationError("Cette campagne est close ou cette ligne absente. Actualisez la page.")
-    entry = CampaignInventory.objects.select_for_update().get(pk=pk)
+    from .reexamination import with_pending_flag
+    entry = with_pending_flag(CampaignInventory.objects.select_for_update()).get(pk=pk)
     entry.campaign = campaign
+    from .reexamination import assert_resolved
+    assert_resolved(entry)
     return entry
 
 
@@ -248,6 +253,15 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     inventory.business_version += 1
     inventory.save(update_fields=["business_version"])
     inventory = CampaignInventory.objects.select_related("campaign", "adjustment", "inventory_match").get(pk=inventory.pk)
+    batch = _COLLECTIVE_CHANGES.get()
+    if batch is not None:
+        after = _snapshot(inventory)
+        before = {**before, "financial_phase": "OPERATION_INITIAL"}
+        after["financial_phase"] = "OPERATION_FINAL"
+        after["business_state_phase"] = "AFTER_ACTION"
+        batch.append((inventory, user, key, fingerprint, kind, before, after,
+                      keys | affected_keys(inventory)))
+        return inventory
     signatures = recalculate(inventory.campaign, keys | affected_keys(inventory))
     inventory.refresh_from_db(fields=["control_key"])
     after = {**_snapshot(inventory), "control_signatures": signatures, "actor_name": str(user) if user else "Automatique"}
@@ -483,6 +497,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     key, fingerprint, done = _request(inventory, request_id, payload, expected_version)
     if done:
         return inventory
+    from .reexamination import assert_resolved
+    assert_resolved(inventory)
     if not comment.strip():
         raise ValidationError("Expliquez votre rapprochement manuel dans le commentaire.")
     adjustment = getattr(inventory, "adjustment", None)
@@ -527,7 +543,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
     target_keys = set(CampaignSageEntry.objects.filter(pk__in=[e.pk for e in entries]).values_list("control_key", flat=True))
-    _assert_capacity(inventory.campaign, target_keys)
+    if _COLLECTIVE_CHANGES.get() is None:
+        _assert_capacity(inventory.campaign, target_keys)
     return result
 
 
@@ -572,6 +589,9 @@ def prepare_review_change(line, resolved, state, *, automatic=False, actor=None)
                                                 present=True).select_related("campaign", "adjustment", "inventory_match").first()
     if inventory is None:
         return None
+    if state == "VALIDATED":
+        from .reexamination import assert_resolved
+        assert_resolved(inventory)
     before, keys = _snapshot(inventory), affected_keys(inventory)
     correction = getattr(inventory, "adjustment", None)
     if correction and correction.active and state == "VALIDATED":
@@ -592,6 +612,56 @@ def prepare_review_change(line, resolved, state, *, automatic=False, actor=None)
     return inventory, before, keys
 
 
+@contextmanager
+def collective_review_changes():
+    """Finalise corrections et décisions ensemble, sans perdre leurs états individuels.
+
+    Réservé à une transaction parente détenant le verrou Campaign. Les services
+    individuels conservent leurs contrôles ; les hooks sont vidés avant commit.
+    Une erreur au recalcul ou à l'audit annule toute l'opération collective.
+    """
+    if _COLLECTIVE_CHANGES.get() is not None:
+        yield
+        return
+    changes = []
+    token = _COLLECTIVE_CHANGES.set(changes)
+    try:
+        yield
+        if not changes:
+            return
+        campaign = changes[0][0].campaign
+        keys, capacity_keys = set(), set()
+        for inventory, _, _, _, _, _, _, affected in changes:
+            if inventory.campaign_id != campaign.pk:
+                raise ValidationError("Une opération groupée ne peut pas traverser les campagnes.")
+            keys.update(affected)
+        capacity_keys.update(
+            ControlContribution.objects.filter(
+                control__campaign=campaign,
+                line__transaction__business_key__in={change[0].business_key for change in changes},
+                line__state="VALIDATED",
+            ).values_list("control__key", flat=True)
+        )
+        capacity_keys.update(ManualAllocation.objects.filter(active=True, link__active=True,
+            link__inventory__campaign=campaign,
+            link__inventory__business_key__in={change[0].business_key for change in changes}
+        ).values_list("entry__control_key", flat=True))
+        signatures = recalculate(campaign, keys)
+        _assert_capacity(campaign, capacity_keys)
+        controls = {control.key: {name: (control.current_data or control.data).get(name)
+                    for name in ("state", "accounted_state", "gap", "accounted_gap",
+                                 "accounted_total", "confirmed_sent_total", "sage_total", "signature")}
+                    for control in campaign.global_controls.filter(key__in=keys)}
+        for inventory, user, key, fingerprint, kind, before, after, affected in changes:
+            after = {**after, "controls": {k: controls[k] for k in affected if k in controls},
+                     "control_signatures": signatures,
+                     "actor_name": str(user) if user else "Automatique"}
+            CampaignAction.objects.create(inventory=inventory, request_id=key,
+                request_hash=fingerprint, kind=kind, before=before, after=after, actor=user)
+    finally:
+        _COLLECTIVE_CHANGES.reset(token)
+
+
 def after_review_change(context, line, user):
     """Recalcule après la décision effective et audite seulement les groupes impactés.
 
@@ -604,6 +674,6 @@ def after_review_change(context, line, user):
     inventory, before, keys = context
     _finish(inventory, user, uuid4(), digest({"decision": line.pk, "version": line.version}),
             "DECISION", before, keys)
-    if line.state == "VALIDATED":
+    if line.state == "VALIDATED" and _COLLECTIVE_CHANGES.get() is None:
         current_keys = set(ControlContribution.objects.filter(control__campaign=inventory.campaign, line=line).values_list("control__key", flat=True))
         _assert_capacity(inventory.campaign, current_keys)

@@ -545,7 +545,7 @@ class BusinessTests(TestCase):
             self.assertIsNone(getattr(row, "adjustment", None))
             self.assertEqual(retained_amount(row), Decimal("6100"))
             response = self.client.get(reverse("reconciliation:inventory-detail", args=[row.pk]))
-            self.assertContains(response, "Action précédente à confirmer")
+            self.assertContains(response, "À réexaminer")
             self.assertEqual(response.context["correction"].initial["amount"], "5000.00")
 
     def test_cancelled_actions_are_not_revived(self):
@@ -634,8 +634,8 @@ class BusinessTests(TestCase):
         self.assertEqual(row.inventory_match.allocations.filter(active=True).count(), 2)
         self.assertEqual(self.result()["state"], "EQUILIBRE")
 
-    def test_insufficient_capacity_rolls_back_correction_and_link_carry(self):
-        """Un Comptabilisé voisin augmenté refuse le lien sans laisser de correction partielle."""
+    def test_insufficient_capacity_keeps_compatible_correction_without_link(self):
+        """Une capacité insuffisante suspend le lien mais conserve la correction compatible."""
         row = self.inventory()
         correct_inventory(row.pk, self.user, reason="AMOUNT", amount="4000", expected_version=0)
         self.confirm()
@@ -643,9 +643,10 @@ class BusinessTests(TestCase):
         next(r for r in records if r.get("type") == "inventory" and r["atlas"]["Id"] == "C")["atlas"]["Total charges SAGE (€)"] = "7000"
         self.campaign = self.load(records)
         row = self.inventory()
-        self.assertIsNone(getattr(row, "adjustment", None))
+        # Lot 2 : la correction Atlas reste compatible indépendamment du lien.
+        self.assertEqual(row.adjustment.amount, Decimal("4000"))
         self.assertIsNone(getattr(row, "inventory_match", None))
-        self.assertEqual(row.business_version, 0)
+        self.assertGreater(row.business_version, 0)
         self.assertTrue(row.business_events.filter(kind="CARRY_PENDING").exists())
 
     def test_duplicate_witness_must_still_exist(self):

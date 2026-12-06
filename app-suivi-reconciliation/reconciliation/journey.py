@@ -77,6 +77,6 @@ def line_actions(line, inventory):
     amount = line.transaction.total_project_charges
     anomaly = (amount is None or line.group.sage_total is not None and amount != line.group.sage_total
                or inventory and getattr(inventory, "adjustment", None) and inventory.adjustment.active)
-    return {"confirmed": confirmed, "can_revise": writable and confirmed,
+    return {"confirmed": confirmed, "can_revise": writable and line.state == "VALIDATED",
             "show_decision": writable and not confirmed,
             "show_search": writable and manual, "show_correction": writable and manual and bool(anomaly)}

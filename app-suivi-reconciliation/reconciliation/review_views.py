@@ -67,6 +67,9 @@ def review_list(request):
     Le canal Comptabilisés incomplets délègue à une file projet distincte, sans
     modifier les lignes ni les décisions du parcours Envoyé SAGE.
     """
+    if "REEXAMINE" in request.GET.getlist("state"):
+        from .reexamination_views import reexamination_list
+        return reexamination_list(request)
     if request.GET.get("view") == "controls":
         if request.GET.get("channel") == "incomplete":
             from .incomplete_views import project_list
@@ -82,7 +85,7 @@ def review_list(request):
     campaign = Campaign.objects.filter(is_current=True).first()
     items, organization_menus, organization_context = cascade_filters(items, campaign, request, projects, "transaction__project__code")
     selected_projects = organization_menus[2]["selected"]
-    states = [("DRAFT", "À examiner"), ("VALIDATED", "Validé"), ("REJECTED", "Refusé")]
+    states = [("DRAFT", "À examiner"), ("REEXAMINE", "À réexaminer"), ("VALIDATED", "Validé"), ("REJECTED", "Refusé")]
     state = selections(request.GET, "state", [key for key, _ in states], ("DRAFT",))
     rule = selections(request.GET, "rule", [key for key, _ in rules] + ["UNMATCHED"])
     origins = selections(request.GET, "validation_source", ["AUTO", "MANUAL"])
@@ -197,6 +200,10 @@ def review_detail(request, pk):
     attach_history([line])
     inventory = CampaignInventory.objects.filter(campaign_id=line.campaign_id, business_key=line.transaction.business_key,
         present=True).select_related("adjustment").first() if line.campaign_id else None
+    from .reexamination import pending_event
+    if request.method == "GET" and inventory and pending_event(inventory):
+        return redirect(reverse("reconciliation:inventory-detail", args=[inventory.pk]) +
+                        "?" + urlencode({"return": return_url}) + "#reexamination")
     actions = line_actions(line, inventory)
     initial = {
         "request_id": uuid4(),

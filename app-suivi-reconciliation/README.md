@@ -175,3 +175,9 @@ collective des Envoyé SAGE standard. Toute modification exige une justification
 (commune au groupe si souhaité). Correction, rapprochement et affectations sont
 confirmés ensemble. Réviser une ligne corrigée permet de conserver la correction
 ou de revenir au montant source. Voir le [lot 1 de persistance](../docs/lot1-correction-envoye-sage-persistance.md).
+
+Les imports suivants conservent séparément les corrections Atlas et les validations
+compatibles, avec leurs affectations Sage. Une correction intégrée dans la source
+cesse de produire un ajustement supplémentaire. Les décisions incompatibles sont
+accessibles depuis **À réexaminer**, y compris après passage à Comptabilisé ; leur
+résolution exige une justification. Voir le [lot 2 intercampagnes](../docs/lot2-conservation-intercampagnes-corrections-validations.md).

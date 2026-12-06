@@ -170,8 +170,11 @@ def _locked_inventory(pk: int, user) -> CampaignInventory:
     campaign = Campaign.all_objects.select_for_update().get(pk=entry.campaign_id)
     if not campaign.is_current or not campaign.published or not entry.present:
         raise ValidationError("Cette campagne est close ou cette ligne absente. Actualisez la page.")
-    entry = CampaignInventory.objects.select_for_update().get(pk=pk)
+    from .reexamination import with_pending_flag
+    entry = with_pending_flag(CampaignInventory.objects.select_for_update()).get(pk=pk)
     entry.campaign = campaign
+    from .reexamination import assert_resolved
+    assert_resolved(entry)
     return entry
 
 
@@ -494,6 +497,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     key, fingerprint, done = _request(inventory, request_id, payload, expected_version)
     if done:
         return inventory
+    from .reexamination import assert_resolved
+    assert_resolved(inventory)
     if not comment.strip():
         raise ValidationError("Expliquez votre rapprochement manuel dans le commentaire.")
     adjustment = getattr(inventory, "adjustment", None)
@@ -538,7 +543,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
     target_keys = set(CampaignSageEntry.objects.filter(pk__in=[e.pk for e in entries]).values_list("control_key", flat=True))
-    _assert_capacity(inventory.campaign, target_keys)
+    if _COLLECTIVE_CHANGES.get() is None:
+        _assert_capacity(inventory.campaign, target_keys)
     return result
 
 
@@ -583,6 +589,9 @@ def prepare_review_change(line, resolved, state, *, automatic=False, actor=None)
                                                 present=True).select_related("campaign", "adjustment", "inventory_match").first()
     if inventory is None:
         return None
+    if state == "VALIDATED":
+        from .reexamination import assert_resolved
+        assert_resolved(inventory)
     before, keys = _snapshot(inventory), affected_keys(inventory)
     correction = getattr(inventory, "adjustment", None)
     if correction and correction.active and state == "VALIDATED":
@@ -633,6 +642,10 @@ def collective_review_changes():
                 line__state="VALIDATED",
             ).values_list("control__key", flat=True)
         )
+        capacity_keys.update(ManualAllocation.objects.filter(active=True, link__active=True,
+            link__inventory__campaign=campaign,
+            link__inventory__business_key__in={change[0].business_key for change in changes}
+        ).values_list("entry__control_key", flat=True))
         signatures = recalculate(campaign, keys)
         _assert_capacity(campaign, capacity_keys)
         controls = {control.key: {name: (control.current_data or control.data).get(name)

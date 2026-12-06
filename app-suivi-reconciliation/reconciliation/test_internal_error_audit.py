@@ -1,4 +1,4 @@
-"""Diagnostic uniquement : parcours proposition Confirmé -> révision, SQLite isolé."""
+"""Diagnostic : proposition Confirmé puis révision sur une base de test isolée."""
 import copy
 import json
 from decimal import Decimal
@@ -44,9 +44,11 @@ class InternalErrorAuditTests(ValidationV2Tests):
         self.assertEqual(line.group.rule, 'MATCH_CONFIRMED_ATLAS')
         self.assertEqual(line.transaction.bap_status, 'Envoyé SAGE')
         source = {f.attname: getattr(line.transaction, f.attname) for f in line.transaction._meta.fields}
-        inventories = list(campaign.inventory.values_list('pk', 'data'))
-        sage = list(campaign.sage_inventory.values_list('pk', 'data'))
-        peers = list(ControlContribution.objects.exclude(line=line).values_list('pk', 'amount', 'entries'))
+        # PostgreSQL ne garantit pas l'ordre physique après UPDATE. Comparer les
+        # mêmes sources par leur clé, sans confondre déplacement de tuple et mutation.
+        inventories = list(campaign.inventory.order_by('pk').values_list('pk', 'data'))
+        sage = list(campaign.sage_inventory.order_by('pk').values_list('pk', 'data'))
+        peers = list(ControlContribution.objects.exclude(line=line).order_by('pk').values_list('pk', 'amount', 'entries'))
         url = reverse('reconciliation:review-detail', args=[line.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
         payload = {'action': 'VALIDATED', 'version': line.version,
@@ -88,9 +90,9 @@ class InternalErrorAuditTests(ValidationV2Tests):
             self.assertEqual(line.events.first().snapshot['comment'], 'Diagnostic révision')
             self.assertTrue(any('LEFT OUTER JOIN "reconciliation_manualreconciliation"' in q['sql'] for q in queries))
             self.assertEqual(Decimal((campaign.global_controls.get(project_code='P', data__identity__parts__2='FAF0126101276').current_data)['confirmed_sent_total']), 0)
-        self.assertEqual(list(ControlContribution.objects.exclude(line=line).values_list('pk', 'amount', 'entries')), peers)
-        self.assertEqual(list(campaign.inventory.values_list('pk', 'data')), inventories)
-        self.assertEqual(list(campaign.sage_inventory.values_list('pk', 'data')), sage)
+        self.assertEqual(list(ControlContribution.objects.exclude(line=line).order_by('pk').values_list('pk', 'amount', 'entries')), peers)
+        self.assertEqual(list(campaign.inventory.order_by('pk').values_list('pk', 'data')), inventories)
+        self.assertEqual(list(campaign.sage_inventory.order_by('pk').values_list('pk', 'data')), sage)
         self.assertEqual({f.attname: getattr(self.confirmed().transaction, f.attname) for f in line.transaction._meta.fields}, source)
 
     def test_audit_shared_piece(self): self.scenario(shared=True)

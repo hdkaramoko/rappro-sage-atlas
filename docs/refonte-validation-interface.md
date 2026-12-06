@@ -1,5 +1,10 @@
 # Refonte de l'interface de validation des rapprochements
 
+> Document de recette de la phase de simulation. Le
+> [lot 1 de persistance](lot1-correction-envoye-sage-persistance.md) remplace
+> désormais les restrictions de validation décrites ici : montants et
+> justifications sont transmis et enregistrés avec les rapprochements.
+
 ## Périmètre livré
 
 La page de détail dispose d'un espace de décision pleine largeur et de deux

@@ -250,6 +250,15 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     inventory.business_version += 1
     inventory.save(update_fields=["business_version"])
     inventory = CampaignInventory.objects.select_related("campaign", "adjustment", "inventory_match").get(pk=inventory.pk)
+    batch = _COLLECTIVE_CHANGES.get()
+    if batch is not None:
+        after = _snapshot(inventory)
+        before = {**before, "financial_phase": "OPERATION_INITIAL"}
+        after["financial_phase"] = "OPERATION_FINAL"
+        after["business_state_phase"] = "AFTER_ACTION"
+        batch.append((inventory, user, key, fingerprint, kind, before, after,
+                      keys | affected_keys(inventory)))
+        return inventory
     signatures = recalculate(inventory.campaign, keys | affected_keys(inventory))
     inventory.refresh_from_db(fields=["control_key"])
     after = {**_snapshot(inventory), "control_signatures": signatures, "actor_name": str(user) if user else "Automatique"}
@@ -596,39 +605,46 @@ def prepare_review_change(line, resolved, state, *, automatic=False, actor=None)
 
 @contextmanager
 def collective_review_changes():
-    """Consolide les recalculs d'un groupe, avec audit individuel et capacité finale.
+    """Finalise corrections et décisions ensemble, sans perdre leurs états individuels.
 
     Réservé à une transaction parente détenant le verrou Campaign. Les services
     individuels conservent leurs contrôles ; les hooks sont vidés avant commit.
     Une erreur au recalcul ou à l'audit annule toute l'opération collective.
     """
+    if _COLLECTIVE_CHANGES.get() is not None:
+        yield
+        return
     changes = []
     token = _COLLECTIVE_CHANGES.set(changes)
     try:
         yield
         if not changes:
             return
-        campaign = changes[0][0][0].campaign
+        campaign = changes[0][0].campaign
         keys, capacity_keys = set(), set()
-        for (inventory, _, previous_keys), line, _ in changes:
-            inventory.business_version += 1
-            inventory.save(update_fields=["business_version"])
-            keys.update(previous_keys | affected_keys(inventory))
+        for inventory, _, _, _, _, _, _, affected in changes:
+            if inventory.campaign_id != campaign.pk:
+                raise ValidationError("Une opération groupée ne peut pas traverser les campagnes.")
+            keys.update(affected)
         capacity_keys.update(
             ControlContribution.objects.filter(
                 control__campaign=campaign,
-                line_id__in=[line.pk for _, line, _ in changes if line.state == "VALIDATED"],
+                line__transaction__business_key__in={change[0].business_key for change in changes},
+                line__state="VALIDATED",
             ).values_list("control__key", flat=True)
         )
         signatures = recalculate(campaign, keys)
         _assert_capacity(campaign, capacity_keys)
-        for (inventory, before, _), line, user in changes:
-            inventory.refresh_from_db()
-            after = {**_snapshot(inventory), "control_signatures": signatures,
+        controls = {control.key: {name: (control.current_data or control.data).get(name)
+                    for name in ("state", "accounted_state", "gap", "accounted_gap",
+                                 "accounted_total", "confirmed_sent_total", "sage_total", "signature")}
+                    for control in campaign.global_controls.filter(key__in=keys)}
+        for inventory, user, key, fingerprint, kind, before, after, affected in changes:
+            after = {**after, "controls": {k: controls[k] for k in affected if k in controls},
+                     "control_signatures": signatures,
                      "actor_name": str(user) if user else "Automatique"}
-            CampaignAction.objects.create(inventory=inventory, request_id=uuid4(),
-                request_hash=digest({"decision": line.pk, "version": line.version}),
-                kind="DECISION", before=before, after=after, actor=user)
+            CampaignAction.objects.create(inventory=inventory, request_id=key,
+                request_hash=fingerprint, kind=kind, before=before, after=after, actor=user)
     finally:
         _COLLECTIVE_CHANGES.reset(token)
 
@@ -642,13 +658,9 @@ def after_review_change(context, line, user):
     """
     if context is None:
         return
-    changes = _COLLECTIVE_CHANGES.get()
-    if changes is not None:
-        changes.append((context, line, user))
-        return
     inventory, before, keys = context
     _finish(inventory, user, uuid4(), digest({"decision": line.pk, "version": line.version}),
             "DECISION", before, keys)
-    if line.state == "VALIDATED":
+    if line.state == "VALIDATED" and _COLLECTIVE_CHANGES.get() is None:
         current_keys = set(ControlContribution.objects.filter(control__campaign=inventory.campaign, line=line).values_list("control__key", flat=True))
         _assert_capacity(inventory.campaign, current_keys)

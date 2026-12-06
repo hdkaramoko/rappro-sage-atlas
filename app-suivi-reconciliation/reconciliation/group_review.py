@@ -21,7 +21,7 @@ from .models import (
     ReviewGroup,
 )
 from .multiple_review import allocation_plan, candidates_for, diagnose_plan, selected_entries
-from .review import FIELDS, decide, effective, is_current, signature
+from .review import FIELDS, decide, effective, is_current, locked_group_current_checks, signature
 
 SALT = "human-group-review-v1"
 
@@ -84,7 +84,11 @@ def _basis(group, campaign, lines):
             )
             .order_by("pk")
             .values(
-                "business_key", "adjustment__version", "adjustment__active", "adjustment__amount"
+                "business_key",
+                "business_version",
+                "adjustment__version",
+                "adjustment__active",
+                "adjustment__amount",
             )
         ),
     }
@@ -257,49 +261,12 @@ def prepare_group(line, user):
     }
 
 
-@transaction.atomic
-def confirm_group(line_id, user, *, token, assignments, comment=""):
-    """Tout ou rien, verrou commun à decide/import/révision, rejeu sans nouvel écrit."""
-    anchor = LineReview.objects.get(pk=line_id)
-    campaign = Campaign.objects.select_for_update().get(pk=anchor.campaign_id)
-    group = ReviewGroup.objects.select_for_update().get(pk=anchor.group_id)
-    lines = _members(group, campaign, user)
-    if not campaign.is_current or not campaign.published:
-        raise ValidationError("La campagne est close. Rechargez la page.")
-    try:
-        claim = signing.loads(token, salt=SALT)
-    except signing.BadSignature as exc:
-        raise ValidationError("Proposition invalide. Rechargez la page.") from exc
-    if claim.get("group") != group.pk or claim.get("campaign") != campaign.pk:
-        raise ValidationError("Cette proposition appartient à un autre groupe.")
-    request_key = digest({"token": token, "assignments": assignments, "comment": comment})
-    previous = list(
-        ReviewEvent.objects.filter(
-            campaign=campaign,
-            snapshot__collective_request=request_key,
-            line_id__in=[item.pk for item in lines],
-        ).select_related("line__group", "line__transaction__project")
-    )
-    if previous:
-        if any(
-            event.line.state != "VALIDATED"
-            or not is_current(event.line)
-            or event.line.version != event.snapshot["version"]
-            for event in previous
-        ):
-            raise ValidationError("Cette opération a été révisée. Rechargez le groupe.")
-        return len(previous), sum(
-            (effective(event.line)["amount"] for event in previous), Decimal(0)
-        )
-    if claim.get("basis") != _basis(group, campaign, lines):
-        raise ValidationError(
-            "Le groupe ou les disponibilités Sage ont changé. Actualisez la proposition."
-        )
-    anchor.group, anchor.campaign = group, campaign
-    proposal = prepare_group(anchor, user)
+def prepare_confirmation(group, proposal, assignments):
+    """Prépare et contrôle toutes les affectations, sans enregistrer de décision."""
     pending = [row for row in proposal["rows"] if not row["fixed"]]
     if not pending or set(assignments) != {str(row["line"].pk) for row in pending}:
         raise ValidationError("Renseignez exactement les lignes restant à valider.")
+    campaign = pending[0]["line"].campaign
     plans, used, total = [], set(), Decimal(0)
     for row in pending:
         item = row["line"]
@@ -343,6 +310,59 @@ def confirm_group(line_id, user, *, token, assignments, comment=""):
     fixed_total = sum((row["allocated"] for row in proposal["rows"] if row["fixed"]), Decimal(0))
     if group.sage_total is None or abs(total + fixed_total - group.sage_total) > Decimal("0.01"):
         raise ValidationError("La répartition complète ne correspond pas au total Sage du groupe.")
+    return plans, total
+
+
+def locked_group_request(line_id, user, token):
+    """Recharge et verrouille la demande dans la transaction de son appelant."""
+    anchor = LineReview.objects.get(pk=line_id)
+    campaign = Campaign.all_objects.select_for_update().get(pk=anchor.campaign_id)
+    group = ReviewGroup.objects.select_for_update().get(pk=anchor.group_id)
+    lines = _members(group, campaign, user)
+    if anchor.pk not in {line.pk for line in lines}:
+        raise ValidationError("La composition du groupe a changé. Actualisez la proposition.")
+    if not campaign.is_current or not campaign.published:
+        raise ValidationError("La campagne est close. Rechargez la page.")
+    try:
+        claim = signing.loads(token, salt=SALT)
+    except signing.BadSignature as exc:
+        raise ValidationError("Proposition invalide. Rechargez la page.") from exc
+    if claim.get("group") != group.pk or claim.get("campaign") != campaign.pk:
+        raise ValidationError("Cette proposition appartient à un autre groupe.")
+    anchor.group, anchor.campaign = group, campaign
+    return anchor, campaign, group, lines, claim
+
+
+@transaction.atomic
+def confirm_group(line_id, user, *, token, assignments, comment=""):
+    """Tout ou rien, verrou commun à decide/import/révision, rejeu sans nouvel écrit."""
+    anchor, campaign, group, lines, claim = locked_group_request(line_id, user, token)
+    request_key = digest({"token": token, "assignments": assignments, "comment": comment})
+    previous = list(
+        ReviewEvent.objects.filter(
+            campaign=campaign,
+            snapshot__collective_request=request_key,
+            line_id__in=[item.pk for item in lines],
+        ).select_related("line__group", "line__transaction__project")
+    )
+    if previous:
+        if any(
+            event.line.state != "VALIDATED"
+            or not is_current(event.line)
+            or event.line.version != event.snapshot["version"]
+            for event in previous
+        ):
+            raise ValidationError("Cette opération a été révisée. Rechargez le groupe.")
+        return len(previous), sum(
+            (effective(event.line)["amount"] for event in previous), Decimal(0)
+        )
+    if claim.get("basis") != _basis(group, campaign, lines):
+        raise ValidationError(
+            "Le groupe ou les disponibilités Sage ont changé. Actualisez la proposition."
+        )
+    anchor.group, anchor.campaign = group, campaign
+    proposal = prepare_group(anchor, user)
+    plans, total = prepare_confirmation(group, proposal, assignments)
     # Réserver tout le groupe avant les contrôles de capacité et la première décision.
     for item, _, _, plan in plans:
         ControlContribution.objects.filter(control__campaign=campaign, line=item).delete()
@@ -361,7 +381,7 @@ def confirm_group(line_id, user, *, token, assignments, comment=""):
             )
     from .business import collective_review_changes
 
-    with collective_review_changes():
+    with collective_review_changes(), locked_group_current_checks():
         for item, values, refs, _ in plans:
             group.refresh_from_db()
             result = decide(

@@ -170,6 +170,8 @@ Voir le [compte rendu technique et de recette](../docs/validation-collective-app
 
 L'[interface de validation](../docs/refonte-validation-interface.md) propose désormais
 un espace de décision pleine largeur, avec les modes groupe et individuel.
-Les corrections de montant proposées dans cet espace sont des **simulations locales** :
-elles ne sont pas enregistrées et suspendent la validation jusqu'à restauration
-des montants actuels. La correction métier existante conserve son parcours.
+Les montants Atlas proposés sont enregistrés avec la validation individuelle ou
+collective des Envoyé SAGE standard. Toute modification exige une justification
+(commune au groupe si souhaité). Correction, rapprochement et affectations sont
+confirmés ensemble. Réviser une ligne corrigée permet de conserver la correction
+ou de revenir au montant source. Voir le [lot 1 de persistance](../docs/lot1-correction-envoye-sage-persistance.md).

@@ -43,6 +43,10 @@
       check(button.disabled, "global financial balance does not validate mismatched rows");
       document.querySelector("[data-align-group]").click();
       check(button.disabled && workspace.dataset.simulationPending === "true", "aligned simulation stays blocked");
+      input(groupForm.elements.group_justification, "Correction documentée");
+      check(!button.disabled, "aligned corrections can be confirmed with a justification");
+      input(groupForm.elements.group_justification, "   ");
+      check(button.disabled, "whitespace is not a justification");
       check([...groupForm.querySelectorAll("[data-group-gap]")].every(node => node.textContent === "0,00 €"), "simulated row gaps become zero");
       check(document.querySelector("[data-total-gap]").textContent === "0,00 €", "compensated corrections keep the global gap at zero");
       document.querySelector("[data-restore-group-amounts]").click();
@@ -76,7 +80,7 @@
         check(!document.querySelector("[data-simulated-overview]").hidden, "global simulated indicators are explicit");
         check(document.querySelector('[data-simulated-atlas]').textContent === money.euros(money.units(workspace.dataset.currentTotal) + 1000000000n), "a non-compensated correction updates the global simulated Atlas amount");
         const values = new FormData(groupForm);
-        check(!values.has(proposed.id) && !proposed.name, "simulation amount is absent from FormData");
+        check(values.get(proposed.name) === proposed.value, "proposed Atlas amount belongs to its group request");
         const event = new Event("submit", {bubbles: true, cancelable: true});
         groupForm.dispatchEvent(event); check(event.defaultPrevented, "submit guard blocks simulated values");
         document.getElementById("group-restore").click();
@@ -106,7 +110,7 @@
     input(solo, money.decimal((money.units(current) || 0n) + 2000000000n));
     check([...form.querySelectorAll("button[type=submit]")].every(button => button.disabled), "individual validation is blocked by a simulation");
     const event = new Event("submit", {bubbles: true, cancelable: true}); form.dispatchEvent(event);
-    check(event.defaultPrevented && !new FormData(form).has(solo.id) && !solo.name, "individual simulation cannot be submitted");
+    check(event.defaultPrevented && new FormData(form).get(solo.name) === solo.value, "individual correction is submitted only with a valid decision");
     groupTab?.click(); individualTab?.click();
     check(solo.value !== current && comment.value === "Brouillon individuel", "individual drafts survive mode switches");
     solo.parentElement.querySelector("[data-restore-amount]").click();

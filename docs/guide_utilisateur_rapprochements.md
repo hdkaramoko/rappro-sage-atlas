@@ -1,5 +1,29 @@
 # Guide utilisateur
 
+## Corriger un Envoyé SAGE lors du rapprochement
+
+Dans l'espace de décision, sélectionnez les écritures Sage, puis saisissez le
+montant **Atlas retenu proposé**, ou utilisez l'alignement sur Sage. Le montant
+initial reste visible et inchangé. Justifiez toute modification effective ; en
+mode groupe, une justification commune suffit pour les lignes corrigées.
+
+Confirmez le rapprochement pour enregistrer ensemble correction, décision et
+affectations. Une erreur annule toute l'opération et conserve les saisies à
+l'écran. Les lignes déjà validées restent protégées ; le groupe ne traite que
+les lignes restantes. Sans modification du montant retenu, aucune nouvelle
+justification de correction n'est requise.
+
+Pour une correction active sur un Envoyé SAGE standard, **Réviser le rapprochement**
+propose **Conserver le montant corrigé** par défaut ou **Revenir au montant Atlas
+source**. Les deux options libèrent les écritures de cette ligne et exigent un
+motif. Les autres rapprochements du groupe sont conservés.
+
+Les corrections sont au centime. Une sélection Sage comportant des fractions de
+centime incompatibles avec une correction exacte est refusée explicitement.
+Après un conflit de version, actualisez la proposition avant de confirmer.
+
+## Parcours généraux
+
 Connectez-vous, puis ajoutez dans **Mon portefeuille** un code déjà connu.
 
 Dans **Mes rapprochements**, deux vues organisent le travail :

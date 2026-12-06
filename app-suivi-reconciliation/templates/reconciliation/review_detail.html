@@ -28,7 +28,7 @@
     <button type="button" id="tab-group" role="tab" aria-controls="mode-group" data-decision-tab="group">Validation du groupe</button>
     <button type="button" id="tab-individual" role="tab" aria-controls="mode-individual" data-decision-tab="individual">Validation individuelle</button>
   </div>{% endif %}
-  <p class="notice warning" data-simulation-warning role="status" hidden>Simulation locale : la correction proposée n'est pas encore applicable. Restaurez les montants actuellement retenus pour enregistrer une décision.</p>
+  <p class="notice warning" data-simulation-warning role="status" hidden>Les corrections proposées seront enregistrées avec le rapprochement. Renseignez leur justification avant de confirmer.</p>
   {% if collective %}<div id="mode-group" role="tabpanel" aria-labelledby="tab-group" data-decision-panel="group"{% if workspace.default_mode != 'group' %} hidden{% endif %}>
     {% include "components/group_review_panel.html" %}
   </div>{% endif %}

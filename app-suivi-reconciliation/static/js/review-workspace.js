@@ -1,4 +1,4 @@
-/* Local simulations deliberately have no name and never enter a request payload. */
+/* Corrections are submitted only with their own review form. */
 (() => {
   "use strict";
   const workspace = document.getElementById("decision-workspace");
@@ -12,6 +12,15 @@
   const entries = new Map((manualData ? JSON.parse(manualData.textContent) : []).map(entry => [entry.ref, entry]));
   const buttons = individualForm ? [...individualForm.querySelectorAll("button[type=submit]")] : [];
   let mode = workspace.dataset.defaultMode;
+  const groupForm = document.getElementById("group-review-form");
+  const validAmount = input => !changed(input) || units(input.value) !== null && units(input.value) % 10000000n === 0n;
+  function correctionReady(form, fields, blockSelector, fieldName) {
+    const dirty = fields.some(changed), block = workspace.querySelector(blockSelector);
+    const justification = form?.elements[fieldName];
+    if (block) block.hidden = !dirty;
+    if (justification) justification.required = dirty;
+    return fields.every(validAmount) && (!dirty || Boolean(justification?.value.trim()));
+  }
   const changed = input => units(input.value) !== units(input.dataset.current) ||
     units(input.value) === null && input.value.trim() !== "";
   const selectedSage = () => {
@@ -31,21 +40,29 @@
   function update() {
     let simulated = false;
     inputs.forEach(input => {
-      const dirty = changed(input), invalid = units(input.value) === null && (dirty || input.value.trim() !== "");
+      const dirty = changed(input), invalid = !validAmount(input);
       simulated ||= dirty;
       input.classList.toggle("is-modified", dirty); input.setAttribute("aria-invalid", String(invalid));
       const scope = input.closest("td") || input.closest("[data-individual-simulation]");
       const status = scope?.querySelector("[data-amount-state]");
-      if (status) status.textContent = invalid ? "Montant à vérifier" : dirty ? "Simulation non enregistrée" : "";
+      if (status) status.textContent = invalid ? "Montant au centime à vérifier" : dirty ? "Correction proposée" : "";
     });
     workspace.querySelector("[data-simulation-warning]").hidden = !simulated;
     workspace.dataset.simulationPending = String(simulated);
-    buttons.forEach(button => { button.disabled = simulated; });
+    const individualInputs = inputs.filter(input => input.form === individualForm);
+    const individualDirty = individualInputs.some(changed);
+    const individualReady = correctionReady(individualForm, individualInputs, "[data-individual-justification]", "correction_justification") &&
+      (!individualDirty || individualInputs.every(input => units(input.value) === sageAmount()));
+    buttons.forEach(button => { button.disabled = !individualReady || individualDirty && button.value !== "VALIDATED"; });
     const group = document.getElementById("group-confirm");
-    if (group) group.disabled = simulated || group.dataset.allocationValid !== "true";
+    const groupReady = correctionReady(groupForm, inputs.filter(input => input.form === groupForm), "[data-group-justification]", "group_justification");
+    if (group) group.disabled = !groupReady || group.dataset.allocationValid !== "true";
     const input = individual?.querySelector("[data-atlas-proposed]");
     if (input) {
       const proposed = units(input.value), sage = sageAmount();
+      if (changed(input) && validAmount(input) && sage !== null && sage % 10000000n !== 0n) {
+        individual.querySelector("[data-amount-state]").textContent = "La sélection Sage comporte une fraction de centime incompatible avec cette correction exacte.";
+      }
       individual.querySelector("[data-individual-sim-gap]").textContent = `Écart ${changed(input) ? "simulé " : ""}Sage − Atlas : ${euros(proposed !== null && sage !== null ? sage - proposed : null)}`;
       individual.querySelector("[data-align-individual]").disabled = selectedSage() === null;
     }
@@ -93,14 +110,16 @@
   });
   individualForm?.addEventListener("input", update);
   individualForm?.addEventListener("change", update);
+  groupForm?.elements.group_justification?.addEventListener("input", update);
   document.addEventListener("review:group-updated", update);
   workspace.addEventListener("submit", event => {
     if (!event.target.matches("#group-review-form, [data-review-form]")) return;
-    // Re-evaluate on submit as well as input; never send a local correction.
     update();
-    if (inputs.some(changed)) { event.preventDefault(); workspace.querySelector("[data-simulation-warning]").scrollIntoView({block: "nearest"}); }
+    const submitter = event.submitter || event.target.querySelector('button[type="submit"]');
+    if (submitter?.disabled || workspace.dataset.submitting === "true") { event.preventDefault(); return; }
+    workspace.dataset.submitting = "true";
   }, true);
-  // Only enable editing once all simulation guards are installed.
+  // Enable editing after the submit guards have been installed.
   inputs.forEach(input => { input.disabled = false; });
   setMode(mode);
 })();

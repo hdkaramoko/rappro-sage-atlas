@@ -1,6 +1,8 @@
-"""Read-only presentation data for the decision workspace and local simulations."""
+"""Présentation sans mutation de l'espace de décision et des montants proposés."""
 
 from decimal import Decimal
+
+from reconciliation_contract import STANDARD, control_identity, is_ods
 
 from .business import retained_amount, source_amount
 from .models import CampaignInventory
@@ -35,8 +37,14 @@ def workspace_context(line, siblings, collective, candidates, actions):
             "current": current,
             "editable": bool(
                 item.transaction.bap_status == "Envoyé SAGE"
+                and inventory is not None
                 and item.state != "VALIDATED"
                 and not duplicate
+                and not is_ods(inventory.data.get("sage_document_number", ""))
+                and all(
+                    control_identity(entry, sage=True)["strategy"] == STANDARD
+                    for entry in candidates
+                )
                 and (not item.campaign_id or item.campaign.is_current and item.campaign.published)
             ),
         }

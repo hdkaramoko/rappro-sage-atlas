@@ -31,7 +31,7 @@
     return !chosen.length || amounts.includes(null) ? null : amounts.reduce((a, b) => a + b, 0n);
   };
   const compatible = (select, chosen) => {
-    const target = units(select.closest("tr").dataset.amount);
+    const target = units(select.closest("tr").querySelector("[data-atlas-proposed]")?.value ?? select.closest("tr").dataset.amount);
     const amounts = chosen.map(ref => units(candidates.get(ref)?.amount));
     if (target === null || !amounts.length || amounts.includes(null)) return false;
     const total = amounts.reduce((a, b) => a + b, 0n);
@@ -150,7 +150,8 @@
       const chosen = select ? refs(select) : [];
       const duplicate = chosen.some(ref => (occupied.get(ref) || []).length > 1);
       const coherent = proposed !== null && value !== null && abs(value - proposed) <= tolerance && value * proposed >= 0n;
-      const error = !select ? "" : duplicate ? "Écriture attribuée plusieurs fois." : !chosen.length ? "Choisissez une écriture." : !usable(select) ? "Écriture indisponible ou incomplète." : !coherent ? "Écart hors tolérance." : "";
+      const exactCorrection = current === proposed || proposed !== null && proposed % 10000000n === 0n && value === proposed;
+      const error = !select ? "" : duplicate ? "Écriture attribuée plusieurs fois." : !chosen.length ? "Choisissez une écriture." : !usable(select) ? "Écriture indisponible ou incomplète." : !coherent ? "Écart hors tolérance." : !exactCorrection ? "La correction Atlas au centime doit égaler exactement le Sage affecté." : "";
       row.classList.toggle("row-incoherent", Boolean(error));
       row.querySelector("[data-group-total]").textContent = euros(value);
       row.querySelector("[data-group-gap]").textContent = euros(value !== null && proposed !== null ? value - proposed : null);
@@ -159,7 +160,7 @@
         row.querySelector("[data-picker-label]").textContent = chosen.length ? chosen.map(ref => {
           const entry = candidates.get(ref); return entry ? `${label(entry)} · ${euros(units(entry.amount))}` : "Écriture disparue";
         }).join(" + ") : "Choisir les écritures Sage";
-        if (!usable(select) || !compatible(select, chosen)) valid = false;
+        if (!usable(select) || !coherent || !exactCorrection) valid = false;
       }
       if (error || !coherent) displayValid = false;
       if (current !== proposed) modified = true;
@@ -171,11 +172,11 @@
     form.querySelector("[data-total-gap]").textContent = euros(complete ? sageTotal - proposedTotal : null);
     form.querySelector("[data-total-simulation]").hidden = !modified;
     const badge = document.getElementById("group-validity");
-    badge.textContent = modified ? "Simulation · validation suspendue" : displayValid ? "Affectations cohérentes" : "Affectations à compléter";
+    badge.textContent = modified ? "Corrections proposées" : displayValid ? "Affectations cohérentes" : "Affectations à compléter";
     badge.className = `badge ${modified || !displayValid ? "warning" : "success"}`;
     const newTotal = selects.reduce((total, select) => total + (sum(select) ?? 0n), 0n);
-    document.getElementById("group-summary").textContent = `${selects.length} rapprochement(s) pour ${euros(newTotal)}.${modified ? " Simulation locale en cours." : !valid ? " Vérifiez les affectations individuelles." : " Prêt à confirmer."}`;
-    const button = document.getElementById("group-confirm"); button.dataset.allocationValid = String(valid); button.disabled = !valid || modified;
+    document.getElementById("group-summary").textContent = `${selects.length} rapprochement(s) pour ${euros(newTotal)}.${modified ? " Corrections à confirmer." : !valid ? " Vérifiez les affectations individuelles." : " Prêt à confirmer."}`;
+    const button = document.getElementById("group-confirm"); button.dataset.allocationValid = String(valid); button.disabled = !valid;
     const overview = document.querySelector("[data-simulated-overview]");
     overview.dataset.groupModified = String(modified);
     overview.querySelector("[data-simulated-atlas]").textContent = euros(complete ? proposedTotal : null);

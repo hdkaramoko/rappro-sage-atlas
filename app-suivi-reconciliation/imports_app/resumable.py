@@ -12,14 +12,16 @@ from contextlib import contextmanager
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 from reconciliation_contract.ods_party import party_context
 
 from reconciliation.models import Campaign, CampaignDepartment
-from .models import ImportIdentity, MatchingJob
+
 from .cancellation import check_cancelled
-from .metrics import count as metric_count, measured, phase
+from .metrics import count as metric_count
+from .metrics import measured, phase
+from .models import ImportIdentity, MatchingJob
 
 PROTOCOL = 1
 PUBLICATION_PHASE = "Finalisation et publication atomiques"
@@ -268,23 +270,36 @@ def _stage_batch(campaign, job, rows, state):
 
 
 @contextmanager
-def publication_lock():
+def publication_lock(*, business_write=False):
     """Gèle uniquement les écritures métier pendant la finalisation.
 
     SHARE ROW EXCLUSIVE laisse les SELECT ordinaires lire l'ancienne version.
     Acquérir tous les verrous avant de relire les décisions protège aussi les
     corrections historiques qui ne verrouillent pas la ligne Campaign.
+    Les nouvelles opérations de revue prennent d'abord le verrou consultatif
+    partagé ; la publication prend son exclusif avant les verrous de tables.
+    Cela évite le cycle table publication / ligne Campaign / écriture de revue.
     """
     if connection.vendor != "postgresql":
         yield
         return
     tables = sorted({model._meta.db_table for model in apps.get_models()
                      if model._meta.app_label in {"reconciliation", "projects"}})
-    with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL lock_timeout = '10s'")
-        cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
-                       + " IN SHARE ROW EXCLUSIVE MODE")
-    yield
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL lock_timeout = '10s'")
+            lock = "pg_advisory_xact_lock_shared" if business_write else "pg_advisory_xact_lock"
+            cursor.execute(f"SELECT {lock}(%s)", [734129827])
+            if not business_write:
+                cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
+                               + " IN SHARE ROW EXCLUSIVE MODE")
+        yield
+    except OperationalError as exc:
+        if business_write and getattr(exc.__cause__, "sqlstate", None) in ("55P03", "40P01", "40001"):
+            raise ValidationError(
+                "Une publication ou une autre opération est en cours. Actualisez la proposition avant de réessayer."
+            ) from exc
+        raise
 
 
 @measured("resumable_import")

@@ -1,4 +1,4 @@
-"""Presentation contract: local simulations never become Atlas decisions."""
+"""Contrat de présentation : édition protégée et GET sans mutation."""
 
 from decimal import Decimal
 from html.parser import HTMLParser
@@ -44,7 +44,7 @@ class ReviewWorkspaceTests(TestCase):
         inputs = SimulationInputs()
         inputs.feed(response.content.decode())
         self.assertEqual(len(inputs.inputs), 3)
-        self.assertTrue(all("name" not in field for field in inputs.inputs))
+        self.assertTrue(all(field.get("name", "").startswith(("atlas_proposed", "group_atlas_")) for field in inputs.inputs))
         self.assertTrue(all("disabled" in field for field in inputs.inputs))
         self.assertFalse(ReviewEvent.objects.exists())
         self.assertFalse(ControlContribution.objects.exists())

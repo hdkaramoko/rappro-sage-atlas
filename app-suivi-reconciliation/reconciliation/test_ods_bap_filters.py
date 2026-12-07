@@ -85,7 +85,7 @@ class OdsBapFilterTests(TestCase):
         menus = {m["name"]: m for m in response.context["filter_menus"]}
         self.assertEqual(menus["piece_type"]["selected"], [])
         self.assertEqual(menus["origin"]["selected"], [])
-        self.assertEqual({v["value"] for v in menus["piece_type"]["choices"]}, {"ODS/ODG", "CIF", "FAF"})
+        self.assertEqual({v["value"] for v in menus["piece_type"]["choices"]}, {"ODG", "CIF", "FAF"})
         self.assertEqual(self.workspace(piece_type="ODS/ODG").context["page"].paginator.count, 1)
         self.assertEqual(self.workspace(piece_type=["CIF", "FAF"], origin="both").context["page"].paginator.count, 5)
         self.assertEqual(self.workspace(piece_type=["", "CIF"]).context["page"].paginator.count, 6)
@@ -155,3 +155,60 @@ class OdsBapFilterTests(TestCase):
         self.assertEqual(len(response.context["page"]), 50)
         self.assertLess(len(queries), 16)
         print(f"BENCH filtre types : 1000 contrôles, {perf_counter()-start:.3f}s, {len(queries)} requêtes")
+
+    def test_separate_types_summary_totals_rates_and_same_number(self):
+        """Les types stockés séparent un même numéro, sans doubler sommes ou décisions."""
+        from .accounting_models import AccountingGroup
+        before = list(self.campaign.reviews.values_list("pk", "decision"))
+        controls = []
+        for kind, a, s, state in (("ODS", 100, 80, "ECART"), ("ODG", 60, 60, "EQUILIBRE"),
+                                  ("ODS", 10, 10, "EXCLU"), ("MIXTE", 7, 7, "EQUILIBRE"),
+                                  ("ODS/ODG", 3, 3, "INDETERMINE")):
+            identity = {"strategy": "STANDARD_BY_DOCUMENT", "parts": ["P", 2026, "SAME-NUMBER"]}
+            control = CampaignGlobalControl.objects.create(campaign=self.campaign,
+                key=digest([kind, a]), project_code="P", state=state,
+                data={"identity": identity, "state": state, "atlas_count": 1, "sage_count": 1})
+            AccountingGroup.objects.create(campaign=self.campaign, control=control, project_code="P",
+                piece_type=kind, atlas=a, sage=s, gap=a-s,
+                state="CADRE" if state == "EQUILIBRE" else "NON_CADRE", data={})
+            controls.append(control)
+        response = self.workspace(q="SAME-NUMBER", project="P", origin="")
+        summary = {row["filter_piece_type"]: row for row in response.context["piece_type_summary"]}
+        self.assertEqual(set(summary), {"ODS", "ODG", "MIXTE", "ODS/ODG"})
+        self.assertEqual((summary["ODS"]["count"], summary["ODS"]["denominator"], summary["ODS"]["rate"]), (2, 1, 0))
+        self.assertEqual((summary["ODG"]["count"], summary["ODG"]["rate"]), (1, 100))
+        self.assertEqual(sum(row["atlas"] for row in summary.values()), Decimal(180))
+        self.assertEqual(sum(row["sage"] for row in summary.values()), Decimal(160))
+        self.assertEqual(sum(row["count"] for row in summary.values()), 5)
+        for kind, expected in (("ODS", 2), ("ODG", 1), ("ODS/ODG", 1), ("MIXTE", 1)):
+            detail = self.client.get(reverse("reconciliation:reviews") + summary[kind]["url"])
+            self.assertEqual(detail.context["page"].paginator.count, expected)
+            self.assertIn("project=P", summary[kind]["url"])
+            self.assertIn("q=SAME-NUMBER", summary[kind]["url"])
+        legacy = self.workspace(q="SAME-NUMBER", piece_type="ODS/ODG")
+        self.assertEqual(legacy.context["page"].paginator.count, 4)
+        self.assertEqual(before, list(self.campaign.reviews.values_list("pk", "decision")))
+        outsider = User.objects.create_user("outside-piece-types")
+        self.client.force_login(outsider)
+        response = self.workspace()
+        self.assertEqual(response.context["piece_type_summary"], [])
+        self.assertEqual(response.context["page"].paginator.count, 0)
+
+    def test_new_import_separates_ods_and_odg_and_preserves_previous_campaign(self):
+        """Exerce les deux types depuis un export moteur, sans réécrire l'historique."""
+        previous = list(self.campaign.inventory.values_list("pk", "data", "control_key"))
+        decisions = list(self.campaign.reviews.values_list("pk", "decision"))
+        root = Path(__file__).resolve().parents[2]
+        with TemporaryDirectory() as folder:
+            subprocess.run([str(root / ".venv/Scripts/python.exe"), "-m", "examples.ods_bap_filters_fixture",
+                            folder, "--with-ods"], cwd=root, check=True, capture_output=True, timeout=60)
+            import_bundle(Path(folder) / "ods-bap.jsonl")
+        response = self.workspace(piece_type=["ODS", "ODG"])
+        summary = {row["filter_piece_type"]: row for row in response.context["piece_type_summary"]}
+        self.assertEqual(set(summary), {"ODS", "ODG"})
+        self.assertEqual(summary["ODS"]["atlas"], Decimal(25))
+        self.assertEqual(summary["ODG"]["atlas"], Decimal(-890))
+        self.assertEqual(sum(r["count"] for r in summary.values()), 2)
+        self.assertTrue(all(r["rate"] == 100 for r in summary.values()))
+        self.assertEqual(previous, list(self.campaign.inventory.values_list("pk", "data", "control_key")))
+        self.assertEqual(decisions, list(self.campaign.reviews.values_list("pk", "decision")))

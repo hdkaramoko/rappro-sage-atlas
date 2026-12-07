@@ -12,7 +12,7 @@ from reconciliation.transformations.atlas import transform_atlas
 from reconciliation.transformations.sage import transform_sage
 
 
-def generate(folder, *, project_departments=None, pole_configuration=None, bap_history=None):
+def generate(folder, *, project_departments=None, pole_configuration=None, bap_history=None, include_ods=False):
     """Écrit un JSONL fictif de huit lignes par source, sans accès à une base.
 
     project_departments ajoute facultativement les rattachements de test à
@@ -44,6 +44,14 @@ def generate(folder, *, project_departments=None, pole_configuration=None, bap_h
             "Journal": "ACHAT", "N° de ligne comptable": "2", "N° de ligne Analytique": "1",
             "Charges (Dépenses)": "782.85", "Code Tiers - Tiers doc Orig": "T", "Libellé pièce": "COMPTABILITE DIFFERENTE",
             "Référence": "BAP-TARGET" if number == 0 else f"BAP-C{number}"})
+    if include_ods:
+        left.append({"Id": "ODS-TYPE", "Code projet": "P", "Année": 2026, "Statut BAP": "Comptabilisé",
+            "Code tiers SAGE": "", "Libellé SAGE": "ODS TYPE TEST", "Libellé ATLAS": "",
+            "Total charges projet (€)": "25", "Total charges SAGE (€)": "25",
+            "N° pièce SAGE": "ODS-TEST-1", "Date comptable": "2026-02-27", "N° BAP (SAGE)": ""})
+        right.append({"Projet": "P", "Numéro pièce": "ODS-TEST-1", "Date comptable": "2026-02-27",
+            "Journal": "ODS", "N° de ligne comptable": "1", "N° de ligne Analytique": "1",
+            "Charges (Dépenses)": "25", "Code Tiers - Tiers doc Orig": "NA", "Libellé pièce": "ODS TYPE TEST", "Référence": ""})
     atlas, sage = transform_atlas(pd.DataFrame(left)), transform_sage(pd.DataFrame(right))
     result = match_reconciliations(atlas, sage, MatchingConfig(enable_fuzzy=False, enable_without_label=False))
     return export_review_bundle(atlas, sage, result, Path(folder) / "ods-bap.jsonl", year=2026,
@@ -52,4 +60,4 @@ def generate(folder, *, project_departments=None, pole_configuration=None, bap_h
 
 
 if __name__ == "__main__":
-    print(generate(sys.argv[1]))
+    print(generate(sys.argv[1], include_ods="--with-ods" in sys.argv[2:]))

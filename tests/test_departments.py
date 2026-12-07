@@ -76,6 +76,32 @@ def test_reference_and_set_exports(inputs, tmp_path):
     pd.testing.assert_frame_equal(atlas, before)
 
 
+@pytest.mark.parametrize("missing", ["absent", None, "", "   "])
+def test_sanin_department_in_export(inputs, tmp_path, missing):
+    """Le JSONL rattache SANIN sans source et conserve les autres départements."""
+    _, sage, projects, mapping = inputs
+    rows = [["Code projet", "Département leader", "Pôle"],
+            ["19SANIN280", "Développement durable", None]]
+    if missing != "absent":
+        rows.append(["19SANIN279", missing, None])
+    workbook(projects, "Sheet1", rows)
+    codes = ["19SANIN279", "19SANIN280", "19AUTRE279", "X19SANIN279", "1SANIN279"]
+    atlas = pd.DataFrame({"project_code": codes})
+    table, summary = project_context(atlas, sage, projects, mapping)
+    path = generate(tmp_path, project_departments=table,
+                    pole_configuration=summary["pole_configuration"])
+    header = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    exported = validate_departments(header)
+    assert exported["19SANIN279"] == {
+        "source": "", "consolidated": "SANTE", "in_reference": missing != "absent",
+        "pole": "Hors DP", "pole_source": ""}
+    assert exported["19SANIN280"]["source"] == "Développement durable"
+    assert exported["19SANIN280"]["consolidated"] == "DEV_DURABLE"
+    for code in codes[2:]:
+        assert exported[code]["consolidated"] == ""
+    assert summary["atlas_without_department"] == sorted(codes[2:])
+
+
 @pytest.mark.parametrize("kind", ["header", "associated", "conflict", "unknown", "empty_code", "empty_department", "numeric_code", "invalid_code", "mapping_conflict", "mapping_empty"])
 def test_invalid_references_fail_explicitly(inputs, kind):
     """Aucune donnée ambiguë ou invalide ne produit de département inventé."""

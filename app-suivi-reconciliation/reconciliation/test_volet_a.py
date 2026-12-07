@@ -145,7 +145,7 @@ class VoletATests(TestCase):
         line.group.evidence = proofs
         line.group.save(update_fields=["evidence"])
         response = self.client.get(reverse("reconciliation:review-detail", args=[line.pk]))
-        section = response.content.decode().split('<h2>Correspondance SAGE</h2>', 1)[1].split('</section>', 1)[0]
+        section = response.content.decode().split('<summary>Justificatifs et correspondances Sage ', 1)[1].split('</details>', 1)[0]
         self.assertIn("N° BAP Sage", section)
         self.assertIn("SAGE_REFERENCE_PROUVEE", section)
         self.assertNotIn(">BAP-I<", section)
@@ -153,7 +153,7 @@ class VoletATests(TestCase):
         line.group.evidence = proofs
         line.group.save(update_fields=["evidence"])
         response = self.client.get(reverse("reconciliation:review-detail", args=[line.pk]))
-        section = response.content.decode().split('<h2>Correspondance SAGE</h2>', 1)[1].split('</section>', 1)[0]
+        section = response.content.decode().split('<summary>Justificatifs et correspondances Sage ', 1)[1].split('</details>', 1)[0]
         self.assertNotIn(">BAP-I<", section)
 
     def test_control_detail_source_labels_keys_and_read_only(self):

@@ -1,0 +1,29 @@
+{% load review_ui %}
+<section class="workflow-summary" aria-labelledby="workflow-summary-title">
+<h2 id="workflow-summary-title">Récapitulatif avant confirmation</h2>
+<button type="button" class="button ghost" data-workflow-back>Retour à la recherche et aux sélections</button>
+<noscript><a href="{{ workflow_search_url }}">Retour à la recherche et aux sélections</a></noscript>
+{% if preview %}
+<dl class="summary-grid"><div><dt>Référence de revue initiale Atlas</dt><dd>{{ preview.original_reference|euros }}</dd></div><div><dt>Référence envisagée</dt><dd>{{ preview.reference|euros }}</dd></div><div><dt>Sage sélectionné</dt><dd>{{ preview.sage_total|euros }}</dd></div><div><dt>Écart après correction éventuelle</dt><dd>{{ preview.gap|signed_euros }}</dd></div></dl>
+<ul>{% for entry in preview.entries %}<li>{{ entry.document }} · {{ entry.data.entry.label }} · {{ entry.data.entry.amount|euros }}</li>{% endfor %}</ul>
+{% for capacity in preview.capacities %}<p>{{ capacity.document }} : Comptabilisé {{ capacity.accounted|euros }} ; Envoyé confirmé {{ capacity.confirmed|euros }} ; disponible {{ capacity.available|euros }}.</p>{% endfor %}
+<p class="notice {% if preview.within_tolerance %}success{% else %}warning{% endif %}" data-workflow-conformity>{% if preview.within_tolerance %}Montants dans la tolérance de ± {{ preview.tolerance|euros }}.{% else %}Écart hors tolérance ou signe incompatible. Corrigez la sélection ou proposez une correction de montant.{% endif %}</p>
+{% for alert in preview.alerts %}<p class="notice warning">{{ alert }}</p>{% endfor %}
+{% endif %}
+<form method="post" data-workflow-recap>{% csrf_token %}{{ workflow_form.non_field_errors }}
+{% for hidden in workflow_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+{% for value in selected_entries %}<input type="hidden" name="entries" value="{{ value }}">{% endfor %}
+<fieldset class="workflow-draft"><legend>Correction éventuelle avant confirmation</legend>
+<p class="workflow-check">{{ workflow_form.apply_correction }} {{ workflow_form.apply_correction.label_tag }}</p>
+<div class="field">{{ workflow_form.corrected_amount.label_tag }}{{ workflow_form.corrected_amount }}{{ workflow_form.corrected_amount.errors }}</div>
+{% if preview.can_prefill %}<button type="button" class="button ghost" data-workflow-prefill="{{ preview.proposed_amount }}">Utiliser le montant Sage sélectionné</button>{% endif %}
+<div class="field">{{ workflow_form.correction_comment.label_tag }}{{ workflow_form.correction_comment }}{{ workflow_form.correction_comment.errors }}</div>
+<p class="muted">Brouillon : aucune correction n’est enregistrée avant la confirmation définitive du rapprochement.</p>
+<button type="submit" class="button ghost" name="action" value="workflow_preview">Actualiser l’aperçu</button>
+<button type="button" class="button ghost" data-workflow-cancel-draft>Annuler la correction envisagée</button>
+</fieldset>
+<div class="field">{{ workflow_form.comment.label_tag }}{{ workflow_form.comment }}{{ workflow_form.comment.errors }}<small>Expliquez le rapprochement manuel pour le confirmer.</small></div>
+{% if requires_replace %}<p class="workflow-check">{{ workflow_form.replace_existing }} {{ workflow_form.replace_existing.label_tag }}</p>{% endif %}
+<p>La confirmation revérifie les droits, versions, montants, affectations et capacités disponibles. Une erreur annule également la correction envisagée.</p>
+<button name="action" value="workflow_confirm"{% if not preview.within_tolerance %} disabled{% endif %}>Confirmer définitivement le rapprochement</button>
+</form></section>

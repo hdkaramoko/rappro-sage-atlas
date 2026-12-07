@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from decimal import Decimal
 
@@ -18,6 +20,24 @@ FIELDS = {
     "date": "accounting_date",
     "amount": "total_sage_charges",
 }
+
+_CURRENT_CHECKS = ContextVar("locked_group_current_checks", default=None)
+
+
+@contextmanager
+def locked_group_current_checks():
+    """Réutilise les diagnostics de fraîcheur sous les verrous campagne/groupe.
+
+    Réservé à la boucle de décisions collectives, après toutes les corrections :
+    sources et composition restent fixes, chaque décision incrémente sa version.
+    La base signée de la demande est contrôlée avant ce contexte. Cache borné,
+    local à la transaction, jamais utilisé pour un import ou une lecture écran.
+    """
+    token = _CURRENT_CHECKS.set({})
+    try:
+        yield
+    finally:
+        _CURRENT_CHECKS.reset(token)
 
 
 def source_snapshot(line):
@@ -90,7 +110,14 @@ def signature(line):
 
 def is_current(line):
     """Indique si la décision enregistrée porte toujours sur ces preuves sources."""
-    return line.source_signature == signature(line)
+    cache = _CURRENT_CHECKS.get()
+    key = line.pk, line.version, line.source_signature
+    if cache is not None and key in cache:
+        return cache[key]
+    current = line.source_signature == signature(line)
+    if cache is not None and len(cache) < 1000:
+        cache[key] = current
+    return current
 
 
 def effective(line, values=None):
@@ -219,7 +246,9 @@ def decide(
                        ("document", "pièce Sage"), ("date", "date comptable")) if resolved[name] in (None, "")]
             raise ValidationError("Pour valider, renseignez : " + ", ".join(missing) + ".")
         grouped_exact = bool(_automatic and _automatic_assignment and _automatic_assignment.get("kind") == "EXACT_GROUP")
-        siblings = [] if grouped_exact else list(group.lines.select_related("transaction", "group"))
+        siblings = [] if grouped_exact else list(
+            group.lines.select_related("transaction__project", "group", "inventory_link")
+        )
         allocations = [
             resolved
             if other.pk == line.pk
@@ -265,7 +294,7 @@ def decide(
         raise ValidationError(
             "Expliquez votre affectation manuelle dans le commentaire avant validation"
         )
-    from .business import prepare_review_change, after_review_change
+    from .business import after_review_change, prepare_review_change
     business_context = prepare_review_change(line, resolved, state, automatic=_automatic, actor=user)
     previous_assignment = (line.automatic_assignment if _previous_automatic_assignment is None
                            else _previous_automatic_assignment)

@@ -863,7 +863,15 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     progress("Comparaison des campagnes terminée", count)
     if v3:
         from .multiple_import import finalize_controls
+        from .import_statistics import analyze_import_tables
+        from .models import MultipleControl
 
+        progress("Actualisation des statistiques des contrôles", control_count)
+        with phase("control_statistics"):
+            analyze_import_tables(
+                (MultipleControl, control_count),
+                (CampaignReview, expected_reviews),
+            )
         with phase("validation_carry"):
             finalize_controls(campaign, progress=progress)
         progress("Report des validations contrôlé", count)
@@ -887,6 +895,11 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         from .global_control import initialize_controls
         with phase("global_controls"):
             initialize_controls(campaign, progress=progress)
+        from .import_statistics import analyze_import_tables
+        from .models import CampaignGlobalControl
+        progress("Actualisation des statistiques des contrôles globaux", count)
+        with phase("global_control_statistics"):
+            analyze_import_tables((CampaignGlobalControl, campaign.global_controls.count()))
         from .business_carry import carry_business_actions
         with phase("business_carry"):
             carry_business_actions(campaign, progress=progress)

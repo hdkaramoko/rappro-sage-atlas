@@ -68,18 +68,13 @@ def control_workspace(request):
     projects = list(rows.order_by("project_code").values_list("project_code", flat=True).distinct())
     kinds = list(with_piece_type(rows).order_by("filter_piece_type").values_list("filter_piece_type", flat=True).distinct())
     chosen_types = selections(request.GET, "piece_type", kinds)
-    from .departments import department_filter, pole_filter
-    organization_scope = rows
-    rows, department_menu = department_filter(rows, campaign, request, has_projects=bool(projects))
-    rows, pole_menu = pole_filter(rows, campaign, request, has_projects=bool(projects), scope=organization_scope)
+    from .organization_cascade import cascade_filters
+    rows, organization_menus, organization_context = cascade_filters(rows, campaign, request, projects)
     if chosen_types:
         rows = with_piece_type(rows).filter(filter_piece_type__in=chosen_types)
-    selected = selections(request.GET, "project", projects)
     states = [("EQUILIBRE", "Équilibré"), ("ECART", "Écart"), ("INDETERMINE", "À revoir"), ("EXCLU", "Exclu")]
     legacy = {"ANOMALY": ["ECART", "INDETERMINE"], "RECONCILED": ["EQUILIBRE"], "EXCLUDED": ["EXCLU"]}
     chosen = selections(request.GET, "control_state", [key for key, _ in states] + list(legacy), ("ECART", "INDETERMINE"))
-    if selected:
-        rows = rows.filter(project_code__in=selected)
     if chosen:
         condition = Q(current_state__in=[value for value in chosen if value not in legacy])
         if "ANOMALY" in chosen:
@@ -119,16 +114,24 @@ def control_workspace(request):
         rows = rows.filter(sage_incomplete_count=0)
     if search:
         rows = rows.filter(Q(project_code__icontains=search) | Q(result__identity__parts__2__icontains=search))
+    from .column_filters import CONTROL_COLUMNS, apply_columns, column_context
+    rows, column_states = apply_columns(rows, request, CONTROL_COLUMNS)
+    shortcuts = []
+    for value, label in (("", "Tous"), ("atlas", "Pièces dans Atlas uniquement"), ("sage", "Pièces dans SAGE uniquement"), ("both", "Pièces communes")):
+        query = request.GET.copy()
+        query.pop("page", None)
+        query.setlist("origin", [value])
+        shortcuts.append({"value": value, "label": label, "url": "?" + query.urlencode(),
+                          "active": origin == ([value] if value else [])})
     rows = rows.order_by("project_code", "pk")
     page = Paginator(rows.values_list("pk", flat=True), 50).get_page(request.GET.get("page"))
     identifiers = list(page.object_list)
     controls = {row.pk: row for row in global_controls_for(request.user).filter(pk__in=identifiers)}
     page.object_list = [controls[pk] for pk in identifiers if pk in controls]
     return render(request, "reconciliation/global_controls.html", {"active_view": "controls", "control_channel": "financial", "campaign": campaign,
+        **organization_context, **column_context(request, column_states), "origin_shortcuts": shortcuts,
         "page": page, "search": search,
-        "filter_menus": [filter_menu("project", "Projet", [(p, p) for p in projects], selected),
-                         department_menu,
-                         pole_menu,
+        "filter_menus": [*organization_menus,
                          filter_menu("control_state", "État du contrôle", states, chosen),
                          filter_menu("piece_type", "Type de pièce", [(kind, "Type inconnu" if kind == "NA" else kind) for kind in kinds], chosen_types),
                          filter_menu("origin", "Origine", origins, origin)],

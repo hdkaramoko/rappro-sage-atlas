@@ -128,6 +128,8 @@ def verify_source(path, job, stop=None):
                 raise ValidationError("Données après la fin du fichier")
             if header is None:
                 header = payload
+                from reconciliation.sage_import import validate_capabilities
+                validate_capabilities(header)
             if "complete" in payload:
                 ending = payload
             else:
@@ -202,7 +204,7 @@ def _stage_batch(campaign, job, rows, state):
     bap_targets = set()
     counts = state.setdefault("counts", {})
     phase = state.get("section", "inventory")
-    order = {"inventory": 0, "bap_history": 1, "sage_inventory": 2, "proposal": 3, "control": 4, "complete": 5}
+    order = {"inventory": 0, "bap_history": 1, "sage_inventory": 2, "odg_plan": 3, "proposal": 4, "control": 5, "complete": 6}
     metadata = campaign.metadata
     for number, payload, offset in rows:
         section = "complete" if "complete" in payload else payload.get("type")
@@ -228,6 +230,9 @@ def _stage_batch(campaign, job, rows, state):
             if CAPABILITY not in metadata.get("capabilities", []):
                 raise ValidationError("Inventaire Sage sans capacité")
             sage.append(payload.get("data"))
+        elif section == "odg_plan":
+            from reconciliation.odg_import import insert_plan
+            insert_plan(campaign, payload.get("data"))
         elif section == "proposal":
             if payload.get("schema_version") != metadata["schema_version"]:
                 raise ValidationError("Schéma de proposition incompatible")
@@ -241,6 +246,8 @@ def _stage_batch(campaign, job, rows, state):
                 raise ValidationError("Contrôle sans schéma v3")
             keys.append(ImportIdentity(job=job, section="controls", key=identity(payload.get("data", {}).get("key"))))
         elif section == "complete":
+            if payload.get("odg_plan_count") != counts.get("odg_plan", 0):
+                raise ValidationError("Compteur des plans ODG incohérent")
             for field, key in (("complete", "proposal"), ("inventory_count", "inventory")):
                 if payload.get(field) != counts.get(key, 0):
                     raise ValidationError("Compteurs de campagne incohérents")

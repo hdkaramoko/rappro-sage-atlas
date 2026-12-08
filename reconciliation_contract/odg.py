@@ -32,15 +32,8 @@ def atlas_id(row):
     return (identifier(row.get("project_code")), row.get("fiscal_year"), str(row.get("source_id") or ""))
 
 
-def match_odg(atlas, records, *, atlas_codes=None, reserved_refs=(), protected_ids=()):
-    """Retourne groupes automatiques, résiduels et traces, sans muter les sources.
-
-    Les clés exactes sont indexées ; les recours individuels utilisent un index
-    de montants triés. Les réservations humaines sont exclues avant la cascade.
-    Un groupe complet précède les individus, à chacun des trois niveaux.
-    """
-    atlas = [a for a in atlas if a.get("bap_status") == "Comptabilisé" and is_odg(a)]
-    records = [r for r in records if is_odg(r["entry"], sage=True)]
+def normalized_rows(atlas, records, *, atlas_codes=None):
+    """Normalisation unique pour le moteur et la validation du contrat exporté."""
     entries = [r["entry"] for r in records]
     codes = {identifier(p) for p in (atlas_codes if atlas_codes is not None else
              (a.get("sage_third_party_code") for a in atlas))}
@@ -61,12 +54,14 @@ def match_odg(atlas, records, *, atlas_codes=None, reserved_refs=(), protected_i
                 "label": label(source.get("label") if sage else source.get("sage_label")),
                 "amount": money(source.get("amount") if sage else source.get("total_sage_charges"))}
 
-    left, right = [row(a) for a in atlas], [row(e, True) for e in entries]
+    return [row(a) for a in atlas], [row(e, True) for e in entries], aliases
+
+
+def valid_candidates(atlas, records, left, right):
+    """Éligibilité et unicité identiques pour le moteur et le contrat."""
+    entries = [r["entry"] for r in records]
     counts = Counter(atlas_id(a) for a in atlas)
     ref_counts = Counter(e["ref"] for e in entries)
-    protected, reserved = set(map(tuple, protected_ids)), set(reserved_refs)
-    pending = {i for i, a in enumerate(atlas) if atlas_id(a) not in protected}
-    available = {j for j, e in enumerate(entries) if e["ref"] not in reserved}
     valid_a = {i for i, a in enumerate(atlas) if counts[atlas_id(a)] == 1 and atlas_id(a)[-1]
                and left[i]["project"] and left[i]["year"] is not None
                and year_of(a.get("accounting_date")) == left[i]["year"] and left[i]["amount"] is not None}
@@ -76,6 +71,24 @@ def match_odg(atlas, records, *, atlas_codes=None, reserved_refs=(), protected_i
                and (identifier(e.get("journal")) not in ("ODS", "ODG")
                     or right[j]["document"][:3] == identifier(e.get("journal")))
                and year_of(e.get("date")) == right[j]["year"] and right[j]["amount"] is not None}
+    return valid_a, valid_s
+
+
+def match_odg(atlas, records, *, atlas_codes=None, reserved_refs=(), protected_ids=()):
+    """Retourne groupes automatiques, résiduels et traces, sans muter les sources.
+
+    Les clés exactes sont indexées ; les recours individuels utilisent un index
+    de montants triés. Les réservations humaines sont exclues avant la cascade.
+    Un groupe complet précède les individus, à chacun des trois niveaux.
+    """
+    atlas = [a for a in atlas if a.get("bap_status") == "Comptabilisé" and is_odg(a)]
+    records = [r for r in records if is_odg(r["entry"], sage=True)]
+    entries = [r["entry"] for r in records]
+    left, right, aliases = normalized_rows(atlas, records, atlas_codes=atlas_codes)
+    protected, reserved = set(map(tuple, protected_ids)), set(reserved_refs)
+    pending = {i for i, a in enumerate(atlas) if atlas_id(a) not in protected}
+    available = {j for j, e in enumerate(entries) if e["ref"] not in reserved}
+    valid_a, valid_s = valid_candidates(atlas, records, left, right)
     matches, trace, stages = [], [], []
 
     def key(r, rule):

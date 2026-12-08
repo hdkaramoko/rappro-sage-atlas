@@ -93,15 +93,17 @@ L’export de conservation provient uniquement des validations métier à jour.
 
 ## Campagnes et réimports
 
-Le moteur produit désormais un **unique JSONL v2**, contenant l’inventaire Atlas complet
-et les propositions. Le menu **Campagnes** donne accès aux photographies précédentes,
+Le moteur produit un **JSONL v3 avec la capacité obligatoire `odg_initial_groups_v1`**,
+contenant les inventaires complets, les groupes ODG calculés à l'export et les propositions.
+Le menu **Campagnes** donne accès aux photographies précédentes,
 aux changements de montants/statuts et aux absences. Les validations inchangées sont
 reprises avec leur date, auteur et campagne d’origine. Les modifications du groupe ou
 des preuves imposent une nouvelle revue. Les anciennes campagnes restent en lecture seule.
 
-Au premier import v2, les données déjà présentes sont photographiées dans une archive
-signalée sans inventaire complet. Aucun historique absent ne peut être reconstitué.
-Après ce passage, les fichiers v1 sans inventaire sont refusés.
+La mise en service se fait sur une base reconstruite à neuf par l'opérateur.
+Les anciens JSONL sont refusés avant tout effet métier et doivent être régénérés
+depuis les extractions. Les campagnes suivantes reprennent les décisions valides
+créées après cette reconstruction. Voir le [contrat et les étapes de mise en service](../docs/contrat_groupes_odg_jsonl.md).
 
 Voir le [guide technique et métier des campagnes](../docs/campagnes_rapprochement.md).
 

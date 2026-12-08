@@ -36,6 +36,7 @@ class CollectiveTests(TestCase):
             auto_validation={"source": "AUTO", "rule": "MATCH_CONFIRMED_ATLAS", "state": "VALIDATED"}) for r in sources]
         path = self.bundle(inventory=sources, proposals=proposals)
         records = [json.loads(text) for text in path.read_text(encoding="utf-8").splitlines()]
+        records = [r for r in records if r.get("type") not in ("sage_inventory", "control", "odg_plan")]
         records[0].update(schema_version=3, controls_available=True, piece_coherence_mode=mode,
                           amount_field="total_sage_charges", sage_amount_currency="EUR", tolerance="0.01")
         records.insert(-1, {"type": "control", "data": control})
@@ -44,6 +45,8 @@ class CollectiveTests(TestCase):
 
     def load_records(self, records):
         from pathlib import Path
+        from .contract_fixtures import complete_sage_from_controls
+        complete_sage_from_controls(records)
         path = Path(self.folder.name) / "collective.jsonl"
         path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
         import_bundle(path)
@@ -178,9 +181,24 @@ class CollectiveTests(TestCase):
         self.assertEqual(ReviewEvent.objects.count(), 4)
 
     def test_current_human_validation_is_not_converted_to_auto(self):
-        self.load_records(self.records(mode="DIAGNOSTIC"))
+        from decimal import Decimal
+        records = self.records(mode="DIAGNOSTIC")
+        entry = next(e for r in records if r.get("type") == "control" for e in r["data"]["entries"]
+                     if Decimal(e["amount"]) == Decimal("40"))
+        raw = {"Projet": entry["project_code"], "Numéro pièce": entry["document"], "Date comptable": entry["date"],
+               "Journal": entry["journal"], "N° de ligne comptable": entry["line"],
+               "N° de ligne Analytique": entry["analytic_line"], "Charges (Dépenses)": entry["amount"],
+               "Code Tiers - Tiers doc Orig": entry["third_party"], "Devise": entry["currency"],
+               "Libellé pièce": entry["label"], "entry_ref": entry["ref"]}
+        first = next(r for r in records if r.get("type") == "proposal" and r["atlas"][0]["Id"] == "1")
+        first["evidence"] = [{"id": "human-proof", "rows": [raw]}]
+        self.load_records(records)
         line = LineReview.objects.select_related("group", "transaction__project").get(transaction__source_id="1")
-        self.validate(line, amount="40")
+        from .multiple_review import candidates_for
+        from decimal import Decimal
+        refs = [ref for ref, entry in candidates_for(line).items() if Decimal(entry["amount"]) == Decimal("40")]
+        self.assertEqual(len(refs), 1)
+        self.validate(line, amount="40", manual_refs=refs, manual_confirm=True, multiple_confirm=True)
         self.load_records(self.records())
         line.refresh_from_db()
         self.assertEqual((line.state, line.validation_source), ("VALIDATED", "MANUAL"))

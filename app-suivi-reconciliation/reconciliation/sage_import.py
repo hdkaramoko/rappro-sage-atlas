@@ -11,12 +11,17 @@ from .models import CampaignSageEntry
 def validate_capabilities(header: dict) -> bool:
     """Valide capacités et politique figée ; retourne la présence du lot 1.
 
-    L'absence conserve la lecture historique. Une capacité inconnue ou une
-    signature/configuration invalide lève ValidationError avant toute écriture.
+    Le nouveau contrat est obligatoire, y compris sans ODG dans la population.
+    Une version ancienne est refusée avant toute écriture métier.
     """
+    from reconciliation_contract.odg_plan import CAPABILITY as ODG_CAPABILITY
+    from reconciliation_contract.odg import POLICY
     capabilities = header.get("capabilities", [])
-    if not isinstance(capabilities, list) or capabilities not in ([], [CAPABILITY]):
-        raise ValidationError("Capacités de campagne non prises en charge")
+    if (header.get("type") != "campaign" or header.get("schema_version") != 3
+            or capabilities != [CAPABILITY, ODG_CAPABILITY]
+            or type(header.get("odg_plan_version")) is not int or header["odg_plan_version"] != 1
+            or header.get("odg_matching_policy") != POLICY):
+        raise ValidationError("Contrat JSONL obsolète ou non pris en charge : régénérez le fichier à partir des extractions (groupes ODG v1 requis).")
     enabled = CAPABILITY in capabilities
     if enabled:
         try:

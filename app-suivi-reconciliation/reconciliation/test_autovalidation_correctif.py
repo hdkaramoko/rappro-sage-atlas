@@ -65,6 +65,7 @@ class CorrectifAutomaticTests(TestCase):
         entries = [entry_from_sage(raw) for raw in proofs]
         control = snapshot(control_identity(entries[0], sage=True), accounted_rows, entries, amount_field="total_sage_charges")
         records = [json.loads(line) for line in self.bundle(inventory=sources, proposals=proposals).read_text(encoding="utf-8").splitlines()]
+        records = [r for r in records if r.get("type") not in ("sage_inventory", "control", "odg_plan")]
         records[0].update(schema_version=3, controls_available=True, piece_coherence_mode="ACTIVE",
                           amount_field="total_sage_charges", sage_amount_currency="EUR", tolerance="0.01")
         records.insert(-1, {"type": "control", "data": control})
@@ -75,6 +76,8 @@ class CorrectifAutomaticTests(TestCase):
         """Importe une nouvelle campagne synthétique sans modifier les campagnes closes."""
         records = copy.deepcopy(records)
         records[0]["name"] = f"Recette correctif {Campaign.objects.count()}"
+        from .contract_fixtures import complete_sage_from_controls
+        complete_sage_from_controls(records)
         path = Path(self.folder.name) / "correctif.jsonl"
         path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
         import_bundle(path)

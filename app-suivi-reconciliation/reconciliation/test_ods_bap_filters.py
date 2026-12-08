@@ -111,7 +111,6 @@ class OdsBapFilterTests(TestCase):
         """Le refus d'un ancien format ne réécrit pas la campagne précédente."""
         from reconciliation_contract import control_identity, snapshot
         from reconciliation_contract.sage_inventory import inventory_record
-        from .test_sage_inventory import sign_records
         records = [json.loads(line) for line in (Path(self.folder.name) / "ods-bap.jsonl").read_text(encoding="utf-8").splitlines()]
         records[0].pop("ods_party_policy")
         records[0]["name"] = "Legacy fictif"
@@ -154,8 +153,8 @@ class OdsBapFilterTests(TestCase):
         self.assertLess(len(queries), 16)
         print(f"BENCH filtre types : 1000 contrôles, {perf_counter()-start:.3f}s, {len(queries)} requêtes")
 
-    def test_separate_types_summary_totals_rates_and_same_number(self):
-        """Les types stockés séparent un même numéro, sans doubler sommes ou décisions."""
+    def test_separate_types_remain_filterable_without_summary(self):
+        """La liste conserve chaque type et ses filtres après retrait de la synthèse."""
         from .accounting_models import AccountingGroup
         before = list(self.campaign.reviews.values_list("pk", "decision"))
         controls = []
@@ -171,25 +170,21 @@ class OdsBapFilterTests(TestCase):
                 state="CADRE" if state == "EQUILIBRE" else "NON_CADRE", data={})
             controls.append(control)
         response = self.workspace(q="SAME-NUMBER", project="P", origin="")
-        summary = {row["filter_piece_type"]: row for row in response.context["piece_type_summary"]}
-        self.assertEqual(set(summary), {"ODS", "ODG", "MIXTE", "ODS/ODG"})
-        self.assertEqual((summary["ODS"]["count"], summary["ODS"]["denominator"], summary["ODS"]["rate"]), (2, 1, 0))
-        self.assertEqual((summary["ODG"]["count"], summary["ODG"]["rate"]), (1, 100))
-        self.assertEqual(sum(row["atlas"] for row in summary.values()), Decimal(180))
-        self.assertEqual(sum(row["sage"] for row in summary.values()), Decimal(160))
-        self.assertEqual(sum(row["count"] for row in summary.values()), 5)
+        self.assertNotContains(response, "Synthèse ODS et ODG")
+        self.assertNotIn("piece_type_summary", response.context)
+        self.assertEqual(response.context["page"].paginator.count, 5)
         for kind, expected in (("ODS", 2), ("ODG", 1), ("ODS/ODG", 1), ("MIXTE", 1)):
-            detail = self.client.get(reverse("reconciliation:reviews") + summary[kind]["url"])
+            detail = self.workspace(q="SAME-NUMBER", project="P", origin="",
+                                    piece_type=kind, piece_type_exact="1")
             self.assertEqual(detail.context["page"].paginator.count, expected)
-            self.assertIn("project=P", summary[kind]["url"])
-            self.assertIn("q=SAME-NUMBER", summary[kind]["url"])
+            self.assertTrue(all(control.filter_piece_type == kind for control in detail.context["page"]))
         legacy = self.workspace(q="SAME-NUMBER", piece_type="ODS/ODG")
         self.assertEqual(legacy.context["page"].paginator.count, 4)
         self.assertEqual(before, list(self.campaign.reviews.values_list("pk", "decision")))
         outsider = User.objects.create_user("outside-piece-types")
         self.client.force_login(outsider)
         response = self.workspace()
-        self.assertEqual(response.context["piece_type_summary"], [])
+        self.assertNotContains(response, "Synthèse ODS et ODG")
         self.assertEqual(response.context["page"].paginator.count, 0)
 
     def test_new_import_separates_ods_and_odg_and_preserves_previous_campaign(self):
@@ -202,11 +197,11 @@ class OdsBapFilterTests(TestCase):
                             folder, "--with-ods"], cwd=root, check=True, capture_output=True, timeout=60)
             import_bundle(Path(folder) / "ods-bap.jsonl")
         response = self.workspace(piece_type=["ODS", "ODG"])
-        summary = {row["filter_piece_type"]: row for row in response.context["piece_type_summary"]}
-        self.assertEqual(set(summary), {"ODS", "ODG"})
-        self.assertEqual(summary["ODS"]["atlas"], Decimal(25))
-        self.assertEqual(summary["ODG"]["atlas"], Decimal(-890))
-        self.assertEqual(sum(r["count"] for r in summary.values()), 2)
-        self.assertTrue(all(r["rate"] == 100 for r in summary.values()))
+        controls = list(response.context["page"])
+        self.assertEqual({row.filter_piece_type for row in controls}, {"ODS", "ODG"})
+        self.assertEqual(response.context["page"].paginator.count, 2)
+        amounts = {row.filter_piece_type: Decimal(row.result["accounted_total"]) for row in controls}
+        self.assertEqual(amounts, {"ODS": Decimal(25), "ODG": Decimal(-890)})
+        self.assertTrue(all(row.result["state"] == "EQUILIBRE" for row in controls))
         self.assertEqual(previous, list(self.campaign.inventory.values_list("pk", "data", "control_key")))
         self.assertEqual(decisions, list(self.campaign.reviews.values_list("pk", "decision")))

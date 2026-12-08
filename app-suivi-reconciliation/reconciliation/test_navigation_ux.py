@@ -206,7 +206,7 @@ class AssignmentAndIncompleteNextTests(IncompleteFixture, TestCase):
         attach_validated_assignments([self.entry], self.campaign, self.user)
         self.assertEqual(self.entry.validated_assignments, [])
         html = render_to_string("components/validated_assignments.html", {"entry": self.entry})
-        self.assertIn("Aucune affectation validée", html)
+        self.assertIn("Détail des affectations indisponible", html)
         self.assertNotIn("<details", html)
 
     def test_incomplete_next_uses_original_filtered_project_queue(self):

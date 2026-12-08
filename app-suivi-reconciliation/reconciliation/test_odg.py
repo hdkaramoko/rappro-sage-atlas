@@ -265,10 +265,14 @@ class OdgTests(TestCase):
                   "scope": "test", "controls_available": True, "sage_amount_currency": "EUR",
                   "amount_field": "total_sage_charges", "tolerance": "0.01", "capabilities": [CAPABILITY],
                   "sage_exclusions": exclusion_policy(), "ods_party_policy": "missing-equivalent-v1"}
+        from reconciliation_contract.odg_plan import CAPABILITY as PLAN_CAPABILITY, build_plan
+        header.update(capabilities=[CAPABILITY, PLAN_CAPABILITY], odg_plan_version=1, odg_matching_policy=POLICY)
+        plan = build_plan("P", [data], [entry.data], ["FOO"])
         rows = [header, {"type": "inventory", "atlas": raw}, {"type": "sage_inventory", "data": entry.data},
+                {"type": "odg_plan", "data": plan},
                 {"type": "control", "data": control}]
         content = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-        footer = {"complete": 0, "inventory_count": 1, "control_count": 1, "sage_inventory_count": 1,
+        footer = {"complete": 0, "inventory_count": 1, "control_count": 1, "sage_inventory_count": 1, "odg_plan_count": 1,
                   "control_statuses": {control["status"]: 1}, "stream_sha256": hashlib.sha256(content.encode()).hexdigest()}
         with TemporaryDirectory() as folder:
             path = Path(folder) / "odg.jsonl"

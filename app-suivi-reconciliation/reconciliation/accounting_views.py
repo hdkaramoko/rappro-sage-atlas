@@ -23,7 +23,8 @@ def selected_campaign(request):
     request fournit le portefeuille ; l'ancien paramètre campaign est ignoré.
     La disponibilité est contrôlée sur les codes source autorisés par deux tests
     SQL d'absence de synthèse préparée, sans charger inventaires ni agrégats.
-    Aucun calcul, écriture ou nouveau marqueur de disponibilité n'est introduit.
+    Les anciennes projections contenant une correction explicite à zéro sont
+    actualisées une seule fois, uniquement dans le portefeuille autorisé.
     Les métadonnées de la campagne sont préchargées pour le filtre Département.
     """
     published = Campaign.objects.order_by("-created_at", "-pk")
@@ -44,6 +45,8 @@ def selected_campaign(request):
         missing_atlas = campaign.inventory.filter(present=True, project_code__in=allowed).exclude(project_code__in=codes).exists()
         missing_sage = campaign.sage_inventory.filter(project_code__in=allowed).exclude(project_code__in=codes).exists()
         if not missing_atlas and not missing_sage:
+            from .zero_incomplete import refresh_legacy_zero_projects
+            refresh_legacy_zero_projects(campaign, allowed)
             return campaign, ""
     return None, "Le cadrage des campagnes accessibles n'est pas encore préparé." if seen else "Aucune campagne accessible dans votre portefeuille."
 
@@ -65,7 +68,8 @@ def accounting_list(request):
     """Affiche les synthèses autorisées avec GET multisélection et pagination, sans calcul métier.
 
     Les agrégats préparés sont lus en SQL ; une campagne non préparée rend un
-    message explicite, jamais de faux zéros. Aucun inventaire chargé par page.
+    message explicite, jamais de faux zéros. Hors reprise ciblée des anciennes
+    corrections à zéro, aucun inventaire n'est chargé par page.
     La campagne est implicite ; les URL historiques ne changent pas la sélection.
     Département utilise le rattachement transcodifié historisé, dans le même
     périmètre autorisé ; tableaux et compteurs partagent ce filtre SQL.
@@ -117,6 +121,9 @@ def accounting_detail(request, pk):
     """
     summary = get_object_or_404(AccountingProject.objects.select_related("campaign").filter(campaign__published=True,
         project_code__in=projects_for(request.user).values("code")), pk=pk)
+    from .zero_incomplete import refresh_legacy_zero_projects
+    if refresh_legacy_zero_projects(summary.campaign, [summary.project_code]):
+        summary.refresh_from_db()
     type_state, group_state = state_filter(request, "type_state"), state_filter(request, "group_state")
     types = summary.data.get("types", [])
     kinds = [row["type"] for row in types]

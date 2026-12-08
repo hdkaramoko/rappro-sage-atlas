@@ -111,7 +111,20 @@ class VoletATests(TestCase):
         self.assertContains(response, "sage_page=1")
         self.assertContains(response, "#sage-lines")
         self.assertContains(response, "#atlas-lines")
+        html = response.content.decode()
+        self.assertLess(html.index("Lignes Atlas concernées"), html.index("Écritures SAGE concernées"))
+        self.assertLess(html.index("Écritures SAGE concernées"), html.index("Résultat du matching"))
+        self.assertNotContains(response, "Résultat courant")
         self.assertLess(len(queries), 20)
+        # A control with only Atlas sources keeps its result and Sage empty state.
+        CampaignSageEntry.objects.filter(campaign=self.campaign, control_key=control.key).update(control_key="other-control")
+        response = self.client.get(url)
+        self.assertEqual(response.context["page"].paginator.count, 27)
+        self.assertEqual(response.context["sage_page"].paginator.count, 0)
+        self.assertContains(response, "Aucune écriture Sage concernée disponible pour ce contrôle.")
+        html = response.content.decode()
+        self.assertLess(html.index("Lignes Atlas concernées"), html.index("Écritures SAGE concernées"))
+        self.assertLess(html.index("Écritures SAGE concernées"), html.index("Résultat du matching"))
 
     def test_legacy_tolerance_and_forged_source_are_refused_safely(self):
         """Sans politique reste 0,01 ; une base source contradictoire annule l'import entier."""

@@ -421,7 +421,7 @@ def add_absences(campaign, *, progress=None):
 def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     """Importe `header` et l'itérateur JSONL `stream` dans la transaction parente.
 
-    Valide ordre, compteurs et contrôles v2/v3. La capacité sage_inventory_v1
+    Exige le contrat v3 avec plans ODG v1. La capacité sage_inventory_v1
     ajoute une photographie Sage par lots de 500 et une empreinte du flux
     normalisé UTF-8 avant la fin de fichier. `job`/`progress` conservent le
     suivi asynchrone existant. Retourne le nombre de propositions. Toute
@@ -537,6 +537,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     controls_started, control_count = False, 0
     batch, seen, group_keys = [], set(), set()
     control_batch = []
+    odg_count, odg_started, odg_projects = 0, False, set()
     reviews_batch = []
     projects = {}
     inventory_projects_synchronized = False
@@ -574,6 +575,8 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
             insert_sage_batch(campaign, sage_batch)
             sage_batch = []
         if "complete" in payload:
+            if type(payload.get("odg_plan_count")) is not int or payload["odg_plan_count"] != odg_count:
+                raise ValidationError("Compteur des plans ODG incohérent")
             if bap_enabled and (type(payload.get("bap_history_count")) is not int or payload["bap_history_count"] != bap_count):
                 raise ValidationError("Compteur d'historique BAP incohérent")
             if sage_enabled and (
@@ -612,7 +615,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
                 if payload.get("control_statuses") != actual:
                     raise ValidationError("Compteurs de diagnostics incohérents")
             complete = True
-        elif payload.get("type") == "bap_history" and bap_enabled and not sage_started and not proposals_started:
+        elif payload.get("type") == "bap_history" and bap_enabled and not sage_started and not proposals_started and not odg_started:
             bap_started = True
             bap_batch.append(payload.get("data"))
             bap_count += 1
@@ -630,7 +633,17 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
                 import_control_batch(campaign, control_batch)
                 control_batch = []
                 progress("Contrôles préparés", control_count)
-        elif payload.get("type") == "sage_inventory" and sage_enabled and not proposals_started:
+        elif payload.get("type") == "odg_plan" and not proposals_started:
+            from .odg_import import insert_plan
+            data = payload.get("data")
+            project = data.get("project_code") if isinstance(data, dict) else None
+            if project in odg_projects:
+                raise ValidationError("Plan ODG répété")
+            insert_plan(campaign, data, prepared=prepared is not None)
+            odg_projects.add(project)
+            odg_count += 1
+            odg_started = True
+        elif payload.get("type") == "sage_inventory" and sage_enabled and not proposals_started and not odg_started:
             if batch:
                 insert_inventory(campaign, batch)
                 batch = []
@@ -641,7 +654,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
                 insert_sage_batch(campaign, sage_batch)
                 sage_batch = []
                 progress("Inventaire Sage préparé", sage_count)
-        elif payload.get("type") == "inventory" and not proposals_started and not sage_started and not bap_started:
+        elif payload.get("type") == "inventory" and not proposals_started and not sage_started and not bap_started and not odg_started:
             data = normalize_inventory(payload.get("atlas"), extended=v3, ods_label_policy=ods_label_policy)
             if year is not None and data["fiscal_year"] != year:
                 raise ValidationError("L'inventaire contient une ligne hors de l'année de campagne")
@@ -846,6 +859,9 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         group_keys.flush()
     if not complete:
         raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    from .odg_import import validate_campaign_plans
+    with phase("odg_plan_validation"):
+        validate_campaign_plans(campaign, progress=progress)
     if year is not None and inventory_count == 0:
         raise ValidationError("La campagne annuelle ne contient aucune ligne Atlas")
     if header.get("department_policy"):
@@ -892,14 +908,12 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     finally:
         IMPORTING.reset(token)
     if sage_enabled:
+        # Le report intercampagne des affectations standard vérifie les capacités
+        # dans les contrôles sources. Seules ces clés et les clés partagées sont
+        # matérialisées ici ; les clés ODG dédiées attendent leur composition finale.
         from .global_control import initialize_controls
-        with phase("global_controls"):
-            initialize_controls(campaign, progress=progress)
-        from .import_statistics import analyze_import_tables
-        from .models import CampaignGlobalControl
-        progress("Actualisation des statistiques des contrôles globaux", count)
-        with phase("global_control_statistics"):
-            analyze_import_tables((CampaignGlobalControl, campaign.global_controls.count()))
+        with phase("source_controls"):
+            initialize_controls(campaign, progress=progress, defer_odg=True)
         from .business_carry import carry_business_actions
         with phase("business_carry"):
             carry_business_actions(campaign, progress=progress)
@@ -907,6 +921,13 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         from .odg import apply_odg_cascade
         with phase("odg_cascade"):
             apply_odg_cascade(campaign, progress=progress)
+        from .global_control import initialize_controls
+        with phase("global_controls"):
+            initialize_controls(campaign, progress=progress)
+        from .import_statistics import analyze_import_tables
+        from .models import CampaignGlobalControl
+        with phase("global_control_statistics"):
+            analyze_import_tables((CampaignGlobalControl, campaign.global_controls.count()))
     from .control_index import rebuild_campaign
     with phase("control_index"):
         rebuild_campaign(campaign, progress=progress)

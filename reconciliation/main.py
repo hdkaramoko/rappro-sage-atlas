@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trace-mode", choices=("compact", "detailed"), default="compact")
     parser.add_argument("--review-output", help="Propositions JSONL pour l'application de validation")
     parser.add_argument("--legacy-review-output", action="store_true",
-                        help="Produit le contrat v3 historique sans inventaire Sage (compatibilité)")
+                        help="Option supprimée : régénérer le JSONL avec le contrat courant")
     parser.add_argument("--campaign-name", help="Nom de la campagne de validation")
     parser.add_argument("--atlas-projects", help="Référentiel projets Atlas .xlsx (Sheet1)")
     parser.add_argument("--department-mapping", help="Transcodification des départements .xlsx (Feuil1)")
@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--year", type=int, help="Année Atlas et année de la date comptable SAGE (2000–2200)")
     parser.add_argument("--campaign-scope", default="atlas-complet", help="Périmètre cumulatif stable de l'extraction")
     args = parser.parse_args(argv)
+    if args.legacy_review_output:
+        parser.error("L'ancien contrat n'est plus importable ; supprimez --legacy-review-output et régénérez le JSONL.")
     if bool(args.atlas_projects) != bool(args.department_mapping):
         parser.error("--atlas-projects et --department-mapping doivent être fournis ensemble")
     if args.atlas_projects and (not args.review_output or args.legacy_review_output):

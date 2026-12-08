@@ -1,4 +1,4 @@
-"""Projection automatique ODG dans les contrôles existants, sous verrou campagne.
+"""Application des groupes initiaux et rejeu ODG ciblé, sous verrou campagne.
 
 Seules les clés techniques d'indexation changent ; les JSON sources et décisions
 humaines restent immuables. Les groupes n'impliquent aucune ventilation par ligne.
@@ -28,6 +28,8 @@ def apply_odg_cascade(campaign, *, progress=None):
     Travail borné à un projet ; indexation exacte sans fuzzy. La liste globale
     des codes Atlas (quelques milliers) définit les alias, comme l'expérimentation.
     Les campagnes closes et les calculs déjà activés ne sont jamais rejoués.
+    Pour le contrat requis, réutilise le plan exporté si les entrées pertinentes
+    sont identiques ; sinon rejoue la cascade entière du projet.
     """
     locked = Campaign.all_objects.select_for_update().get(pk=campaign.pk)
     campaign.metadata, campaign.is_current, campaign.published = locked.metadata, locked.is_current, locked.published
@@ -44,8 +46,12 @@ def apply_odg_cascade(campaign, *, progress=None):
     if not population.exists():
         return {"matched": 0, "reason": "Aucune ODG comptabilisée"}
     codes = {identifier(p) for p in population.values_list("data__sage_third_party_code", flat=True).distinct()}
+    codes.discard("")
     projects = population.order_by("project_code").values_list("project_code", flat=True).distinct()
+    from reconciliation_contract.odg_plan import CAPABILITY as PLAN_CAPABILITY, canonical_inputs
+    planned = PLAN_CAPABILITY in campaign.metadata.get("capabilities", [])
     totals = {"matched": 0, "unmatched": 0, "protected": 0, "groups": 0,
+              "exported_projects": 0, "replayed_projects": [],
               "rules": {f"ODG_R{r}": 0 for r in (1, 2, 3)}}
     campaign.metadata = {**campaign.metadata, "odg_policy": POLICY}
     campaign.save(update_fields=["metadata"])
@@ -77,8 +83,19 @@ def apply_odg_cascade(campaign, *, progress=None):
         reserved.update(e.entry_ref for e in entries if e.control_key in shared)
         protected_keys = {a.control_key for a in inventories if atlas_id(a.data) in protected}
         reserved.update(e.entry_ref for e in entries if e.control_key in protected_keys)
-        result = match_odg([a.data for a in inventories], [e.data for e in entries],
-                           atlas_codes=codes, reserved_refs=reserved, protected_ids=protected)
+        if planned:
+            plan = campaign.odg_plans.get(project_code=project).data
+            inputs = canonical_inputs([a.data for a in inventories], [e.data for e in entries], codes, protected, reserved)
+            if digest(inputs) == plan["inputs_sha256"]:
+                result = plan["result"]
+                totals["exported_projects"] += 1
+            else:
+                result = match_odg(inputs["atlas"], inputs["sage"], atlas_codes=codes,
+                                   reserved_refs=reserved, protected_ids=protected)
+                totals["replayed_projects"].append(project)
+        else:
+            result = match_odg([a.data for a in inventories], [e.data for e in entries],
+                               atlas_codes=codes, reserved_refs=reserved, protected_ids=protected)
         by_a = {atlas_id(a.data): a for a in inventories}
         by_s = {e.entry_ref: e for e in entries}
         changed_a, changed_s, controls, old_keys = [], [], [], set()
@@ -125,6 +142,14 @@ def apply_odg_cascade(campaign, *, progress=None):
         totals["unmatched"] += len(result["unmatched"])
         totals["protected"] += len(result["protected"])
         totals["groups"] += len(controls)
+        # Le nouveau parcours ne crée que les contrôles effectifs. Les contrôles
+        # sources nécessaires aux décisions reprises sont créés par recalculate.
+        if planned:
+            from .business import recalculate
+            consumed_a, consumed_s = {a.pk for a in changed_a}, {e.pk for e in changed_s}
+            residual_keys = {a.control_key for a in inventories if a.pk not in consumed_a}
+            residual_keys.update(e.control_key for e in entries if e.pk not in consumed_s)
+            recalculate(campaign, residual_keys)
         # Les traces résiduelles restent consultables dans les contrôles sources.
         remaining = defaultdict(list)
         unmatched = {tuple(v) for v in result["unmatched"]}

@@ -11,8 +11,8 @@ from reconciliation.main import main
 def generate(folder, *, lot1=False):
     """Écrit des sources fictives et leur JSONL dans `folder` (chemin).
 
-    `lot1=True` exerce l'inventaire Sage ; False conserve les fixtures v3
-    historiques utilisées pour la non-régression. Retourne le code CLI.
+    L'inventaire Sage complet est désormais requis dans tous les cas.
+    `lot1` reste accepté par les appels de fixtures existants. Retourne le code CLI.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,6 @@ def generate(folder, *, lot1=False):
             "total_sage_charges",
             "--review-output",
             str(folder / "campaign.jsonl"),
-            *([] if lot1 else ["--legacy-review-output"]),
         ]
     )
 

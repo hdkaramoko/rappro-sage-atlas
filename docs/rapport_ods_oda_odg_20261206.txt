@@ -1,0 +1,264 @@
+Audit ODS / ODA / ODG — 6 décembre 2026
+
+Périmètre et conclusion
+----------------------
+Sources : data/inputs/JDD.xlsx, data/inputs/ZLISTPJT.csv,
+data/outputs/campagne_04122026.jsonl ; exercice 2026.
+Le moteur, ses seuils, le worker et le contrat d'échange n'ont pas été modifiés
+pour cet audit. Les changements applicatifs portent sur les agrégats de lecture,
+les filtres et les libellés de présentation. Les changements SANIN antérieurs
+restent indépendants de cet audit.
+
+Le principal écart JSONL/Django vient de traitements déjà présents après import :
+consolidation signée puis cascade ODG. Il serait incorrect de confondre les
+diagnostics initiaux du JSONL avec le résultat courant de Django.
+
+La base SQLite locale contient la campagne du 15 novembre 2026, et non celle
+du JSONL du 4 décembre. Elle a été consultée en mode SQLite mode=ro. Les chiffres
+du 4 décembre ci-dessous viennent des fichiers et de simulations pures du code
+courant ; ils ne décrivent pas une campagne du 4 décembre effectivement importée.
+Les reprises de décisions humaines et les autres propositions hors ODS/ODA/ODG
+ne sont pas reproduites par cette simulation. Les autorisations AUTO ciblées
+du JSONL réservent prudemment leurs références Sage dans la simulation ODG.
+
+1. Parcours réel et champs utilisés
+----------------------------------
+reconciliation/main.py : load_atlas/load_sage -> transform_* ->
+match_reconciliations -> build_controls -> export_review_bundle.
+
+reconciliation/loaders/atlas.py : sélection Année=2026, dédoublonnage par Id,
+montants décimaux conservés. reconciliation/loaders/sage.py : date comptable
+pour l'exercice, dédoublonnage des lignes identiques, charges décimales EUR.
+
+reconciliation/matching/engine.py : cascade de propositions pour Envoyé SAGE.
+Clés structurées : projet, tiers, référence BAP ; montant et libellé, puis recours
+BAP/individuel. Toutes les lignes Atlas portant explicitement ODS, ODA ou ODG
+dans l'extraction 2026 sont ici Comptabilisé. Leur rapprochement principal passe
+donc par les contrôles collectifs, pas par cette cascade Envoyé SAGE.
+Une proposition MATCH_WITHOUT_LABEL autorisée AUTO, Atlas Id 1596157 du projet
+23GOV0C265, identifie ODG0126101114 alors que la pièce Atlas est vide.
+
+reconciliation_contract/control_identity et reconciliation/multiples.py :
+- ODA : projet + exercice + numéro de pièce.
+- ODS/ODG : projet + exercice + tiers + libellé normalisé ; le numéro de pièce
+  n'entre pas dans cette clé composite. Pour Comptabilisé, le libellé utilisé
+  est Libellé SAGE Atlas, comparé à Libellé pièce Sage. Vide/NA sont assimilés
+  seulement selon la politique versionnée ; les sources originales restent intactes.
+- Le snapshot d'export peut signaler les signes mixtes comme UNKNOWN.
+
+imports_app/jobs.py -> reconciliation/review_import.py -> campaigns.py :
+import des inventaires et propositions, validations autorisées, initialisation
+des contrôles globaux, reprise des actions, apply_odg_cascade, projections de
+lecture et préparation du cadrage.
+
+reconciliation_contract/sage_inventory.py/consolidate compare déjà les sommes
+signées et retire certains motifs du snapshot individuel (dont signes mixtes).
+reconciliation/odg.py dans Django applique ensuite la cascade pure partagée de
+reconciliation_contract/odg.py. Les groupes initiaux devenus vides sont retirés
+de la liste courante, mais restent conservés pour l'audit.
+
+2. Clés de décompte et bilan du 4 décembre
+----------------------------------------
+Une pièce Sage = (projet, exercice issu de la date, numéro de pièce). Une écriture
+Sage = référence SHA256(projet, exercice, pièce, journal, ligne comptable,
+ligne analytique). Une ligne Atlas = (projet, exercice, Id).
+Un groupe composite peut couvrir plusieurs pièces ; ces unités ne s'additionnent
+pas. La couverture d'une pièce exige que toutes ses écritures soient couvertes
+par des groupes équilibrés avec des sources Atlas ; un solde nul Sage sans Atlas
+n'est pas compté comme rapprochement.
+
+Type | Pièces Sage | Écritures Sage | Lignes Atlas | Même numéro Atlas
+ODS  |      76 814 |         76 814 |       45 282 |             1 798
+ODA  |     149 648 |        149 806 |      149 436 |           149 281
+ODG  |      21 466 |        136 962 |       27 189 |            19 680
+
+Type | Pièces couvertes JSON BALANCED | Couverture collective courante simulée
+ODS  |                         71 096 | 71 124 / 76 814  (92,59 %)
+ODA  |                        149 255 | 149 280 / 149 648 (99,75 %)
+ODG  |                          7 210 | 19 731 / 21 466  (91,92 %)
+
+Le dénominateur de chaque taux est toutes les pièces Sage 2026 de ce type,
+indépendamment du portefeuille. La colonne « même numéro » n'est pas un taux
+de rapprochement. En particulier, 75 016 pièces ODS n'ont pas le même numéro
+dans Atlas ; cela ne prouve pas l'absence de leur opération économique.
+71 140 pièces ODS ont une contribution Atlas dans leur clé collective.
+
+Les sources ciblées ne présentent aucun désaccord préfixe/journal ODS/ODG,
+aucun statut Atlas hors Comptabilisé et aucune exclusion CLO de ces trois types.
+Les absences de numéro à projet/exercice constants sont respectivement
+75 016 ODS, 367 ODA et 1 786 ODG. Parmi celles-ci, le numéro apparaît sur un autre
+projet/exercice ciblé dans 0, 2 et 186 cas. Aucun rattachement interprojet n'est proposé.
+
+Les 1 630 100 lignes des deux feuilles Atlas ont été parcourues ; les lignes
+ciblées 2026 se trouvent sur Sheet1. Les 544 136 lignes CSV ont été vérifiées.
+Aucun Id Atlas ou ref Sage ciblé du JSONL n'est absent des sources fournies.
+Aucun écart de champ Sage n'a été détecté. Les écarts décimaux bruts Atlas sont
+documentés dans source_checks.json : 686 valeurs Total charges SAGE et 689 valeurs
+Total charges projet diffèrent avant prise en compte de l'arrondi au centime
+pratiqué par inventory_rows ; exemple -1236.014 -> -1236.01, Id 1786947.
+Les unités comparées sont les colonnes de charges EUR, et non Montant en devises.
+La devise d'opération peut être XOF, USD, etc. sans justifier une nouvelle conversion.
+Le détail complémentaire des arrondis est livré dans rounding_checks.json.
+La lecture XML directe montre aussi les artefacts binaires des nombres Excel :
+par exemple 2684.0250000000001 est lu 2684.025 par openpyxl puis arrondi
+2684.02. Les quatre Id 1582526, 1582525, 1567848 et 1567847 expliquent les
+huit écarts de centime obtenus si l'on arrondit directement la chaîne XML,
+sans reproduire cette conversion numérique du lecteur. Ce contrôle XML brut
+ne doit donc pas être interprété comme huit erreurs financières de l'export.
+
+Intégrité du flux logique JSONL vérifiée contre le footer, en normalisant les
+fins de ligne Windows comme le lecteur d'import :
+fd714b116a52d65569bc9fdd347a416481dc8335cb5c8d34cc830c0a38fb66f3.
+
+3. Causes démontrées et exemples traçables
+----------------------------------------
+ODS : 42 977 groupes équilibrés ont des cardinalités ou des numéros différents
+entre Atlas et Sage. Le moteur collectif sait les traiter. Exemple projet
+16DDU0C116, tiers M81170, libellé « Reaffect auto salaires 12/25 » :
+Atlas Id 1592946, ODS012601000492, 358.03 EUR -> Sage ODS012601000482,
+358.03 EUR, ref 8862346e7486f94b66b130b5c36c2403e8decc349eaed4d0a52d4248a86fa57a.
+Clé collective 50850b228570fff259113b5abc2fe86e9b5d80111a902a62fbf42307fb565e38.
+Comparer seulement le numéro aurait rejeté cette correspondance.
+Les autres exemples conservent les Id, refs, clés, libellés et sommes dans findings.json.
+
+ODA : 25 pièces à total signé compatible sont indéterminées dans le snapshot
+initial à cause des signes mixtes, mais le consolidateur courant les résout déjà.
+Un vrai écart subsiste sur SIEGE / ODA012605000040 : Sage -59.55 EUR,
+Atlas Id 1711259 + 1711258 = 0.00 EUR, clé
+29eae3912fc7e337fb07cea49ceb2c4b577ccad9ff5a1935af38fd63c3422a76.
+Ce n'est pas une simple différence de nombre de lignes. La simulation par signe
+isole une correspondance possible mais laisse le reste à expliquer.
+accounting_oda.py fournit déjà un diagnostic individuel pour tiers Atlas vide/NA,
+avec unicité et signes ; ce diagnostic ne crée aucune autorisation automatique.
+
+ODG : ordre effectivement exécuté : R1 projet/exercice/tiers/libellé, puis R2
+projet/exercice/pièce/tiers, puis R3 projet/exercice/pièce sans imposer le tiers.
+À chaque niveau : groupe complet, puis individus à candidats réciproquement uniques.
+R1 rapproche 25 919 lignes Atlas, R2 179, R3 840 : 26 938 / 27 189 lignes,
+13 850 groupes, 251 lignes Atlas résiduelles. Aucune double affectation dans ce rejeu.
+Les risques sont signalés mais ne sont pas tous bloquants : 802 groupes ont des
+tiers différents, 55 mélangent les signes, 120 ont un total nul ; catégories cumulables.
+
+Sur les 251 résiduelles ODG : 88 n'ont pas de même pièce Sage, 96 ont une pièce
+déjà consommée par la cascade, 62 n'ont aucun groupe complet/individu compatible
+et unique après cascade, 5 ont une ambiguïté à au moins un niveau. Le total est
+251 ; les 7 traces AMBIGUOUS ne représentent que 5 lignes distinctes.
+Le seul partage d'un numéro ne suffit donc pas à garantir une capacité disponible.
+
+Exemple SIEGE / ODG0126031418 : Atlas Id 1666806 et deux écritures Sage totalisent
+chacun -77 766.21 EUR, avec tiers Atlas vide et Sage NA. Les clés des deux
+écritures sont distinctes selon leur libellé ; ne pas conclure sur la seule somme
+de pièce. Les preuves et états figurent dans audit.json et simulations.json.
+
+50 alias NAxxx -> xxx sont reconnus sous conditions et utilisés par 76 groupes.
+Supprimer cette normalisation retrouve deux Id Atlas (1902535, 1902536,
+19DDU0C126), mais change les affectations : une nouvelle ref Sage et neuf refs
+précédemment couvertes perdues. Ce n'est pas un gain net sûr. Ne pas désactiver
+globalement NA ; examiner plutôt les conflits entre clés brutes/normalisées et
+la priorité de la pièce exacte avant consommation R1, puis simuler leur effet global.
+
+4. Critères supplémentaires simulés, sans activation
+--------------------------------------------------
+Base : résiduels après consolidateur collectif courant et cascade ODG ; les preuves
+AUTO ciblées sont réservées. Les gains sont des groupes candidats, pas des
+validations ni une preuve de ventilation individuelle.
+
+Critère                                  Groupes candidats supplémentaires
+Pièce exacte + somme signée               5 ODS
+BAP exact + tiers + somme signée          0
+Tiers + libellé + signe                   1 ODA + 1 ODG
+Tiers + libellé + signe + mois            2 ODS + 1 ODA + 1 ODG
+Même critère, ponctuation neutralisée     3 ODS + 1 ODA + 1 ODG
+
+Les simulations se recouvrent : leur union comprend 8 refs Sage distinctes,
+6 ODS, 1 ODA et 1 ODG. Ne pas additionner les lignes du tableau.
+Aucun groupe candidat de ces simulations n'a de divergence de date ou de tiers,
+de signe mixte, de total nul ou de doublon d'affectation dans sa propre simulation.
+L'union concerne également 8 Id Atlas distincts ; aucune revendication Sage
+ou Atlas concurrente entre variantes n'a été détectée (findings.json).
+Une partition par signe peut laisser un résiduel légitime à expliquer : elle ne
+doit pas supprimer les autres écritures ni autoriser une compensation cachée.
+Le détail des critères et des Id/refs est livré dans candidate_simulations.json.
+
+Décisions proposées : étudier d'abord le recours ODS sur pièce exacte, date,
+tiers et montant signé ; puis le mois/signe et la ponctuation comme indices
+supplémentaires. Garder les contrôles d'unicité sur les populations complètes,
+les réservations et les capacités collectives avant toute autorisation AUTO.
+Le BAP exact n'apporte ici aucun gain résiduel mesuré.
+Toute évolution du moteur, de ses seuils ou de la normalisation NA attend
+la validation de ces cas et de leurs effets, conformément au prompt.
+
+5. Présentation Django et effets de bord
+--------------------------------------
+global_views.with_piece_type fusionnait explicitement les types stockés ODS,
+ODG et MIXTE sous ODS/ODG. Il réutilise maintenant le type de cadrage stocké,
+ou la politique explicite de cascade ODG. Une synthèse de lecture affiche les
+compteurs, montants et taux séparés. Les libellés des listes et fiches suivent
+le type connu. Les groupes mixtes ou sans type fiable restent distincts.
+
+Le taux de cette synthèse n'est pas le taux par pièce du tableau d'audit :
+numérateur = contrôles EQUILIBRE sans proposition en attente ; dénominateur =
+contrôles non EXCLU après les mêmes filtres, y compris les indéterminés.
+Les montants viennent des projections AccountingGroup, sur le même périmètre.
+Une somme dont une valeur manque reste inconnue, plutôt que d'afficher un faux zéro.
+Les liens conservent projet, département, pôle, origine, recherche et autres filtres,
+remettent seulement la pagination à 1 et filtrent le type choisi. Le portefeuille
+reste imposé côté serveur. Les anciens favoris ODS/ODG restent compatibles.
+
+Recette sur la campagne réelle du 15 novembre, projet 21GDH0C007, en lecture seule :
+ancienne ligne commune : 5 contrôles, Atlas 77.27 EUR, Sage 78.02 EUR.
+ODS : 3 contrôles, 76.52 / 76.52 EUR, 3/3 équilibrés ;
+ODG : 2 contrôles, 0.75 / 1.50 EUR, 1/2 équilibré.
+Sommes inchangées ; ancien taux combiné recomposé = 4/5 = 80 %, contre 100 %
+et 50 % séparément. La moyenne simple des taux séparés serait incorrecte.
+Rendu HTML et chacun des liens séparés vérifiés, statut HTTP 200.
+
+La base historique comporte aussi 1 067 projections de type ODS/ODG non ventilées.
+Leur clé composite seule ne permet pas de choisir le type. Elles restent explicites.
+Une reclassification historique à partir des inventaires ou une reconstruction
+des projections doit être validée avant migration, modification du worker ou
+réimport. Aucune de ces opérations n'a été réalisée sur la base existante.
+
+Recette d'un nouvel export/import synthétique contenant les deux types :
+ODS 25 EUR et ODG -890 EUR distincts, mêmes résultats financiers et historique
+précédent inchangé. Le cas d'un numéro partagé avec types stockés distincts,
+les inconnus, les mixtes, les exclusions, les liens, l'absence de double comptage
+et l'accès hors portefeuille sont couverts par les tests.
+
+Vérifications Django : 81 tests réussis (53 tests ciblés et 28 de navigation/UI),
+avec contrôles comptables, ODG, libellés ODS, départements/pôles, pagination,
+validations et corrections.
+Sur 1 000 contrôles, le test de filtre reste à 12 requêtes, sans N+1.
+
+Fichiers applicatifs modifiés :
+app-suivi-reconciliation/reconciliation/global_views.py
+app-suivi-reconciliation/templates/reconciliation/global_controls.html
+app-suivi-reconciliation/templates/reconciliation/global_control_detail.html
+app-suivi-reconciliation/templates/reconciliation/accounting_detail.html
+app-suivi-reconciliation/reconciliation/test_ods_bap_filters.py
+examples/ods_bap_filters_fixture.py (fixture de test, option --with-ods).
+
+Reproductibilité et pièces jointes locales
+-----------------------------------------
+Depuis la racine, avec l'interpréteur .venv/Scripts/python.exe :
+python -m examples.audit_piece_types --output .work_app/audit-pieces
+python -m examples.audit_piece_sources
+python -m examples.audit_piece_candidates
+python -m examples.audit_piece_findings
+
+Les sorties sont séparées des sources et du JSONL d'import, dans
+.work_app/audit-pieces/ : audit.json, source_checks.json, worker_replay.json,
+simulations.json, candidate_simulations.json, findings.json, rounding_checks.json,
+historical_checks.json et historical-summary.html. Le cache local n'est pas une
+nouvelle campagne et ne doit pas être importé. Les fichiers d'entrée n'ont pas
+été remplacés.
+
+Tests, depuis la racine :
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py test
+reconciliation.test_ods_bap_filters reconciliation.test_departments
+reconciliation.test_accounting reconciliation.test_accounting_ux
+reconciliation.test_ods_labels reconciliation.test_odg
+--settings=config.import_test_settings --noinput
+
+Même commande avec reconciliation.test_journey reconciliation.test_ui :
+28 tests supplémentaires réussis.

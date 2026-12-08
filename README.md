@@ -44,8 +44,11 @@ Les tentatives sont écrites progressivement dans un fichier `.tentatives.jsonl`
 adjacent, en mode compact par défaut (`--trace-mode detailed` pour le détail).
 Le moteur préfiltre désormais Sage sur les blocs projet/tiers/BAP recherchés par
 Atlas avant agrégation, en conservant les positions et identifiants Sage d'origine.
-L'option `--review-output "output/propositions.jsonl"` produit une campagne JSONL v2 :
-inventaire Atlas complet, groupes, lignes Atlas rapprochées et preuves SAGE.
+L'option `--review-output "output/propositions.jsonl"` produit le JSONL v3 requis :
+inventaires Atlas/SAGE complets, plans de groupes ODG v1, propositions et preuves.
+Les anciens fichiers doivent être régénérés depuis les extractions. Le
+[contrat des groupes ODG](docs/contrat_groupes_odg_jsonl.md) décrit le parcours
+unique d'import et la mise en service sur une base neuve.
 `--campaign-name "Septembre 2026"` nomme la campagne ; `--campaign-scope "atlas-complet"`
 identifie le périmètre cumulatif stable. Voir le [guide des campagnes](docs/campagnes_rapprochement.md)
 pour la comparaison, les absences, le report des validations et les limites de volumétrie.

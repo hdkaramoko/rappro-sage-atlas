@@ -34,7 +34,7 @@ class AutomaticTests(CampaignTests):
             {"Numéro pièce": "D", "Date comptable": "2026-01-01"},
             {"Numéro pièce": "OTHER", "Date comptable": "2026-01-01"}]}])
         self.assertEqual(LineReview.objects.get().version, 0)
-        self.assertIn("preuve individuelle", " ".join(campaign.reviews.get().reasons))
+        self.assertIn("non unique", " ".join(campaign.reviews.get().reasons))
 
     def test_unsafe_status_never_validates(self):
         for status in ("AMBIGUOUS", "UNMATCHED"):
@@ -89,6 +89,7 @@ class AutomaticTests(CampaignTests):
         control = snapshot(control_identity(entries[0], sage=True), [], entries, amount_field=field)
         path = self.bundle(inventory=inventories, proposals=payloads)
         records = [json.loads(text) for text in path.read_text(encoding="utf-8").splitlines()]
+        records = [r for r in records if r.get("type") not in ("sage_inventory", "control", "odg_plan")]
         records[0].update(schema_version=3, controls_available=True, amount_field=field,
                           sage_amount_currency="EUR", tolerance="0.01")
         from reconciliation_contract.sage_inventory import CAPABILITY, exclusion_policy, inventory_record
@@ -161,11 +162,11 @@ class AutomaticTests(CampaignTests):
                 campaign = self.v3_automatic("MATCH_WITHOUT_LABEL", variant=variant)
                 self.assertFalse(campaign.reviews.filter(decision__current=True, decision__state="VALIDATED").exists())
 
-    def test_legacy_fuzzy_without_full_inventory_stays_manual(self):
-        """Un ancien contrat sans identité traçable ne reçoit aucune nouvelle AUTO fuzzy."""
+    def test_incomplete_structured_fuzzy_proof_stays_manual(self):
+        """Le nouveau contrat ne rend pas une preuve structurée incomplète admissible."""
         campaign = self.automatic(rule="MATCH_FUZZY_REVIEW")
         self.assertEqual(LineReview.objects.get().version, 0)
-        self.assertIn("inventaires complets", " ".join(campaign.reviews.get().reasons))
+        self.assertIn("incomplète", " ".join(campaign.reviews.get().reasons))
 
     def test_fuzzy_active_manual_reservation_blocks_auto(self):
         """Une réservation manuelle active empêche AUTO de recréer une contribution Sage.

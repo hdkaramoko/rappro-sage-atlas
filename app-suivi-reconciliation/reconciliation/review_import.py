@@ -2,7 +2,6 @@
 
 import json
 from decimal import Decimal
-from itertools import chain
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -96,43 +95,21 @@ def import_bundle(path, *, job=None, progress=None):
     import hashlib
     from pathlib import Path
     path = Path(path) if isinstance(path, (str, bytes)) else path
+    with path.open(encoding="utf-8") as source:
+        first = source.readline()
+        if not first:
+            raise ValidationError("Fichier vide")
+        header = json.loads(first)
+        from .sage_import import validate_capabilities
+        validate_capabilities(header)
     with path.open("rb") as source:
         file_hash = hashlib.file_digest(source, "sha256").hexdigest()
     existing = Campaign.objects.filter(file_hash=file_hash).first()
     if existing:
         return existing.reviews.count()
     with path.open(encoding="utf-8") as stream:
-        first = stream.readline()
-        if not first:
-            raise ValidationError("Fichier vide")
-        header = json.loads(first)
-        if header.get("type") == "campaign":
-            from .campaigns import import_campaign
-
-            count = import_campaign(header, stream, job=job, progress=progress)
-            Campaign.objects.filter(is_current=True).update(file_hash=file_hash)
-            return count
-        if Campaign.objects.exists():
-            raise ValidationError(
-                "Une campagne avec inventaire (format v2) est requise. Relancez le moteur."
-            )
-        count, complete, seen = 0, False, set()
-        for number, payload in enumerate(chain([header], (json.loads(text) for text in stream)), 1):
-            if complete:
-                raise ValidationError("Données après la fin du fichier")
-            if "complete" in payload:
-                if payload["complete"] != count:
-                    raise ValidationError("Nombre de groupes incohérent")
-                complete = True
-            else:
-                if payload.get("schema_version") != 1:
-                    raise ValidationError(
-                        "Le format v2 nécessite un en-tête de campagne et un inventaire."
-                    )
-                upsert_group(payload, number, seen)
-                count += 1
-        if not complete:
-            raise ValidationError(
-                "Import interrompu : marqueur de fin absent ; aucune modification appliquée"
-            )
+        header = json.loads(stream.readline())
+        from .campaigns import import_campaign
+        count = import_campaign(header, stream, job=job, progress=progress)
+        Campaign.objects.filter(is_current=True).update(file_hash=file_hash)
         return count

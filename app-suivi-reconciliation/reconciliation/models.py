@@ -389,6 +389,7 @@ class CampaignInventory(models.Model):
             )
         ]
         indexes = [models.Index(fields=("campaign", "change")),
+                   models.Index(fields=("campaign", "project_code", "present"), name="atlas_campaign_project_idx"),
                    models.Index(fields=("campaign", "ods_scope"), name="atlas_campaign_ods_idx"),
                    models.Index(fields=("campaign", "control_key", "sage_missing_mask"), name="atlas_missing_sage_idx")]
 
@@ -656,6 +657,17 @@ class ManualAllocation(models.Model):
     class Meta:
         """Une écriture entière ne peut être réservée qu'une fois à l'état actif."""
         constraints = [models.UniqueConstraint(fields=("entry",), condition=Q(active=True), name="one_active_manual_entry")]
+
+
+class CampaignOdgPlan(models.Model):
+    """Composition initiale signée, distincte des contrôles effectifs révisables."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="odg_plans")
+    project_code = models.CharField(max_length=100)
+    data = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_odg_plan_project")]
 
 
 class CampaignAction(models.Model):

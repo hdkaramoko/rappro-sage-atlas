@@ -31,15 +31,14 @@ def with_piece_type(rows):
     """Annote le type des contrôles autorisés, sans recalcul ni écriture.
 
     Réutilise la projection de cadrage si disponible ; le JSON est le repli des
-    anciens contrôles. Les groupes composites conservent le libellé ODS/ODG.
+    anciens contrôles. Une cascade ODG est explicitement typée ODG. Les groupes
+    historiques sans type fiable restent ODS/ODG ; les mixtes restent distincts.
     """
-    fallback = Case(When(result__odg__policy="odg-accounted-cascade-v1", then=Value("ODS/ODG")),
+    fallback = Case(When(result__odg__policy="odg-accounted-cascade-v1", then=Value("ODG")),
         When(result__identity__strategy="ODS_ODG_BY_GROUP", then=Value("ODS/ODG")),
         default=Coalesce(NullIf(Upper(Substr(KeyTextTransform.from_lookup("result__identity__parts__2"), 1, 3)), Value("")), Value("NA")),
         output_field=CharField())
-    return rows.annotate(filter_piece_type=Case(
-        When(accounting__piece_type__in=["ODS", "ODG", "ODS/ODG", "MIXTE"], then=Value("ODS/ODG")),
-        default=Coalesce(F("accounting__piece_type"), fallback), output_field=CharField()))
+    return rows.annotate(filter_piece_type=Coalesce(NullIf(F("accounting__piece_type"), Value("")), fallback))
 
 
 def control_workspace(request):
@@ -67,11 +66,15 @@ def control_workspace(request):
         Q(odg_retired__isnull=True) | Q(odg_retired=False))
     projects = list(rows.order_by("project_code").values_list("project_code", flat=True).distinct())
     kinds = list(with_piece_type(rows).order_by("filter_piece_type").values_list("filter_piece_type", flat=True).distinct())
-    chosen_types = selections(request.GET, "piece_type", kinds)
+    # Les anciens favoris ODS/ODG continuent de sélectionner les deux types.
+    chosen_types = selections(request.GET, "piece_type", list(dict.fromkeys([*kinds, "ODS/ODG"])))
     from .organization_cascade import cascade_filters
     rows, organization_menus, organization_context = cascade_filters(rows, campaign, request, projects)
     if chosen_types:
-        rows = with_piece_type(rows).filter(filter_piece_type__in=chosen_types)
+        selected_types = list(chosen_types)
+        if "ODS/ODG" in selected_types and request.GET.get("piece_type_exact") != "1":
+            selected_types.extend(["ODS", "ODG"])
+        rows = with_piece_type(rows).filter(filter_piece_type__in=selected_types)
     states = [("EQUILIBRE", "Équilibré"), ("ECART", "Écart"), ("INDETERMINE", "À revoir"), ("EXCLU", "Exclu")]
     legacy = {"ANOMALY": ["ECART", "INDETERMINE"], "RECONCILED": ["EQUILIBRE"], "EXCLUDED": ["EXCLU"]}
     chosen = selections(request.GET, "control_state", [key for key, _ in states] + list(legacy), ("ECART", "INDETERMINE"))
@@ -126,7 +129,7 @@ def control_workspace(request):
     rows = rows.order_by("project_code", "pk")
     page = Paginator(rows.values_list("pk", flat=True), 50).get_page(request.GET.get("page"))
     identifiers = list(page.object_list)
-    controls = {row.pk: row for row in global_controls_for(request.user).filter(pk__in=identifiers)}
+    controls = {row.pk: row for row in with_piece_type(global_controls_for(request.user).filter(pk__in=identifiers))}
     page.object_list = [controls[pk] for pk in identifiers if pk in controls]
     return render(request, "reconciliation/global_controls.html", {"active_view": "controls", "control_channel": "financial", "campaign": campaign,
         **organization_context, **column_context(request, column_states), "origin_shortcuts": shortcuts,
@@ -153,7 +156,7 @@ def global_control_detail(request, pk):
     Le diagnostic ODA préparé est joint en lecture seule, sans ajouter de décision.
     Les défauts source sont détaillés sur la page Atlas bornée, avec lien de recherche.
     """
-    control = get_object_or_404(global_controls_for(request.user).select_related("accounting"), pk=pk)
+    control = get_object_or_404(with_piece_type(global_controls_for(request.user)).select_related("accounting"), pk=pk)
     assigned = ManualAllocation.objects.filter(entry__campaign=control.campaign, entry__control_key=control.key,
         active=True, link__active=True).values("link__inventory_id")
     related = ReviewControlContext.objects.filter(campaign=control.campaign, project_code=control.project_code,

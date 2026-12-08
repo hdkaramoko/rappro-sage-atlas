@@ -55,6 +55,8 @@ class CancelLinkForm(BusinessActionForm):
 
 class IncompleteWorkflowForm(BusinessActionForm):
     """Correction envisagée uniquement : sa validation ne persiste aucune donnée."""
+    comment = forms.CharField(label="Commentaire", required=False, max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2, "aria-describedby": "workflow-comment-help"}))
     apply_correction = forms.BooleanField(label="Corriger le montant pour ce rapprochement", required=False)
     corrected_amount = forms.DecimalField(label="Montant corrigé (€)", max_digits=18,
         decimal_places=2, localize=True, required=False)

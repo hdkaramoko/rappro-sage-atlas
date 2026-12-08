@@ -22,7 +22,7 @@
 <button type="submit" class="button ghost" name="action" value="workflow_preview">Actualiser l’aperçu</button>
 <button type="button" class="button ghost" data-workflow-cancel-draft>Annuler la correction envisagée</button>
 </fieldset>
-<div class="field">{{ workflow_form.comment.label_tag }}{{ workflow_form.comment }}{{ workflow_form.comment.errors }}<small>Expliquez le rapprochement manuel pour le confirmer.</small></div>
+<div class="field">{{ workflow_form.comment.label_tag }}<small id="workflow-comment-help">Expliquez le rapprochement manuel pour le confirmer.</small>{{ workflow_form.comment }}{{ workflow_form.comment.errors }}</div>
 {% if requires_replace %}<p class="workflow-check">{{ workflow_form.replace_existing }} {{ workflow_form.replace_existing.label_tag }}</p>{% endif %}
 <p>La confirmation revérifie les droits, versions, montants, affectations et capacités disponibles. Une erreur annule également la correction envisagée.</p>
 <button name="action" value="workflow_confirm"{% if not preview.within_tolerance %} disabled{% endif %}>Confirmer définitivement le rapprochement</button>

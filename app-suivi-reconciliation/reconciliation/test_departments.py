@@ -112,7 +112,11 @@ class DepartmentTests(TestCase):
         self.assertEqual(self.response("accounting", department="__NO_DEPARTMENT__").context["page"].paginator.count, 1)
         self.assertEqual(self.response("controls", department=["SANTE", "__NO_DEPARTMENT__"]).context["page"].paginator.count, 7)
         self.assertEqual(self.response("controls", department="SANTE", piece_type="ODS/ODG", origin="both").context["page"].paginator.count, 1)
-        self.assertEqual(self.response("controls", department="SANTE", q="UNASSIGNED").context["page"].paginator.count, 0)
+        searched = self.response("controls", department="SANTE", q="UNASSIGNED")
+        self.assertEqual(searched.context["page"].paginator.count, 1)
+        menus = {menu["name"]: menu["selected"] for menu in searched.context["filter_menus"]}
+        self.assertEqual(menus["project"], ["UNASSIGNED"])
+        self.assertEqual(menus["department"], ["__NO_DEPARTMENT__"])
 
     def test_history_import_idempotence_and_legacy(self):
         """Changer le département en N+1 ne change ni N, ni ses sources, ni les décisions."""

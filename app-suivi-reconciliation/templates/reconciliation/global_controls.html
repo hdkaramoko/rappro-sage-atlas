@@ -12,7 +12,7 @@
 {% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
 <div class="field search-field"><label for="global-search">Projet, pièce ou tiers ODS/ODG</label><input id="global-search" name="q" value="{{ search }}"></div>
 </div>
-<div class="workspace-filter-footer"><div class="filter-actions"><button type="submit">Appliquer</button><a class="reset-link" href="{% url 'reconciliation:reviews' %}?view=controls">Réinitialiser</a></div></div>
+<div class="workspace-filter-footer"><div class="filter-actions"><button type="submit">Appliquer</button><a class="reset-link" href="{% url 'reconciliation:reviews' %}?view=controls&amp;department=&amp;project=">Réinitialiser</a></div></div>
 </form>{% include "components/organization_cascade.html" %}</div>
 {% include "components/origin_shortcuts.html" %}{% include "components/column_filter_status.html" %}
 <p><strong>{{ page.paginator.count }}</strong> contrôles</p>

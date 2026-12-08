@@ -8,8 +8,12 @@ import pandas as pd
 from reconciliation.main import main
 
 
-def generate(folder):
-    """Écrit deux propositions distinctes partageant une pièce et un existant Atlas."""
+def generate(folder, *, lot1=False):
+    """Écrit des sources fictives et leur JSONL dans `folder` (chemin).
+
+    L'inventaire Sage complet est désormais requis dans tous les cas.
+    `lot1` reste accepté par les appels de fixtures existants. Retourne le code CLI.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     atlas = []
@@ -69,4 +73,4 @@ def generate(folder):
 
 
 if __name__ == "__main__":
-    raise SystemExit(generate(sys.argv[1]))
+    raise SystemExit(generate(sys.argv[1], lot1="--lot1" in sys.argv[2:]))

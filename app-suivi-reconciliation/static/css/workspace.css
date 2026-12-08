@@ -185,5 +185,192 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .badge.decision-status {font-size:14px;padding:10px 16px;border:1px solid currentColor;white-space:normal}
 .badge.decision-status.success {border-color:#b8dec9;background:#e8f5ee;color:#18714f}
 .badge.decision-status svg {width:19px;height:19px}
+.piece-comparison {margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.piece-comparison summary {cursor:pointer;color:var(--blue);font-size:13px;font-weight:650;padding:5px 0}
+.piece-comparison summary:focus-visible {outline:3px solid #93b4ff;outline-offset:3px;border-radius:4px}
+.piece-comparison .table-scroll {margin-top:12px}.piece-comparison caption {text-align:left;padding:8px 0;font-size:11px}
 @media(max-width:1200px){.multiple-table {table-layout:auto}.multiple-table.atlas-composition {min-width:860px}.multiple-table.sage-entries {min-width:660px}.multiple-table .multiple-label {min-width:180px;max-width:380px}}
 @media(max-width:760px){.multiple-summary {grid-template-columns:1fr}.multiple-summary dd {font-size:20px}}
+
+/* Les filtres s'adaptent à la largeur disponible, y compris sidebar repliée. */
+.journey-tabs {display:flex;gap:12px;margin:18px 0;border-bottom:1px solid var(--line)}
+.journey-tabs a {padding:12px;text-decoration:none;border-bottom:3px solid transparent}
+.journey-tabs a[aria-current] {border-color:var(--blue);font-weight:700}
+.multi-filter {position:relative;min-width:140px}
+.multi-filter summary,.revision-panel>summary {cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:8px}
+.multi-filter summary span {display:block;font-size:12px;color:var(--muted)}
+.multi-filter fieldset {position:absolute;top:100%;left:0;z-index:12;background:white;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:240px;max-height:300px;overflow:auto;box-shadow:0 6px 18px #0002}
+.multi-filter label {display:flex;gap:8px;align-items:center;padding:7px 4px;font-weight:400}
+.multi-filter input[type=checkbox] {width:auto;margin:0}
+.multi-filter summary:focus-visible,.revision-panel>summary:focus-visible {outline:3px solid #93b4ff;outline-offset:2px}
+.revision-panel {margin:18px 0}.revision-panel>summary {font-weight:600}.revision-panel>form {padding:16px 0}
+.review-filter-layout {container-type:inline-size}
+.review-filter-layout .workspace-filters {display:block;min-width:0;max-width:100%;padding:16px;box-shadow:none}
+.workspace-filter-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.workspace-filter-fields>.multi-filter,.workspace-filter-fields>.field {min-width:0;max-width:100%}
+.workspace-filter-fields>.search-field {grid-column:1/-1}
+.workspace-filter-fields input {min-width:0}
+.workspace-filter-fields summary {overflow-wrap:anywhere}
+.workspace-filter-fields>.multi-filter>summary {padding:10px 8px;font-size:12px}
+.workspace-filter-fields .multi-filter fieldset {margin:0;min-width:0;width:min(280px,calc(100cqi - 34px));max-width:calc(100cqi - 34px)}
+.workspace-filter-fields .multi-filter label {overflow-wrap:anywhere}
+.workspace-filter-fields .multi-filter input[type=checkbox] {flex:0 0 auto}
+.workspace-filter-footer {display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;border-top:1px solid #edf0f5;margin-top:12px;padding-top:12px}
+.workspace-filter-footer>.page-size-filter {width:auto;flex:0 1 6rem;min-width:0;margin-right:auto}
+.workspace-filters .workspace-filter-footer>.filter-actions {border:0;padding:0;align-items:center;gap:18px;flex-wrap:wrap;min-width:0}
+/* Six menus de même proportion ; la recherche conserve trois parts sur desktop. */
+@container (min-width:1000px) {
+  .workspace-filter-fields {grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,3fr)}
+  .workspace-filter-fields>.search-field {grid-column:auto}
+}
+@container (min-width:701px) and (max-width:999px) {
+  .workspace-filter-fields>.multi-filter:nth-of-type(3n) fieldset {left:auto;right:0}
+}
+@container (max-width:700px) {
+  .workspace-filter-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .workspace-filter-fields>.multi-filter:nth-of-type(2n) fieldset {left:auto;right:0}
+}
+@container (max-width:400px) {
+  .workspace-filter-fields {grid-template-columns:minmax(0,1fr)}
+  .workspace-filter-fields>.multi-filter:nth-of-type(n) fieldset {left:0;right:auto}
+  .workspace-filter-footer,.workspace-filters .workspace-filter-footer>.filter-actions {justify-content:flex-start}
+  .workspace-filter-footer>.filter-actions {flex:1 1 100%}
+}
+
+/* Fiches de contrôle : espacement explicite et textes source contenus dans la carte. */
+.control-detail-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:22px;min-width:0}
+.control-detail-stack>.card,.control-detail-stack>.revision-panel,.control-detail-stack>.page-heading {margin:0}
+.control-detail-stack .card {min-width:0;background:var(--surface)}
+.control-detail-stack h2 {margin-top:0}
+.control-detail-stack .summary-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.control-detail-stack .summary-grid>div,.control-detail-stack .page-heading>div {min-width:0}
+.control-detail-stack dd,.control-detail-stack p,.control-detail-stack li,.control-detail-stack h1,
+.control-detail-stack td,.control-detail-stack .notice {overflow-wrap:anywhere;white-space:normal}
+.control-detail-stack dd {margin-left:0}
+.source-identity {padding-bottom:20px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+.consultation-panel {margin-top:22px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.consultation-panel>summary,.inventory-page>.revision-panel>summary {display:flex;align-items:center;gap:10px;cursor:pointer;padding:14px;list-style:none;font-weight:650}
+.consultation-panel>summary::-webkit-details-marker,.inventory-page>.revision-panel>summary::-webkit-details-marker {display:none}
+.consultation-panel>summary::before,.inventory-page>.revision-panel>summary::before {content:'›';font-size:22px;line-height:1;transition:transform .15s}
+.consultation-panel[open]>summary::before,.inventory-page>.revision-panel[open]>summary::before {transform:rotate(90deg)}
+.consultation-panel>summary:focus-visible {outline:3px solid #93b4ff;outline-offset:3px}
+.disclosure-body {padding:0 18px 14px 40px}
+.inventory-page>.revision-panel {padding:18px}
+.business-mode-tabs {display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin:18px 0 10px}
+.business-mode-tabs a {flex:1;padding:12px 16px;text-align:center;border-radius:7px;text-decoration:none;font-weight:650}
+.business-mode-tabs a[aria-current],.business-mode-tabs a[aria-selected=true] {background:var(--blue);color:white}
+.business-mode-panel[hidden] {display:none!important}
+.business-mode-panel {min-width:0;padding-top:12px}
+.business-mode-panel .filter-bar {flex-wrap:wrap}
+.business-mode-panel .filter-bar>p {flex:1 1 180px;min-width:0}
+.business-mode-panel .field {margin:16px 0}
+.business-mode-panel form+form {margin-top:16px}
+.business-mode-panel .errorlist {color:var(--danger)}
+.mode-help {color:var(--muted);font-size:13px}
+.atlas-lines-table {min-width:560px;table-layout:fixed;width:100%}
+.atlas-lines-table td {vertical-align:top}
+.business-events {list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.business-events>li {padding:0 0 16px 16px;border-left:3px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+.business-events>li:last-child {border-bottom:0;padding-bottom:0}
+.business-events p {margin:6px 0}
+.filter-hint {display:block;color:var(--muted);font-size:11px}
+@media(max-width:700px) {
+  .control-detail-stack {gap:18px}
+  .control-detail-stack .summary-grid {grid-template-columns:minmax(0,1fr)}
+  .business-mode-tabs {flex-direction:column}
+  .inventory-page>.revision-panel {padding:14px}
+}
+@media(prefers-reduced-motion:reduce) {.consultation-panel>summary::before,.inventory-page>.revision-panel>summary::before {transition:none}}
+
+/* Cadrage autonome : chiffres essentiels et details accessibles. */
+.accounting-kpis {display:flex;flex-wrap:wrap;gap:16px;margin:18px 0}
+.accounting-kpis .card {display:flex;gap:12px;align-items:center;flex:1;min-width:180px}
+.accounting-kpis strong {font-size:24px}
+.accounting-filters {flex-wrap:wrap}
+.accounting-filters .field {flex:1;min-width:180px}
+.accounting-table {width:100%}
+.accounting-table .numeric {text-align:right;font-variant-numeric:tabular-nums}
+.accounting-table td:first-child {max-width:340px;overflow-wrap:anywhere;white-space:normal}
+.accounting-table .accounting-totals th,.accounting-table .accounting-totals td {background:#edf2fa;color:#253650;font-weight:650;border-bottom:1px solid #c8d3e8;vertical-align:top}
+.accounting-table .accounting-totals th {position:static;white-space:normal;text-transform:none;letter-spacing:normal;font-size:12px;min-width:175px}
+.accounting-table .accounting-totals .cell-sub {font-weight:400;color:#475467;white-space:normal}
+.accounting-table tbody tr.accounting-totals:hover td {background:#edf2fa}
+.accounting-table .accounting-secondary {display:table-cell}
+.accounting-table-scroll:focus-visible {outline:3px solid #4268bd;outline-offset:-3px}
+.accounting-detail .badge {white-space:normal}
+.accounting-table-filter {display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.accounting-table-filter .field {min-width:190px}
+.accounting-detail dl {margin:0;min-width:0}
+.accounting-detail dt {font-size:12px;color:var(--muted)}
+/* Le dl global de l'application est en colonnes : ici chaque valeur reste sous son libellé. */
+.accounting-financial-summary {display:grid;gap:14px;margin:16px 0}
+.accounting-financial-summary dl {display:block;margin:0;min-width:0}
+.accounting-financial-summary dt,.accounting-financial-summary dd {padding:0;margin:0;text-align:left;overflow-wrap:anywhere}
+.accounting-reference-grid,.accounting-result-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.accounting-metric-card {padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.accounting-reference-grid .accounting-metric-card {background:var(--bg)}
+.accounting-financial-summary .accounting-main-amount {margin-top:4px;font-size:clamp(22px,2.4vw,30px);font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums;white-space:normal}
+.accounting-financial-summary .accounting-breakdown {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.accounting-breakdown>div,.accounting-complementary>div {min-width:0}
+.accounting-breakdown dd {margin-top:3px;font-weight:650;font-variant-numeric:tabular-nums}
+.accounting-gap-card {border-color:#c8d3e8}
+.accounting-gap-card .badge {margin-top:10px}
+.accounting-financial-summary .accounting-complementary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:14px 0 0;border-top:1px solid var(--line)}
+.accounting-complementary dd {margin-top:4px;font-weight:650;font-variant-numeric:tabular-nums}
+.accounting-detail .accounting-summary-note {font-size:12px;color:var(--muted);margin:12px 0}
+#accounting-groups,#accounting-types {scroll-margin-top:24px}
+@media(max-width:1100px){.accounting-financial-summary .accounting-complementary {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.accounting-reference-grid,.accounting-result-grid {grid-template-columns:minmax(0,1fr)}.accounting-table-filter .field {width:100%}.accounting-metric-card {padding:14px}}
+@media(max-width:400px){.accounting-financial-summary .accounting-breakdown {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:850px){.accounting-secondary {display:none}.accounting-table {min-width:640px}.accounting-detail .page-heading {align-items:flex-start;flex-direction:column}}
+.work-table .sage-choice-cell{width:64px;text-align:center;vertical-align:middle;padding:6px}
+.sage-choice-target{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
+.work-table .sage-incomplete-row>td {background:#fff9eb}
+.sage-incomplete-label {color:#785500;white-space:normal}
+.sage-entry-reference {display:block;max-width:220px;white-space:normal;overflow-wrap:anywhere}
+.analysis-channels {display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 24px}
+.analysis-channels a {padding:10px 14px;border:1px solid var(--line);border-radius:8px;text-decoration:none;background:var(--surface)}
+.analysis-channels a[aria-current="page"] {background:#edf2ff;color:#1749b8;border-color:#b6c8f0;font-weight:650}
+.incomplete-projects-table td:first-child,.incomplete-lines-table td {white-space:normal;overflow-wrap:anywhere}
+.incomplete-lines-table {min-width:900px}
+.incomplete-lines-table td {max-width:310px}
+.incomplete-lines-table .numeric {white-space:nowrap}
+.incomplete-lines-table td:nth-child(2) {white-space:nowrap}
+.incomplete-lines-table tr[id],.incomplete-return-anchor {scroll-margin-top:70px}
+.incomplete-return-anchor {display:block}
+/* Sous-vues du contrôle : filtres sur toute la largeur, recherche plus généreuse. */
+.filter-bar.control-workspace-filters {display:block;min-width:0;max-width:100%;padding:16px;margin:16px 0;box-shadow:none}
+.control-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+.control-workspace-filters .workspace-filter-fields>.search-field {grid-column:span 2}
+.control-workspace-filters .workspace-filter-fields>.field input {width:100%;max-width:100%;box-sizing:border-box}
+.control-workspace-filters .workspace-filter-footer {justify-content:flex-end}
+@media(min-width:901px){.financial-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,2fr)}.financial-workspace-filters .workspace-filter-fields>.search-field {grid-column:auto}}
+.incomplete-projects-table {table-layout:fixed}
+.incomplete-projects-table th {white-space:normal;overflow-wrap:anywhere}
+.incomplete-projects-table th:first-child,.incomplete-projects-table td:first-child {width:55%;text-align:left}
+.incomplete-projects-table th:nth-child(2),.incomplete-projects-table td:nth-child(2) {width:25%;text-align:right;font-variant-numeric:tabular-nums}
+.incomplete-projects-table th:last-child,.incomplete-projects-table td:last-child {width:20%;text-align:left}
+@media(min-width:1200px){.incomplete-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,2fr)}.incomplete-workspace-filters .workspace-filter-fields>.search-field {grid-column:auto}}
+@media(max-width:900px){.control-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(2,minmax(0,1fr))}.control-workspace-filters .workspace-filter-fields>.search-field {grid-column:1/-1}}
+@media(max-width:540px){.control-workspace-filters .workspace-filter-fields {grid-template-columns:minmax(0,1fr)}.control-workspace-filters .workspace-filter-footer,.control-workspace-filters .filter-actions {justify-content:flex-start}.incomplete-projects-table {min-width:520px}}
+.sage-choice-target input.sage-choice{width:18px;height:18px;min-width:18px;min-height:18px;margin:0;padding:0;accent-color:var(--color-primary);cursor:pointer}
+.sage-choice-target input.sage-choice:focus-visible{outline:3px solid #2553e8;outline-offset:3px}
+.sage-choice-target input.sage-choice:disabled{opacity:.5;cursor:not-allowed}
+.bap-reference{overflow-wrap:anywhere;white-space:normal;max-width:240px}
+.atlas-lines-table,.sage-control-table{min-width:720px}
+.atlas-lines-table td,.sage-control-table td{overflow-wrap:anywhere;max-width:360px}
+#atlas-lines,#sage-lines{scroll-margin-top:24px}
+.bap-history {border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.bap-history h3 {font-size:13px;margin:0 0 10px;color:var(--text)}
+.bap-history-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:0}
+.bap-history-grid>div {min-width:0}.bap-history-grid dd {overflow-wrap:anywhere}
+.bap-history-grid dt {font-size:11px;color:var(--muted)}
+.work-table .bap-date-cell {font-size:11px;white-space:nowrap}
+@media(max-width:760px){.bap-history-grid {grid-template-columns:minmax(0,1fr)}}
+/* Confirmation d'abandon : dialog assure focus modal et fermeture par Échap. */
+.abandon-dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; padding: 1.5rem; border: 1px solid #d5dbe3; border-radius: 1rem; color: inherit; background: var(--surface, #fff); }
+.abandon-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.abandon-dialog form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.button.abandon-button { background: #b42318; border-color: #b42318; color: #fff; }
+.button.abandon-button:hover { background: #912018; }
+.button.abandon-button:disabled { opacity: .6; cursor: wait; }

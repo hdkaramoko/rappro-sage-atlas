@@ -7,15 +7,20 @@ des valeurs mutables de ReconciliationTransaction ou ReviewGroup.
 
 import hashlib
 import json
+import time
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
-from django.db.models import Subquery
+from django.db.models import Exists, OuterRef
 from reconciliation_contract.atlas_context import ATLAS_CONTEXT, context_number
+from reconciliation_contract.ods_party import POLICY as ODS_PARTY_POLICY, party_context
 
 from imports_app.services import build_business_key
+from imports_app.metrics import measured, phase
+from projects.models import Project
 
 from .models import (
     Campaign,
@@ -26,6 +31,7 @@ from .models import (
     ReviewEvent,
 )
 from .review import effective, is_current, signature, source_snapshot
+from .control_index import suspend_indexing
 
 INVENTORY = {
     "Code projet": "project_code",
@@ -37,8 +43,39 @@ INVENTORY = {
     "N° pièce SAGE": "sage_document_number",
     "Date comptable": "accounting_date",
 }
-LABELS = {value: key for key, value in {**INVENTORY, **ATLAS_CONTEXT}.items()}
+LABELS = {**{value: key for key, value in {**INVENTORY, **ATLAS_CONTEXT}.items()},
+          "sage_label": "Libellé SAGE dans Atlas"}
 BATCH_SIZE = 500
+
+
+def synchronize_inventory_projects(campaign, *, cache_limit=None):
+    """Complète Project depuis l'inventaire chargé et retourne le cache par code.
+
+    Lit uniquement les codes Atlas normalisés distincts, par lots bornés, puis
+    crée les absents avec le libellé de repli existant. Ne modifie ni projets
+    existants ni portefeuilles. L'appel appartient à la transaction d'import :
+    toute erreur ultérieure annule aussi ces créations. Une violation d'unicité
+    est propagée, sans ignorer d'autres erreurs SQLite ou PostgreSQL.
+    """
+    codes = campaign.inventory.filter(present=True).order_by("project_code").values_list(
+        "project_code", flat=True
+    ).distinct().iterator(chunk_size=BATCH_SIZE)
+    projects = {}
+    while batch := list(islice(codes, BATCH_SIZE)):
+        existing = Project.objects.in_bulk(batch, field_name="code")
+        missing = [code for code in batch if code not in existing]
+        if missing:
+            Project.objects.bulk_create(
+                [Project(code=code, label="Projet importé") for code in missing],
+                batch_size=BATCH_SIZE,
+            )
+            # Relire garantit des identités persistées sans dépendre du support
+            # de RETURNING par le moteur et évite les lectures par proposition.
+            existing.update(Project.objects.in_bulk(missing, field_name="code"))
+        if cache_limit and len(projects) + len(existing) > cache_limit:
+            projects.clear()
+        projects.update(existing)
+    return projects
 
 
 def json_data(value):
@@ -64,8 +101,16 @@ def stable_evidence(evidence):
     )
 
 
-def normalize_inventory(raw, *, extended=False):
-    """Schéma étroit : pas de création d'un objet ORM Atlas pour chaque ligne hors matching."""
+def normalize_inventory(raw, *, extended=False, ods_label_policy=None):
+    """Normalise la photographie Atlas sans créer de transaction hors matching.
+
+    Libellé SAGE est facultatif pour l'ancien format, obligatoire comme colonne
+    pour la nouvelle politique ODS (une valeur vide reste autorisée et signalée
+    dans le diagnostic). Les deux libellés sont séparés ; aucune source réécrite.
+    Retourne le dictionnaire canonique ; ValidationError si schéma incomplet.
+    Le BAP optionnel est conservé comme donnée de présentation, sans modifier
+    les clés de contrôle ni les montants comptables historiques.
+    """
     if not isinstance(raw, dict) or not set(INVENTORY).issubset(raw):
         raise ValidationError(
             "Inventaire incomplet : les huit champs sont obligatoires (valeurs nulles admises)."
@@ -83,6 +128,12 @@ def normalize_inventory(raw, *, extended=False):
         if not set(EXTRA_INVENTORY).issubset(raw):
             raise ValidationError("Inventaire v3 incomplet : tiers, libellé et devise requis")
         data.update({field: str(raw[column] or "") for column, field in EXTRA_INVENTORY.items()})
+        if ods_label_policy and "Libellé SAGE" not in raw:
+            raise ValidationError("Inventaire ODS incomplet : colonne Libellé SAGE requise")
+        if "Libellé SAGE" in raw:
+            data["sage_label"] = str(raw["Libellé SAGE"] or "")
+        if "N° BAP (SAGE)" in raw:
+            data["display_bap"] = str(raw["N° BAP (SAGE)"] or "").strip()
     for field in ("project_code", "source_id", "bap_status", "sage_document_number"):
         data[field] = str(data[field] or "").strip()
     data["project_code"] = data["project_code"].upper()
@@ -126,9 +177,17 @@ def inventory_key(data):
 
 
 def insert_inventory(campaign, rows):
-    """Insère un lot et conserve la clé de contrôle pour les recherches indexées."""
+    """Insère `rows`, lot de dictionnaires Atlas normalisés, dans `campaign`.
+
+    Compare les clés métier au précédent inventaire par une requête de lot,
+    puis insère les photographies et leurs clés standard/composites indexées.
+    La portée ODS sans libellé sert au contrôle d'unicité bilatérale du lot 1.
+    Retourne None ; ValidationError sur identité répétée annule l'import parent.
+    Matérialise aussi le diagnostic source des informations Sage manquantes.
+    """
     from reconciliation_contract import control_identity
     from reconciliation_contract import digest as control_digest
+    from reconciliation_contract.sage_inventory import ods_scope
 
     keys = [inventory_key(data) for data in rows]
     previous = {}
@@ -139,6 +198,7 @@ def insert_inventory(campaign, rows):
                 campaign_id=campaign.previous_id, business_key__in=keys
             )
         }
+    from .incomplete_accounting import missing_mask
     records = []
     for data, key in zip(rows, keys, strict=True):
         old = previous.get(key)
@@ -164,9 +224,11 @@ def insert_inventory(campaign, rows):
                 source_id=data["source_id"],
                 fiscal_year=data["fiscal_year"],
                 data=data,
+                sage_missing_mask=missing_mask(data, data["fiscal_year"]),
                 control_key=control_digest(control_identity(data))
                 if campaign.metadata.get("schema_version") == 3
                 else "",
+                ods_scope=ods_scope(data),
                 change=change,
                 differences=differences,
             )
@@ -209,12 +271,23 @@ def source_record(line):
 
 
 def decision_record(line):
-    """Photographie décision, auteur, origine, affectation et diagnostic multiple."""
+    """Photographie JSON de la décision, ses versions et références réelles.
+
+    `line` fournit sources et relations ; les montants EUR restent décimaux.
+    Inclut la correction et le lien manuel de campagne sans fabriquer de preuve
+    moteur. Lecture SQL éventuelle des allocations, aucun écrit.
+    """
+    from .business import manual_link_snapshot
     return json_data(
         {
+            "validation_source": line.validation_source,
+            "auto_validation_rule": line.auto_validation_rule,
             "state": line.state,
             "values": line.values,
             "manual_assignment": line.manual_assignment,
+            "automatic_assignment": line.automatic_assignment,
+            "adjustment_version": line.adjustment_version,
+            "inventory_link": manual_link_snapshot(line.inventory_link) if line.inventory_link_id else None,
             "multiple_context": line.multiple_context,
             "multiple_diagnostic": line.multiple_diagnostic,
             "comment": line.comment,
@@ -233,11 +306,21 @@ def decision_record(line):
 
 
 def save_decision_snapshot(line):
-    """Met à jour uniquement la photographie de la campagne de travail."""
+    """Met à jour le snapshot courant et son index de consultation dans la transaction métier.
+
+    Aucun état historique n'est rejoué. L'import suspend l'indexage unitaire et
+    extrait les contextes finaux en une passe avant publication.
+    """
     if line.campaign_id:
+        decision = decision_record(line)
         CampaignReview.objects.filter(campaign_id=line.campaign_id, line=line).update(
-            decision=decision_record(line)
+            decision=decision
         )
+        from .control_index import indexing_suspended, sync_review
+        if not indexing_suspended.get():
+            review = CampaignReview.objects.filter(campaign_id=line.campaign_id, line=line).select_related("project").first()
+            if review:
+                sync_review(review)
 
 
 def archive_legacy(scope):
@@ -293,45 +376,114 @@ def archive_legacy(scope):
     return campaign
 
 
-def add_absences(campaign):
+def add_absences(campaign, *, progress=None):
     """Conserve les lignes absentes comme observations historiques non présentes."""
     if not campaign.previous_id or not campaign.previous.inventory_complete:
         return
-    current_keys = campaign.inventory.filter(present=True).values("business_key")
-    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).exclude(
-        business_key__in=Subquery(current_keys)
-    )
+    progress = progress or (lambda *args, **kwargs: None)
+    started = time.monotonic()
+    progress("Recherche des observations absentes", 0)
+    current = campaign.inventory.filter(present=True, business_key=OuterRef("business_key"))
+    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
+        ~Exists(current)
+    ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
     batch = []
+    inserted = 0
+    first_batch = True
     for old in missing.iterator(chunk_size=BATCH_SIZE):
+        if first_batch:
+            progress("Observations absentes en cours", 0,
+                     first_batch_seconds=round(time.monotonic() - started, 3))
+            first_batch = False
         batch.append(
             CampaignInventory(
                 campaign=campaign,
-                business_key=old.business_key,
-                project_code=old.project_code,
-                source_id=old.source_id,
-                fiscal_year=old.fiscal_year,
-                data=old.data,
+                **old,
                 present=False,
                 change="ABSENT",
             )
         )
         if len(batch) == BATCH_SIZE:
             CampaignInventory.objects.bulk_create(batch, batch_size=BATCH_SIZE)
+            inserted += len(batch)
+            progress("Observations absentes en cours", inserted)
             batch = []
     if batch:
         CampaignInventory.objects.bulk_create(batch, batch_size=BATCH_SIZE)
+        inserted += len(batch)
+    progress("Observations absentes préparées", inserted,
+             seconds=round(time.monotonic() - started, 3))
 
 
-def import_campaign(header, stream, *, job=None, progress=None):
-    """Appelé dans la transaction import_bundle ; aucun état partiel n'est publié."""
+@party_context()
+@suspend_indexing()
+@measured("campaign_publication")
+def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
+    """Importe `header` et l'itérateur JSONL `stream` dans la transaction parente.
+
+    Exige le contrat v3 avec plans ODG v1. La capacité sage_inventory_v1
+    ajoute une photographie Sage par lots de 500 et une empreinte du flux
+    normalisé UTF-8 avant la fin de fichier. `job`/`progress` conservent le
+    suivi asynchrone existant. Retourne le nombre de propositions. Toute
+    ValidationError annule les écritures et conserve la publication précédente.
+    Initialise les contrôles globaux après les validations applicatives sans
+    modifier la cascade, les décisions historiques ou les sources Atlas.
+    Les projections Lot 2 sont d'abord invalidées, puis reprises après le calcul
+    initial uniquement sur sources identiques, uniques et capacités compatibles.
+    Sinon une proposition auditée attend confirmation. Les hooks ciblés sont
+    suspendus pendant les auto-validations initiales, avant le calcul initial.
+    La politique ods_label_policy exige Libellé SAGE pour les nouveaux flux ;
+    son absence conserve le contrat historique sans réécrire les campagnes.
+    La politique de seuil résiduel conserve les bases monétaires exactes en
+    preuves JSON séparées des projections comptables et les intègre au contexte
+    de fraîcheur des seuls recours. Une preuve incohérente annule l'import.
+    Prépare les agrégats après les décisions et reports, sauf dans la copie
+    privée SQLite qui les prépare après commit et statistiques, avant publication.
+    La maintenance directe est enregistrée après commit et disparaît sur rollback.
+    Les départements optionnels sont validés avant écriture et historisés par
+    lots sur la campagne, sans enrichir les sources ni les permissions.
+    Le pôle et sa source sont conservés dans la même photographie ; l'absence
+    historique de ces champs prend Hors DP sans rejouer les décisions.
+    L'historique BAP optionnel est stocké à part après l'inventaire : ses champs
+    ne déclenchent ni différences Atlas, ni invalidation des décisions reportées.
+    Après chargement de l'inventaire Atlas et avant les propositions, complète
+    le référentiel Project par lots ; toute erreur du flux annule ces créations.
+    """
     from .multiple_import import import_control_batch
     from .review_import import upsert_group
+    from .sage_import import insert_sage_batch, validate_capabilities
+
+    sage_enabled = validate_capabilities(header)
+    from reconciliation_contract.bap_history import POLICY as BAP_POLICY, bap_key
+    from .bap_history import insert_batch as insert_bap_batch
+    bap_enabled = header.get("bap_history_policy") is not None
+    if bap_enabled and (header["bap_history_policy"] != BAP_POLICY or header.get("schema_version") != 3):
+        raise ValidationError("Politique d'historique BAP non prise en charge")
+    from reconciliation_contract.departments import validate_departments
+    from .models import CampaignDepartment
+    try:
+        departments = validate_departments(header)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    stream_hash = hashlib.sha256()
+    stream_hash.update((json.dumps(header, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"))
 
     progress = progress or (lambda *args, **kwargs: None)
 
     if header.get("schema_version") not in (2, 3):
         raise ValidationError("Version de campagne non prise en charge")
     v3 = header["schema_version"] == 3
+    from reconciliation_contract import ODS_LABEL_POLICY
+    ods_label_policy = header.get("ods_label_policy")
+    if header.get("ods_party_policy") not in (None, ODS_PARTY_POLICY) or header.get("ods_party_policy") and not v3:
+        raise ValidationError("Politique de tiers absents ODS/ODG non prise en charge")
+    if ods_label_policy not in (None, ODS_LABEL_POLICY) or ods_label_policy and not v3:
+        raise ValidationError("Politique de libellé ODS non prise en charge")
+    piece_mode = header.get("piece_coherence_mode", "DIAGNOSTIC")
+    if piece_mode not in ("DIAGNOSTIC", "ACTIVE"):
+        raise ValidationError("Mode de cohérence SAGE inconnu")
+    if piece_mode == "ACTIVE" and not v3:
+        raise ValidationError("L'activation collective exige une campagne v3")
     if v3:
         from .multiple_import import validate_header
 
@@ -359,7 +511,7 @@ def import_campaign(header, stream, *, job=None, progress=None):
     previous = Campaign.objects.filter(scope=scope, fiscal_year=year).first()
     if previous is None and active and not active.inventory_complete:
         previous = active  # Reprise du travail antérieur, sans comparaison d'inventaires.
-    campaign = Campaign.objects.create(
+    campaign = prepared or Campaign.objects.create(
         name=name.strip(),
         scope=scope,
         fiscal_year=year,
@@ -368,15 +520,75 @@ def import_campaign(header, stream, *, job=None, progress=None):
         job=job,
         file_hash=job.file_hash if job else "",
     )
+    if prepared:
+        # Les décisions sont relues sous les verrous de publication, jamais figées
+        # pendant le staging. Une autre campagne ne peut changer entre les deux.
+        if campaign.previous_id is None and previous and not previous.inventory_complete:
+            campaign.previous = previous
+            campaign.save(update_fields=["previous"])
+        elif campaign.previous_id != (previous.pk if previous else None):
+            raise ValidationError("La campagne précédente a changé ; abandonnez cet import et recréez-le.")
+    else:
+        CampaignDepartment.objects.bulk_create([
+        CampaignDepartment(campaign=campaign, project_code=code, source=row["source"], consolidated=row["consolidated"],
+                           pole=row.get("pole", "Hors DP"), pole_source=row.get("pole_source", ""))
+            for code, row in departments.items()], batch_size=BATCH_SIZE)
     count, inventory_count, complete, proposals_started = 0, 0, False, False
     controls_started, control_count = False, 0
     batch, seen, group_keys = [], set(), set()
     control_batch = []
-    for number, text in enumerate(stream, 2):
+    odg_count, odg_started, odg_projects = 0, False, set()
+    reviews_batch = []
+    projects = {}
+    inventory_projects_synchronized = False
+    sage_batch, sage_count, sage_started = [], 0, False
+    bap_batch, bap_targets, bap_count, bap_started = [], set(), 0, False
+    if prepared:
+        from imports_app.resumable import PersistentSet
+        seen = PersistentSet(job, "publish_lines")
+        group_keys = PersistentSet(job, "publish_groups")
+        bap_targets = PersistentSet(job, "bap_targets", readonly=True)
+
+        # Le parseur et toutes ses validations restent communs aux deux chemins.
+        # Les photographies sources sont déjà durables : aucune réinsertion.
+        insert_inventory = lambda *args: None
+        insert_sage_batch = lambda *args: None
+        insert_bap_batch = lambda *args: None
+    else:
+        insert_inventory = globals()["insert_inventory"]
+    from .import_batches import publication_records
+    for number, payload, proposal_batch in publication_records(stream, BATCH_SIZE):
         if complete:
             raise ValidationError("Données après la fin du fichier")
-        payload = json.loads(text)
+        if bap_batch and payload.get("type") != "bap_history":
+            insert_bap_batch(campaign, bap_batch, bap_targets)
+            bap_batch = []
+        if not inventory_projects_synchronized and payload.get("type") != "inventory":
+            if batch:
+                insert_inventory(campaign, batch)
+                batch = []
+            projects = synchronize_inventory_projects(campaign, cache_limit=1000 if prepared else None)
+            inventory_projects_synchronized = True
+        if "complete" not in payload:
+            stream_hash.update((json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"))
+        if sage_batch and payload.get("type") != "sage_inventory":
+            insert_sage_batch(campaign, sage_batch)
+            sage_batch = []
         if "complete" in payload:
+            if type(payload.get("odg_plan_count")) is not int or payload["odg_plan_count"] != odg_count:
+                raise ValidationError("Compteur des plans ODG incohérent")
+            if bap_enabled and (type(payload.get("bap_history_count")) is not int or payload["bap_history_count"] != bap_count):
+                raise ValidationError("Compteur d'historique BAP incohérent")
+            if sage_enabled and (
+                type(payload.get("sage_inventory_count")) is not int
+                or payload["sage_inventory_count"] != sage_count
+                or payload.get("stream_sha256") != stream_hash.hexdigest()
+            ):
+                raise ValidationError("Inventaire Sage incomplet ou empreinte du flux incohérente")
+            if sage_enabled:
+                expected_sage = header.get("load_quality", {}).get("sage", {}).get("rows_final")
+                if expected_sage is not None and expected_sage != sage_count:
+                    raise ValidationError("Population Sage différente du compteur d'extraction")
             if control_batch:
                 import_control_batch(campaign, control_batch)
                 control_batch = []
@@ -403,6 +615,13 @@ def import_campaign(header, stream, *, job=None, progress=None):
                 if payload.get("control_statuses") != actual:
                     raise ValidationError("Compteurs de diagnostics incohérents")
             complete = True
+        elif payload.get("type") == "bap_history" and bap_enabled and not sage_started and not proposals_started and not odg_started:
+            bap_started = True
+            bap_batch.append(payload.get("data"))
+            bap_count += 1
+            if len(bap_batch) == BATCH_SIZE:
+                insert_bap_batch(campaign, bap_batch, bap_targets)
+                bap_batch = []
         elif payload.get("type") == "control" and v3:
             if batch:
                 insert_inventory(campaign, batch)
@@ -414,11 +633,34 @@ def import_campaign(header, stream, *, job=None, progress=None):
                 import_control_batch(campaign, control_batch)
                 control_batch = []
                 progress("Contrôles préparés", control_count)
-        elif payload.get("type") == "inventory" and not proposals_started:
-            data = normalize_inventory(payload.get("atlas"), extended=v3)
+        elif payload.get("type") == "odg_plan" and not proposals_started:
+            from .odg_import import insert_plan
+            data = payload.get("data")
+            project = data.get("project_code") if isinstance(data, dict) else None
+            if project in odg_projects:
+                raise ValidationError("Plan ODG répété")
+            insert_plan(campaign, data, prepared=prepared is not None)
+            odg_projects.add(project)
+            odg_count += 1
+            odg_started = True
+        elif payload.get("type") == "sage_inventory" and sage_enabled and not proposals_started and not odg_started:
+            if batch:
+                insert_inventory(campaign, batch)
+                batch = []
+            sage_started = True
+            sage_batch.append(payload.get("data"))
+            sage_count += 1
+            if len(sage_batch) == BATCH_SIZE:
+                insert_sage_batch(campaign, sage_batch)
+                sage_batch = []
+                progress("Inventaire Sage préparé", sage_count)
+        elif payload.get("type") == "inventory" and not proposals_started and not sage_started and not bap_started and not odg_started:
+            data = normalize_inventory(payload.get("atlas"), extended=v3, ods_label_policy=ods_label_policy)
             if year is not None and data["fiscal_year"] != year:
                 raise ValidationError("L'inventaire contient une ligne hors de l'année de campagne")
             batch.append(data)
+            if bap_enabled and (bap := bap_key(data.get("display_bap", ""))):
+                bap_targets.add((data["project_code"], bap))
             inventory_count += 1
             if len(batch) == BATCH_SIZE:
                 insert_inventory(campaign, batch)
@@ -449,155 +691,251 @@ def import_campaign(header, stream, *, job=None, progress=None):
             if payload.get("key") in group_keys:
                 raise ValidationError("Groupe répété dans la campagne")
             group_keys.add(payload.get("key"))
+            from reconciliation_contract.matching_policy import source_amounts, RESIDUAL_RULES
+            try:
+                precise_amounts = source_amounts(payload)
+                if header.get("matching_tolerances") and precise_amounts is None:
+                    raise ValueError("La politique de tolérance spécifique exige les montants Atlas exacts")
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
             # Concordance inventaire / proposition, avant mutation de la projection de travail.
-            parsed = [normalize_inventory(raw, extended=v3) for raw in payload.get("atlas", [])]
-            existing = {
-                row.business_key: row.data
-                for row in campaign.inventory.filter(
-                    business_key__in=[inventory_key(data) for data in parsed]
-                )
-            }
+            parsed = [normalize_inventory(raw, extended=v3, ods_label_policy=ods_label_policy) for raw in payload.get("atlas", [])]
+            with phase("publication_batch_reads"):
+                first_in_batch = not proposal_batch.loaded
+                proposal_batch.load(campaign, previous, normalize_inventory, inventory_key,
+                                    extended=v3, ods_label_policy=ods_label_policy, projects=projects)
+                if prepared and first_in_batch:
+                    seen.prepare(proposal_batch.inventory)
+                    group_keys.prepare(item.get("key") for item in proposal_batch.proposals)
+            existing = proposal_batch.inventory
             for data in parsed:
-                if existing.get(inventory_key(data)) != data or data["bap_status"] != "Envoyé SAGE":
+                stored = existing.get(inventory_key(data))
+                comparable = data
+                if stored is not None and ("display_bap" not in stored or "display_bap" not in data):
+                    stored = {k: v for k, v in stored.items() if k != "display_bap"}
+                    comparable = {k: v for k, v in data.items() if k != "display_bap"}
+                if stored != comparable or data["bap_status"] != "Envoyé SAGE":
                     raise ValidationError(
                         "Proposition absente de l'inventaire ou contradictoire avec celui-ci"
                     )
-            group, lines = upsert_group(payload, number, seen)
+            group, lines = upsert_group(payload, number, seen, projects=projects, batch=proposal_batch)
             # Tous les membres participent au contexte : une modification chez un voisin
             # invalide aussi une ancienne allocation pourtant inchangée sur cette ligne.
             members = [source_snapshot(line)["atlas"] for line in lines]
             group.context_signature = digest(
                 sorted(members, key=lambda item: json.dumps(item, sort_keys=True))
             )
+            if payload["rule"] in RESIDUAL_RULES and header.get("matching_tolerances"):
+                group.context_signature = digest([group.context_signature, precise_amounts, header["matching_tolerances"]])
             group.version += (
                 1  # Une page ouverte avant l'import ne décide pas dans la nouvelle campagne.
             )
             group.save(update_fields=["context_signature", "version"])
-            frozen_group = CampaignGroup.objects.create(
-                campaign=campaign, key=group.key, data=group_snapshot(group)
-            )
-            previous_reviews = (
-                {
-                    row.line_id: row
-                    for row in CampaignReview.objects.filter(
-                        campaign=previous, line_id__in=[line.pk for line in lines]
-                    )
-                }
-                if previous
-                else {}
-            )
-            for line in lines:
-                line.group = group
-                old = previous_reviews.get(line.pk)
-                if old and line.campaign_id != previous.pk:
-                    # Le retour d'un exercice/périmètre toutes années reprend sa propre
-                    # photographie, pas une décision faite dans un autre contexte.
-                    from django.contrib.auth import get_user_model
-                    from django.utils.dateparse import parse_datetime
+            from .piece_coherence import validate_proposal_check
 
-                    prior = old.decision
-                    line.state = prior["state"]
-                    line.values = prior["values"]
-                    line.manual_assignment = prior.get("manual_assignment", [])
-                    line.multiple_context = prior.get("multiple_context", {})
-                    line.multiple_diagnostic = prior.get("multiple_diagnostic", {})
-                    line.comment = prior["comment"]
-                    line.source_signature = prior["source_signature"]
-                    line.validated_at = parse_datetime(prior.get("validated_at") or "")
-                    line.validation_origin_id = prior.get("origin_id")
-                    author = get_user_model().objects.filter(pk=prior.get("actor_id")).first()
-                    if author is None and "actor_id" not in prior:
-                        author = (
-                            get_user_model().objects.filter(username=prior.get("actor", "")).first()
-                        )
-                    line.updated_by = author
-                line.campaign = campaign
-                fingerprint = signature(line)
-                unchanged = bool(old and old.fingerprint == fingerprint)
-                comparison = "UNCHANGED" if unchanged else "CHANGED" if old else "NEW"
-                reasons = []
-                if old and not unchanged:
-                    current_source = source_record(line)
-                    for field, label in {
-                        **LABELS,
-                        "atlas_label": "Libellé Atlas",
-                        "sage_bap_number": "BAP SAGE",
-                        "sage_third_party_code": "Code tiers SAGE",
-                    }.items():
-                        if old.source.get(field) != current_source.get(field):
-                            reasons.append(
-                                f"{label} : {old.source.get(field) or '—'}"
-                                f" → {current_source.get(field) or '—'}"
+            diagnostic = validate_proposal_check(payload)
+            frozen_group = CampaignGroup.objects.create(
+                campaign=campaign, key=group.key,
+                data={**group_snapshot(group), "auto_validation": payload.get("auto_validation"),
+                      **({"matching_source_amounts": precise_amounts} if precise_amounts is not None else {}),
+                      **({"piece_coherence": diagnostic} if diagnostic is not None else {})},
+            )
+            previous_reviews = proposal_batch.previous
+            with phase("proposal_decision_carry"):
+                for line in lines:
+                    line.group = group
+                    old = previous_reviews.get(line.pk)
+                    if old and line.campaign_id != previous.pk:
+                        # Le retour d'un exercice/périmètre toutes années reprend sa propre
+                        # photographie, pas une décision faite dans un autre contexte.
+                        from django.contrib.auth import get_user_model
+                        from django.utils.dateparse import parse_datetime
+
+                        prior = old.decision
+                        line.validation_source = prior.get("validation_source", "MANUAL")
+                        line.auto_validation_rule = prior.get("auto_validation_rule", "")
+                        line.state = prior["state"]
+                        line.values = prior["values"]
+                        line.manual_assignment = prior.get("manual_assignment", [])
+                        line.automatic_assignment = prior.get("automatic_assignment", {})
+                        line.multiple_context = prior.get("multiple_context", {})
+                        line.multiple_diagnostic = prior.get("multiple_diagnostic", {})
+                        line.comment = prior["comment"]
+                        line.source_signature = prior["source_signature"]
+                        line.validated_at = parse_datetime(prior.get("validated_at") or "")
+                        line.validation_origin_id = prior.get("origin_id")
+                        author = get_user_model().objects.filter(pk=prior.get("actor_id")).first()
+                        if author is None and "actor_id" not in prior:
+                            author = (
+                                get_user_model().objects.filter(username=prior.get("actor", "")).first()
                             )
-                    if not reasons:
+                        line.updated_by = author
+                    local_business = bool(line.inventory_link_id or line.adjustment_version
+                                          or old and (old.decision.get("inventory_link") or old.decision.get("adjustment_version")))
+                    line.inventory_link = None
+                    line.adjustment_version = 0
+                    line.campaign = campaign
+                    fingerprint = signature(line)
+                    unchanged = bool(old and old.fingerprint == fingerprint and not local_business)
+                    comparison = "UNCHANGED" if unchanged else "CHANGED" if old else "NEW"
+                    reasons = []
+                    if local_business:
+                        from .business import LOCAL_BUSINESS_REVIEW_REASON
+                        line.source_signature = ""
+                        reasons.append(LOCAL_BUSINESS_REVIEW_REASON)
+                    if old and not unchanged:
+                        current_source = source_record(line)
+                        for field, label in {
+                            **LABELS,
+                            "atlas_label": "Libellé Atlas",
+                            "sage_bap_number": "BAP SAGE",
+                            "sage_third_party_code": "Code tiers SAGE",
+                        }.items():
+                            if old.source.get(field) != current_source.get(field):
+                                reasons.append(
+                                    f"{label} : {old.source.get(field) or '—'}"
+                                    f" → {current_source.get(field) or '—'}"
+                                )
+                        if not reasons:
+                            reasons.append(
+                                "Proposition, preuves ou composition / montants du groupe modifiés"
+                            )
+                    if old and unchanged and old.decision.get("current") and line.state == "VALIDATED":
+                        line.source_signature = fingerprint
+                        comparison = "CARRIED"
+                    elif line.version and not unchanged:
+                        # Même un retour à une ancienne signature ne réactive pas une validation.
+                        line.source_signature = ""
+                    if not v3 and line.multiple_context:
+                        line.source_signature = ""
+                        comparison = "CHANGED"
                         reasons.append(
-                            "Proposition, preuves ou composition / montants du groupe modifiés"
+                            "Fichier historique sans contrôles : validation v3 non reportable"
                         )
-                if old and unchanged and old.decision.get("current") and line.state == "VALIDATED":
-                    line.source_signature = fingerprint
-                    comparison = "CARRIED"
-                elif line.version and not unchanged:
-                    # Même un retour à une ancienne signature ne réactive pas une validation.
-                    line.source_signature = ""
-                if not v3 and line.multiple_context:
-                    line.source_signature = ""
-                    comparison = "CHANGED"
-                    reasons.append(
-                        "Fichier historique sans contrôles : validation v3 non reportable"
+                    line.save(
+                        update_fields=[
+                            "campaign",
+                            "validation_source",
+                            "auto_validation_rule",
+                            "source_signature",
+                            "state",
+                            "values",
+                            "manual_assignment",
+                            "automatic_assignment",
+                            "inventory_link",
+                            "adjustment_version",
+                            "multiple_context",
+                            "multiple_diagnostic",
+                            "comment",
+                            "validated_at",
+                            "validation_origin",
+                            "updated_by",
+                        ]
                     )
-                line.save(
-                    update_fields=[
-                        "campaign",
-                        "source_signature",
-                        "state",
-                        "values",
-                        "manual_assignment",
-                        "multiple_context",
-                        "multiple_diagnostic",
-                        "comment",
-                        "validated_at",
-                        "validation_origin",
-                        "updated_by",
-                    ]
-                )
-                decision = decision_record(line)
-                if comparison == "CARRIED":
-                    decision["actor"] = old.decision.get("actor", decision["actor"])
-                CampaignReview.objects.create(
-                    campaign=campaign,
-                    line=line,
-                    group=frozen_group,
-                    project=line.transaction.project,
-                    source=source_record(line),
-                    decision=decision,
-                    comparison=comparison,
-                    reasons=reasons,
-                    fingerprint=fingerprint,
-                )
+                    decision = decision_record(line)
+                    if comparison == "CARRIED":
+                        decision["actor"] = old.decision.get("actor", decision["actor"])
+                    reviews_batch.append(CampaignReview(
+                        campaign=campaign,
+                        line=line,
+                        group=frozen_group,
+                        project=line.transaction.project,
+                        source=source_record(line),
+                        decision=decision,
+                        comparison=comparison,
+                        reasons=reasons,
+                        fingerprint=fingerprint,
+                    ))
+                    if len(reviews_batch) >= BATCH_SIZE:
+                        CampaignReview.objects.bulk_create(reviews_batch, batch_size=BATCH_SIZE)
+                        reviews_batch.clear()
             count += 1
             if count % BATCH_SIZE == 0:
                 progress("Propositions préparées", count)
         else:
             raise ValidationError("Ordre ou type d'enregistrement de campagne invalide")
+    if prepared:
+        seen.flush()
+        group_keys.flush()
     if not complete:
         raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    from .odg_import import validate_campaign_plans
+    with phase("odg_plan_validation"):
+        validate_campaign_plans(campaign, progress=progress)
     if year is not None and inventory_count == 0:
         raise ValidationError("La campagne annuelle ne contient aucune ligne Atlas")
+    if header.get("department_policy"):
+        actual = set(campaign.inventory.filter(present=True).values_list("project_code", flat=True).distinct())
+        if actual != set(departments):
+            raise ValidationError("Le périmètre des départements ne correspond pas aux projets du JDD Atlas")
     expected_reviews = campaign.inventory.filter(
         present=True, data__bap_status="Envoyé SAGE"
     ).count()
     if expected_reviews != len(seen):
         raise ValidationError("Des lignes Envoyé SAGE de l'inventaire n'ont pas de proposition")
-    add_absences(campaign)
+    if reviews_batch:
+        CampaignReview.objects.bulk_create(reviews_batch, batch_size=BATCH_SIZE)
+    add_absences(campaign, progress=progress)
     progress("Comparaison des campagnes terminée", count)
     if v3:
         from .multiple_import import finalize_controls
+        from .import_statistics import analyze_import_tables
+        from .models import MultipleControl
 
-        finalize_controls(campaign)
+        progress("Actualisation des statistiques des contrôles", control_count)
+        with phase("control_statistics"):
+            analyze_import_tables(
+                (MultipleControl, control_count),
+                (CampaignReview, expected_reviews),
+            )
+        with phase("validation_carry"):
+            finalize_controls(campaign, progress=progress)
         progress("Report des validations contrôlé", count)
     if active:
         active.is_current = False
         active.save(update_fields=["is_current"])
     campaign.is_current = True
-    campaign.save(update_fields=["is_current"])
+    campaign.published = True
+    campaign.save(update_fields=["is_current", "published"])
+    from .auto_validation import apply_automatic_validations
+
+    progress("Validation automatique en cours", count)
+    from .business import IMPORTING
+    token = IMPORTING.set(True)
+    try:
+        with phase("automatic_collective_validations"):
+            apply_automatic_validations(campaign, progress=progress)
+    finally:
+        IMPORTING.reset(token)
+    if sage_enabled:
+        # Le report intercampagne des affectations standard vérifie les capacités
+        # dans les contrôles sources. Seules ces clés et les clés partagées sont
+        # matérialisées ici ; les clés ODG dédiées attendent leur composition finale.
+        from .global_control import initialize_controls
+        with phase("source_controls"):
+            initialize_controls(campaign, progress=progress, defer_odg=True)
+        from .business_carry import carry_business_actions
+        with phase("business_carry"):
+            carry_business_actions(campaign, progress=progress)
+        progress("Reprise des actions métier contrôlée", count)
+        from .odg import apply_odg_cascade
+        with phase("odg_cascade"):
+            apply_odg_cascade(campaign, progress=progress)
+        from .global_control import initialize_controls
+        with phase("global_controls"):
+            initialize_controls(campaign, progress=progress)
+        from .import_statistics import analyze_import_tables
+        from .models import CampaignGlobalControl
+        with phase("global_control_statistics"):
+            analyze_import_tables((CampaignGlobalControl, campaign.global_controls.count()))
+    from .control_index import rebuild_campaign
+    with phase("control_index"):
+        rebuild_campaign(campaign, progress=progress)
+    from .accounting import prepare_campaign
+    from .sqlite_statistics import private_accounting_deferred, after_campaign_commit
+    if not private_accounting_deferred.get():
+        with phase("accounting"):
+            prepare_campaign(campaign, progress=progress)
+    after_campaign_commit(using=campaign._state.db or "default")
+    progress("Publication terminée", count)
     return count

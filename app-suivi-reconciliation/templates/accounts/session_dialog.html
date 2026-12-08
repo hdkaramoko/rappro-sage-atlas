@@ -1,0 +1,7 @@
+<dialog id="idle-session-dialog" class="idle-session-dialog" aria-labelledby="idle-session-title" aria-describedby="idle-session-description">
+  <h2 id="idle-session-title">Votre session arrive à expiration</h2>
+  <p id="idle-session-description">Sans activité, vous serez déconnecté dans <strong data-idle-countdown>02:00</strong>.</p>
+  <p data-idle-error role="status" hidden></p>
+  <div class="idle-session-actions"><button type="button" data-idle-renew>Prolonger ma session</button><button type="button" class="ghost" data-idle-logout>Se déconnecter</button></div>
+</dialog>
+{{ idle_session_config|json_script:"idle-session-config" }}

@@ -1,0 +1,3 @@
+<nav class="journey-shortcuts" aria-label="Origine des pièces" data-origin-shortcuts>
+{% for shortcut in origin_shortcuts %}<a href="{{ shortcut.url }}" data-origin="{{ shortcut.value }}"{% if shortcut.active %} aria-current="true"{% endif %}>{{ shortcut.label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+</nav>

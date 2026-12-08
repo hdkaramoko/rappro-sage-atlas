@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, connections
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import load_workbook
 from reconciliation_contract import control_identity, entry_from_sage, snapshot
 
@@ -55,7 +56,7 @@ class MultipleTests(TestCase):
         self.assertEqual(control.data, original)
 
     def test_prominent_validation_uses_existing_decision_state(self):
-        """Le badge renforcé reste fidèle aux décisions et à la fraîcheur des sources."""
+        """Le badge suit la décision et sa date locale affichée, même autour de minuit UTC."""
         self.validate()
         line = LineReview.objects.get(transaction__source_id="A")
         url = reverse("reconciliation:review-detail", args=[line.pk])
@@ -63,7 +64,7 @@ class MultipleTests(TestCase):
         self.assertContains(response, 'badge success decision-status')
         self.assertContains(response, "Validé</span>")
         self.assertContains(response, str(self.user))
-        self.assertContains(response, line.validated_at.strftime("%d/%m/%Y"))
+        self.assertContains(response, timezone.localtime(line.validated_at).strftime("%d/%m/%Y"))
         LineReview.objects.filter(pk=line.pk).update(state="REJECTED")
         response = self.client.get(url)
         self.assertContains(response, 'badge danger decision-status')
@@ -159,6 +160,12 @@ class MultipleTests(TestCase):
     def load(self, records=None):
         """Importe atomiquement une variante du fichier fictif."""
         path = Path(self.folder.name) / "input.jsonl"
+        records = copy.deepcopy(records or self.records)
+        # Une nouvelle campagne a une identité documentaire distincte ; les
+        # réimports des mêmes octets sont désormais volontairement idempotents.
+        records[0]["name"] = f"Campagne {Campaign.objects.count() + 1}"
+        from .test_sage_inventory import sign_records
+        sign_records(records)
         path.write_text(
             "\n".join(json.dumps(r, ensure_ascii=False) for r in (records or self.records)),
             encoding="utf-8",
@@ -169,6 +176,13 @@ class MultipleTests(TestCase):
     def recount(self, records):
         """Actualise les compteurs d'une variante valide de la photographie."""
         from collections import Counter
+        from reconciliation_contract.sage_inventory import inventory_record
+        # Une variante cohérente modifie ses preuves et l'inventaire physique.
+        records[:] = [r for r in records if r.get("type") != "sage_inventory"]
+        entries = {e["ref"]: e for r in records if r.get("type") == "control" for e in r["data"]["entries"]}
+        position = next(i for i, r in enumerate(records) if r.get("type") in ("proposal", "control") or "complete" in r)
+        records[position:position] = [{"type": "sage_inventory", "data": inventory_record(e, records[0]["sage_exclusions"])} for e in entries.values()]
+        records[0].setdefault("load_quality", {}).setdefault("sage", {})["rows_final"] = len(entries)
 
         records[-1].update(
             complete=sum(r.get("type") == "proposal" for r in records),
@@ -215,13 +229,16 @@ class MultipleTests(TestCase):
         self.validate("A")
         with self.assertRaisesMessage(ValidationError, "projeté 160"):
             self.validate("B")
-        self.validate("B", multiple_confirm=True)
-        self.assertEqual(ControlContribution.objects.count(), 2)
+        with self.assertRaises(ValidationError):
+            self.validate("B", multiple_confirm=True)
+        self.assertEqual(ControlContribution.objects.count(), 1)
         self.validate("A", state="REJECTED")
+        self.validate("B", multiple_confirm=True)
         self.assertEqual(ControlContribution.objects.count(), 1)
         with self.assertRaises(ValidationError):
             self.validate("A")
-        self.validate("A", multiple_confirm=True)
+        with self.assertRaises(ValidationError):
+            self.validate("A", multiple_confirm=True)
 
     def test_manual_selection_is_separate_and_fresh(self):
         """L'affectation ne réécrit jamais le statut moteur et exige confirmation/commentaire."""
@@ -238,8 +255,64 @@ class MultipleTests(TestCase):
         self.assertEqual(result.group.match_status, "MATCHED")
         self.assertTrue(result.multiple_diagnostic["derogation"])
 
-    def test_validate_button_accepts_manual_assignment_and_risk_without_checkboxes(self):
-        """Le POST Valider suffit ; preuves, justification et dérogation restent historisées."""
+    def test_manual_selection_revision_releases_only_its_contributions(self):
+        """Réviser une sélection validée conserve les pairs, le motif et l'historique."""
+        from .revision import reopen_review
+
+        # Une contribution de pair à zéro conserve la capacité nécessaire à la
+        # sélection entière de A, tout en vérifiant qu'elle n'est pas supprimée.
+        self.validate("B", values={key: {"mode": "SET", "value": value} for key, value in {
+            "status": "Comptabilisé", "amount": "0", "document": "D", "date": "2026-01-01",
+        }.items()})
+        line = LineReview.objects.get(transaction__source_id="A")
+        refs = list(candidates_for(line))
+        line = self.validate(manual_refs=refs, manual_confirm=True, multiple_confirm=True)
+        peers = list(ControlContribution.objects.exclude(line=line).values_list("pk", "amount", "entries"))
+        event_ids = list(line.events.values_list("pk", flat=True))
+        version, group_version = line.version, line.group.version
+
+        reopened = reopen_review(
+            line.pk, self.user, version=version, group_version=group_version,
+            source=signature(line), comment="  Révision de la sélection  ",
+        )
+
+        self.assertEqual(reopened.state, "DRAFT")
+        self.assertEqual(reopened.version, version + 1)
+        self.assertEqual(reopened.group.version, group_version + 1)
+        self.assertEqual(reopened.manual_assignment, line.manual_assignment)
+        self.assertFalse(ControlContribution.objects.filter(line=line).exists())
+        self.assertEqual(list(ControlContribution.objects.exclude(line=line).values_list("pk", "amount", "entries")), peers)
+        self.assertTrue(all(reopened.events.filter(pk=pk).exists() for pk in event_ids))
+        event = reopened.events.first()
+        self.assertEqual(event.snapshot["before"]["state"], "VALIDATED")
+        self.assertEqual(event.snapshot["before"]["manual_assignment"], line.manual_assignment)
+        self.assertEqual(event.snapshot["comment"], "Révision de la sélection")
+        # La confirmation de réouverture ne dispense pas de confirmer à nouveau
+        # une validation, ni de justifier une nouvelle affectation.
+        with self.assertRaisesMessage(ValidationError, "affectation manuelle"):
+            self.validate(multiple_confirm=True)
+        with self.assertRaises(ValidationError):
+            self.validate(manual_confirm=True, multiple_confirm=True, comment="")
+        self.assertFalse(ControlContribution.objects.filter(line=line).exists())
+
+    def test_manual_selection_revision_rejects_stale_version_and_empty_reason(self):
+        """Une révision refusée ne libère pas les écritures déjà réservées."""
+        from .revision import reopen_review
+
+        line = LineReview.objects.get(transaction__source_id="A")
+        line = self.validate(manual_refs=list(candidates_for(line)), manual_confirm=True, multiple_confirm=True)
+        contributions = list(ControlContribution.objects.filter(line=line).values_list("pk", "amount", "entries"))
+        events = line.events.count()
+        for version, reason in ((line.version - 1, "Motif"), (line.version, "  ")):
+            with self.subTest(version=version, reason=reason), self.assertRaises(ValidationError):
+                reopen_review(line.pk, self.user, version=version, group_version=line.group.version,
+                              source=signature(line), comment=reason)
+        current = LineReview.objects.get(pk=line.pk)
+        self.assertEqual((current.state, current.version, current.events.count()), ("VALIDATED", line.version, events))
+        self.assertEqual(list(ControlContribution.objects.filter(line=line).values_list("pk", "amount", "entries")), contributions)
+
+    def test_validate_button_cannot_override_selected_entry_capacity(self):
+        """Le POST Valider ne permet pas de dépasser la capacité en sélectionnant une écriture entière."""
         self.validate("A")
         line = LineReview.objects.select_related("campaign", "group", "transaction").get(
             transaction__source_id="B"
@@ -268,23 +341,22 @@ class MultipleTests(TestCase):
         line.refresh_from_db()
         self.assertEqual(line.state, "DRAFT")
         data["comment"] = "Pièce partagée vérifiée par le métier"
-        self.assertEqual(self.client.post(url, data).status_code, 302)
+        response = self.client.post(url, data)
+        self.assertContains(response, "capacité Sage")
         line.refresh_from_db()
-        self.assertEqual(line.state, "VALIDATED")
-        event = line.events.get().snapshot
-        self.assertEqual(event["matching_decision"], "MANUAL_MATCH")
-        self.assertTrue(event["multiple_diagnostic"]["derogation"])
-        self.assertEqual(event["comment"], data["comment"])
+        self.assertEqual(line.state, "DRAFT")
+        self.assertFalse(ControlContribution.objects.filter(control__campaign=line.campaign, line=line).exists())
 
-    def test_identical_campaign_carries_and_collective_excess_invalidates_all(self):
-        """Un report sûr est conservé ; un risque collectif invalide toutes les reprises."""
+    def test_identical_campaign_carries_valid_claim_and_rejects_collective_excess(self):
+        """Le report reste valide ; un dépassement ne peut être confirmé en amont."""
         self.validate()
         campaign = self.load()
         self.assertEqual(campaign.reviews.get(source__source_id="A").comparison, "CARRIED")
-        self.validate("B", multiple_confirm=True)
+        with self.assertRaises(ValidationError):
+            self.validate("B", multiple_confirm=True)
         campaign = self.load()
-        self.assertEqual(campaign.reviews.filter(comparison="CARRIED").count(), 0)
-        self.assertEqual(ControlContribution.objects.filter(control__campaign=campaign).count(), 0)
+        self.assertEqual(campaign.reviews.filter(comparison="CARRIED").count(), 1)
+        self.assertEqual(ControlContribution.objects.filter(control__campaign=campaign).count(), 1)
 
     def test_materialization_and_new_source_invalidates_remaining_claim(self):
         """Une validation devenue Comptabilisé n'est plus ajoutée comme contribution projetée."""
@@ -383,8 +455,12 @@ class MultipleTests(TestCase):
         )
 
     def test_select_two_individual_entries_and_changed_proof(self):
-        """Deux écritures restent sélectionnables séparément ; leur somme est contrôlée."""
+        """Deux écritures disponibles sont sélectionnables ; leur somme et leur disparition sont contrôlées."""
         records = copy.deepcopy(self.records)
+        # Isoler la sélection : aucune AUTO B ne consomme la capacité de cette recette.
+        for record in records:
+            if record.get("type") == "proposal":
+                record.pop("auto_validation", None)
         proposal = next(
             r for r in records if r.get("type") == "proposal" and r["atlas"][0]["Id"] == "A"
         )
@@ -427,7 +503,7 @@ class MultipleTests(TestCase):
                 if r.get("type") == "inventory" and r["atlas"]["Id"] == "C"
             )
         )
-        raw.update({"Id": "ODS-A", "N° pièce SAGE": "ODS-ATLAS", "Libellé ATLAS": "Café Mission"})
+        raw.update({"Id": "ODS-A", "N° pièce SAGE": "ODS-ATLAS", "Libellé ATLAS": "Texte Atlas", "Libellé SAGE": "Café Mission"})
         records.insert(1, {"type": "inventory", "atlas": raw})
         source = normalize_inventory(raw, extended=True)
         # Les preuves moteur contiennent le contrat multiple, pas le contexte de validation.
@@ -477,8 +553,8 @@ class MultipleTests(TestCase):
         newer = self.load(self.recount(records))
         self.assertEqual(newer.controls.get(strategy="ODS_ODG_BY_GROUP").state, "TO_REVIEW")
 
-    def test_unknown_policy_blocks_without_bypassing_and_historical_v2_remains_readable(self):
-        """Une confirmation utilisateur ne remplace jamais un calcul impossible."""
+    def test_unknown_policy_blocks_and_historical_v2_is_rejected(self):
+        """Refuse un calcul impossible et exige la régénération des anciens fichiers."""
         records = copy.deepcopy(self.records)
         records[0]["amount_field"] = None
         for r in records:
@@ -492,19 +568,21 @@ class MultipleTests(TestCase):
         self.validate()
         old = [r for r in copy.deepcopy(self.records) if r.get("type") != "control"]
         old[0]["schema_version"] = 2
+        old[0].pop("ods_label_policy", None)
+        old[0].pop("ods_party_policy", None)
         old[0]["controls_available"] = False
+        old[0]["piece_coherence_mode"] = "DIAGNOSTIC"
         for r in old:
             if r.get("type") == "proposal":
                 r["schema_version"] = 2
-        current = self.load(old)
-        self.assertFalse(current.reviews.get(source__source_id="A").decision["current"])
-        self.assertContains(
-            self.client.get(reverse("reconciliation:multiples", args=[current.pk])),
-            "ne contient pas",
-        )
+        path = Path(self.folder.name) / "old-v2.jsonl"
+        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in old), encoding="utf-8")
+        with self.assertRaisesMessage(ValidationError, "régénérez"):
+            import_bundle(path)
 
     def test_forged_candidate_and_interleaved_inventory_are_rejected(self):
         """Les preuves candidates doivent correspondre au contrôle et respecter l'ordre JSONL."""
+        previous = Campaign.objects.get(is_current=True)
         records = copy.deepcopy(self.records)
         proposal = next(r for r in records if r.get("type") == "proposal")
         proposal["evidence"][0]["rows"][0]["Charges (Dépenses)"] = 999
@@ -515,6 +593,9 @@ class MultipleTests(TestCase):
         records.insert(-1, inventory)
         with self.assertRaises(ValidationError):
             self.load(records)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, previous.pk)
+        # Une validation rejetée ne doit pas empoisonner la connexion PostgreSQL.
+        self.assertNotEqual(self.load().pk, previous.pk)
 
 
 @skipUnless(connection.vendor == "postgresql", "Verrouillage de lignes : PostgreSQL requis")

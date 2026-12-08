@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% load review_ui static %}{% block title %}Ligne Atlas {{ inventory.source_id }}
+{% endblock %}{% block content %}{% if incomplete_workflow %}<link rel="stylesheet" href="{% static 'css/incomplete_workflow.css' %}">{% endif %}{% include "reconciliation/inventory_detail_content.html" %}<script src="{% static 'js/business_modes.js' %}" defer></script><script src="{% static 'js/incomplete_workflow.js' %}" defer></script>{% endblock %}

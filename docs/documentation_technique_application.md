@@ -419,3 +419,22 @@ Les cas essentiels à préserver sont : droits par périmètre ; import incomple
 Pour ajouter un champ modifiable, intervenir de manière cohérente dans `FIELDS`, le formulaire, `effective()`, la signature si nécessaire, la vue, le template, l'historique et l'export. Pour changer la logique d'import, préserver les identités métier et documenter les effets sur les décisions existantes. Pour changer les habilitations, couvrir à la fois les listes, les accès directs au détail, les services et les exports.
 
 Les tests ne remplacent pas des essais de concurrence sur la base de production envisagée. Cette documentation a été rédigée à partir du code sans modifier les données applicatives ni relancer les imports réels.
+
+## 15. Périmètre départemental et sessions partagées
+
+Le tableau de bord réutilise le filtre `department_filter` sur les projets
+autorisés, puis applique ce périmètre à tous ses compteurs et à ses liens.
+Les métadonnées volumineuses restent différées : seule la politique de département
+de la campagne est extraite en SQL pour construire le menu.
+
+Le backend `accounts.session_backend` étend les sessions Django en base.
+`django_session.expire_date` est l'unique échéance : les sauvegardes de contenu
+de session ne la modifient pas. Le renouvellement atomique refuse toute session
+expirée ou supprimée, sans raccourcir une échéance renouvelée simultanément.
+Les endpoints de statut sont en lecture seule ; renouvellement et déconnexion
+exigent un POST protégé par CSRF. Les onglets synchronisent leurs avertissements
+et vérifient toujours le statut côté serveur.
+
+La durée est `SESSION_IDLE_TIMEOUT_SECONDS=1800`. Aucun nouveau modèle ni migration
+n'est requis. La configuration complète, les fichiers et les tests figurent dans
+[ux_departements_sessions.md](ux_departements_sessions.md).

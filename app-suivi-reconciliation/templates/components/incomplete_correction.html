@@ -1,0 +1,10 @@
+{% load review_ui %}
+<h2>Corriger la ligne</h2><p>Cette action enregistre une correction indépendante. Elle ne confirme aucun rapprochement.</p>
+{% if request.POST.action == 'cancel_correction' %}{{ operation.non_field_errors }}{% endif %}
+<form method="post" data-workflow-independent>{% csrf_token %}{{ correction.non_field_errors }}
+{% for hidden in correction.hidden_fields %}{{ hidden }}{% endfor %}
+<div class="field">{{ correction.reason.label_tag }}{{ correction.reason }}{{ correction.reason.errors }}</div>
+<div class="field">{{ correction.amount.label_tag }}{{ correction.amount }}{{ correction.amount.errors }}</div>
+<div class="field">{{ correction.comment.label_tag }}{{ correction.comment }}{{ correction.comment.errors }}</div>
+<button name="action" value="correct">Enregistrer la correction</button></form>
+{% if adjustment.active %}<p class="notice">Correction enregistrée : {{ adjustment.amount|euros }} · {{ adjustment.comment }}</p><form method="post" data-workflow-independent>{% csrf_token %}{% for hidden in operation.hidden_fields %}{{ hidden }}{% endfor %}<button class="ghost" name="action" value="cancel_correction">Annuler la correction enregistrée</button></form>{% endif %}

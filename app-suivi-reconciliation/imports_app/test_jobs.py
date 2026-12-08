@@ -24,7 +24,14 @@ class ManualImportTests(TransactionTestCase):
         self.admin = User.objects.create_user("admin", is_staff=True)
         self.client.force_login(self.admin)
 
-    def upload(self, content=b'{"complete": 0}\n', name="resultats.jsonl"):
+    def empty_content(self):
+        from reconciliation.contract_fixtures import current_contract
+        records = current_contract([{"type": "campaign", "schema_version": 2, "name": "Vide", "scope": "test"},
+                                    {"complete": 0, "inventory_count": 0}])
+        return ("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n").encode()
+
+    def upload(self, content=None, name="resultats.jsonl"):
+        content = self.empty_content() if content is None else content
         return self.client.post(
             reverse("imports:index"),
             {
@@ -37,7 +44,7 @@ class ManualImportTests(TransactionTestCase):
         response = self.upload()
         job = MatchingJob.objects.get()
         self.assertRedirects(response, reverse("imports:detail", args=[job.pk]))
-        self.assertEqual(job.file_hash, hashlib.sha256(b'{"complete": 0}\n').hexdigest())
+        self.assertEqual(job.file_hash, hashlib.sha256(self.empty_content()).hexdigest())
         launch.assert_called_once()
         self.assertContains(self.upload(), "déjà en cours")
         with patch("imports_app.jobs.subprocess.Popen") as process:
@@ -68,8 +75,10 @@ class ManualImportTests(TransactionTestCase):
     def test_launch_failure(self, launch):
         self.upload()
         job = MatchingJob.objects.get()
-        self.assertEqual(job.state, "FAILED")
+        from django.db import connection
+        self.assertEqual(job.state, "RETRYABLE" if connection.vendor == "postgresql" else "FAILED")
         self.assertFalse(job.active)
+        self.assertIn("Indisponible", job.error)
 
     def test_extension_size_and_permissions(self):
         self.assertContains(self.upload(name="atlas.xlsx"), "fichier .jsonl")
@@ -104,10 +113,27 @@ class ManualImportTests(TransactionTestCase):
             pass
 
     @patch("imports_app.views.launch")
+    def test_campaign_previously_imported_from_cli_is_duplicate(self, launch):
+        from reconciliation.models import Campaign
+
+        self.upload()
+        job = MatchingJob.objects.get()
+        Campaign.objects.create(name="CLI", scope="atlas-complet", file_hash=job.file_hash)
+        with patch("imports_app.jobs.import_bundle") as importer:
+            run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, "DUPLICATE")
+        self.assertFalse(job.active)
+        importer.assert_not_called()
+
+    @patch("imports_app.views.launch")
     def test_file_changed_after_upload_is_rejected(self, launch):
         self.upload()
         job = MatchingJob.objects.get()
-        (job_directory(job) / "propositions.jsonl").write_text('{"complete": 1}\n')
+        path = job_directory(job) / "propositions.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["name"] = "Modifié après transfert"
+        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
         run_job(job.pk)
         job.refresh_from_db()
         self.assertEqual(job.state, "FAILED")
@@ -139,6 +165,8 @@ class ManualImportTests(TransactionTestCase):
             },
             {"complete": 0, "inventory_count": 1},
         ]
+        from reconciliation.contract_fixtures import current_contract
+        current_contract(content)
         self.upload(("\n".join(json.dumps(row) for row in content) + "\n").encode())
         job = MatchingJob.objects.get()
         run_job(job.pk)

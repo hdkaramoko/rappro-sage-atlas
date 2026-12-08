@@ -1,0 +1,59 @@
+name: Resilient JSONL imports (PostgreSQL)
+
+on:
+  pull_request:
+  push:
+    branches: [dev, preprod, main]
+  workflow_dispatch:
+
+jobs:
+  imports:
+    strategy:
+      matrix:
+        postgres: [16, 18]
+    runs-on: ubuntu-latest
+    services:
+      s3:
+        image: motoserver/moto:5.2.6
+        ports:
+          - 5000:5000
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: imports
+          POSTGRES_PASSWORD: imports
+          POSTGRES_DB: imports
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U imports"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IMPORT_TEST_S3_ENDPOINT: http://127.0.0.1:5000
+      IMPORT_TEST_POSTGRES: "1"
+      IMPORT_TEST_USER: imports
+      IMPORT_TEST_PASSWORD: imports
+      IMPORT_TEST_DB: imports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Check migrations
+        run: uv run python app-suivi-reconciliation/manage.py makemigrations --check --dry-run --settings=config.import_test_settings
+      - name: Real PostgreSQL transactions and workers
+        run: >-
+          uv run python app-suivi-reconciliation/manage.py test
+          imports_app.test_resumable imports_app.test_job_actions
+          imports_app.test_jobs imports_app.test_postgres_import imports_app.test_progress
+          imports_app.test_storage
+          imports_app.test_metrics imports_app.test_persistent_set
+          reconciliation.test_import_batches reconciliation.test_collective_validation
+          reconciliation.test_group_review
+          reconciliation.test_review_workspace
+          reconciliation.test_auto_validation reconciliation.test_validation_v2
+          reconciliation.test_campaigns reconciliation.test_multiples
+          reconciliation.test_odg reconciliation.test_odg_plan reconciliation.test_ods_labels reconciliation.test_ods_bap_filters
+          reconciliation.test_business reconciliation.test_accounting
+          --settings=config.import_test_settings --noinput

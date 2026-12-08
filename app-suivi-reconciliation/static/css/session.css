@@ -1,0 +1,5 @@
+.idle-session-dialog {width:min(440px,calc(100vw - 32px));box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:26px;color:#24354a;box-shadow:0 12px 48px #13223844}
+.idle-session-dialog::backdrop {background:#13223888}
+.idle-session-dialog h2 {margin-top:0;font-size:21px}
+.idle-session-dialog p {line-height:1.6}
+.idle-session-actions {display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}

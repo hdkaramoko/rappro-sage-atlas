@@ -1,5 +1,24 @@
 """Schémas sources et paramètres de lecture centralisés."""
 
+# Liste métier validée ; conserver ces dénominations dans les campagnes générées.
+# None bloque les nouvelles campagnes enrichies ; [] signifie explicitement
+# qu'aucun pôle n'est suivi. Les anciennes commandes sans référentiel restent valides.
+POLES_SUIVIS = [
+    "DP Angola",
+    "DP Comores",
+    "DP Côte d'Ivoire",
+    "DP Ethiopie",
+    "DP Guinée",
+    "DP Haïti",
+    "DP Jordanie/Liban",
+    "DP Madagascar",
+    "DP République Démocratique du Congo",
+    "DP Rwanda",
+    "DP Tunisie/Lybie",
+    "DP Ukraine",
+]
+POLE_PAR_DEFAUT = "Hors DP"
+
 ATLAS_REQUIRED_COLUMNS = ("Id", "Code projet")
 ATLAS_TEXT_COLUMNS = (
     "Id", "Bailleur", "Code projet", "Libellé projet", "Activité",
@@ -84,3 +103,14 @@ SAGE_CANONICAL_COLUMNS = {
     "label": "Libellé pièce",
     "third_party": "Nom du Tiers",
 }
+
+# Validation métier : activation explicite, après tous les contrôles du moteur.
+AUTO_VALIDATION = {"enabled": True, "statuses": ["MATCH_CONFIRMED_ATLAS", "MATCH_EXACT", "MATCH_AMOUNT",
+                                              "MATCH_FUZZY_HIGH", "MATCH_FUZZY_REVIEW", "MATCH_WITHOUT_LABEL",
+                                              "MATCH_BAP", "MATCH_INDIVIDUAL"]}
+
+# Diagnostic par défaut ; ACTIVE autorise la validation collective explicite.
+PIECE_COHERENCE = {"enabled": True, "mode": "ACTIVE"}
+
+# Liste d'exclusion validée par le métier, vide tant qu'aucun préfixe n'est décidé.
+SAGE_EXCLUDED_PREFIXES = ["CLO"]

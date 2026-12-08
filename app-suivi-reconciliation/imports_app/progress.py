@@ -9,9 +9,10 @@ from datetime import UTC, datetime
 class ImportProgress:
     """Journalise phases, compteurs et durées indépendamment du signal de vie."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, generation=None):
         """Initialise les chronomètres sans ouvrir une transaction applicative."""
         self.directory = directory
+        self.generation = str(generation) if generation is not None else None
         self.start = self.phase_start = time.monotonic()
         self.phase = ""
         self.completed = 0
@@ -32,6 +33,8 @@ class ImportProgress:
             "updated_at": datetime.now(UTC).isoformat(),
             **details,
         }
+        if self.generation is not None:
+            data["generation"] = self.generation
         target = self.directory / "progress.json"
         temporary = self.directory / "progress.tmp"
         try:

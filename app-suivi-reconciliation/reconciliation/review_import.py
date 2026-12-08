@@ -2,24 +2,30 @@
 
 import json
 from decimal import Decimal
-from itertools import chain
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from imports_app.services import _parse_new, build_business_key
+from imports_app.metrics import measured
 from projects.models import Project
 
 from .models import Campaign, LineReview, ReconciliationTransaction, ReviewGroup
 
 
-def upsert_group(payload, number, seen):
+@measured("projection_writes")
+def upsert_group(payload, number, seen, *, projects=None, batch=None):
     """Met à jour la projection de travail ; campaigns.py conserve les photographies."""
     if payload.get("schema_version") not in (1, 2, 3) or not payload.get("atlas"):
         raise ValidationError("Format de propositions invalide")
-    project, _ = Project.objects.get_or_create(
-        code=payload["project"].strip().upper(), defaults={"label": "Projet importé"}
-    )
+    code = payload["project"].strip().upper()
+    project = projects.get(code) if projects is not None else None
+    if project is None:
+        project, _ = Project.objects.get_or_create(code=code, defaults={"label": "Projet importé"})
+        if projects is not None:
+            if len(projects) >= 1000:
+                projects.clear()
+            projects[code] = project
     group, _ = ReviewGroup.objects.select_for_update().get_or_create(
         key=payload["key"],
         defaults={
@@ -60,18 +66,21 @@ def upsert_group(payload, number, seen):
             label=row["atlas_label"],
             atlas_status_source=row["bap_status"],
         )
-        item = ReconciliationTransaction.objects.filter(
-            project=project, fiscal_year=row["fiscal_year"], source_id=row["source_id"]
-        ).first()
+        item = (batch.transactions.get((project.code, row["fiscal_year"], row["source_id"]))
+                if batch is not None else ReconciliationTransaction.objects.filter(
+                    project=project, fiscal_year=row["fiscal_year"], source_id=row["source_id"]
+                ).first())
         if item is None:
             item, _ = ReconciliationTransaction.objects.update_or_create(
                 business_key=key, defaults={"project": project, **defaults}
             )
-        else:
+        elif batch is None or item.pk not in batch.created:
             for field, value in defaults.items():
                 setattr(item, field, value)
             item.save()
-        line, _ = LineReview.objects.get_or_create(transaction=item, defaults={"group": group})
+        line = batch.lines.get(item.pk) if batch is not None else None
+        if line is None:
+            line, _ = LineReview.objects.get_or_create(transaction=item, defaults={"group": group})
         if line.group_id != group.pk:
             line.group = group
             line.save(update_fields=["group"])
@@ -83,36 +92,24 @@ def upsert_group(payload, number, seen):
 @transaction.atomic
 def import_bundle(path, *, job=None, progress=None):
     """Valide et importe atomiquement ; le worker SQLite appelle ce service sur sa copie privée."""
-    with open(path, encoding="utf-8") as stream:
-        first = stream.readline()
+    import hashlib
+    from pathlib import Path
+    path = Path(path) if isinstance(path, (str, bytes)) else path
+    with path.open(encoding="utf-8") as source:
+        first = source.readline()
         if not first:
             raise ValidationError("Fichier vide")
         header = json.loads(first)
-        if header.get("type") == "campaign":
-            from .campaigns import import_campaign
-
-            return import_campaign(header, stream, job=job, progress=progress)
-        if Campaign.objects.exists():
-            raise ValidationError(
-                "Une campagne avec inventaire (format v2) est requise. Relancez le moteur."
-            )
-        count, complete, seen = 0, False, set()
-        for number, payload in enumerate(chain([header], (json.loads(text) for text in stream)), 1):
-            if complete:
-                raise ValidationError("Données après la fin du fichier")
-            if "complete" in payload:
-                if payload["complete"] != count:
-                    raise ValidationError("Nombre de groupes incohérent")
-                complete = True
-            else:
-                if payload.get("schema_version") != 1:
-                    raise ValidationError(
-                        "Le format v2 nécessite un en-tête de campagne et un inventaire."
-                    )
-                upsert_group(payload, number, seen)
-                count += 1
-        if not complete:
-            raise ValidationError(
-                "Import interrompu : marqueur de fin absent ; aucune modification appliquée"
-            )
+        from .sage_import import validate_capabilities
+        validate_capabilities(header)
+    with path.open("rb") as source:
+        file_hash = hashlib.file_digest(source, "sha256").hexdigest()
+    existing = Campaign.objects.filter(file_hash=file_hash).first()
+    if existing:
+        return existing.reviews.count()
+    with path.open(encoding="utf-8") as stream:
+        header = json.loads(stream.readline())
+        from .campaigns import import_campaign
+        count = import_campaign(header, stream, job=job, progress=progress)
+        Campaign.objects.filter(is_current=True).update(file_hash=file_hash)
         return count

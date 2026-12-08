@@ -120,6 +120,12 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
             if not entries:
                 reasons.append("Aucune sélection Sage complète à reprendre.")
         plans.append((old, target, correction, link, proposal, reasons, entries))
+    from .zero_incomplete import SAGE_APPEARED, explicit_zero, sage_correspondence_ids
+    zero_plans = [plan for plan in plans if explicit_zero(plan[0])]
+    corresponding = sage_correspondence_ids([plan[1] for plan in zero_plans], campaign)
+    for _, target, _, _, _, reasons, _ in zero_plans:
+        if target.pk in corresponding:
+            reasons.append(SAGE_APPEARED)
     # Les corrections sans lien libèrent d'abord leurs capacités comptables.
     plans.sort(key=lambda plan: bool(plan[3]))
     # Un même lot atomique par ligne conserve correction et lien indissociables.

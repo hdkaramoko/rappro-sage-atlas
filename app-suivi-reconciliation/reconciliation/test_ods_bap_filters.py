@@ -9,6 +9,7 @@ from time import perf_counter
 from tempfile import TemporaryDirectory
 
 from django.test import TestCase
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -54,10 +55,7 @@ class OdsBapFilterTests(TestCase):
     def test_export_import_merges_absent_ods_parties_and_preserves_sources(self):
         """Les trois ODG -890 constituent un groupe bilatéral, avec NA/vide originaux conservés."""
         self.assertEqual(self.campaign.metadata["ods_party_policy"], POLICY)
-        historical = self.campaign.global_controls.get(data__identity__strategy="ODS_ODG_BY_GROUP")
-        self.assertEqual((historical.data["atlas_count"], historical.data["sage_count"]), (3, 3))
-        self.assertTrue(historical.odg_retired)
-        self.assertEqual((historical.current_data["atlas_count"], historical.current_data["sage_count"]), (0, 0))
+        self.assertFalse(self.campaign.global_controls.filter(data__identity__strategy="ODS_ODG_BY_GROUP").exists())
         current_key = self.campaign.inventory.get(source_id="OD1").control_key
         control = self.campaign.global_controls.get(key=current_key)
         self.assertFalse(control.odg_retired)
@@ -69,7 +67,6 @@ class OdsBapFilterTests(TestCase):
         self.assertEqual(set(self.campaign.sage_inventory.filter(document__startswith="ODG").values_list("data__entry__third_party", flat=True)), {"NA"})
         response = self.workspace()
         identifiers = {row.pk for row in response.context["page"].object_list}
-        self.assertNotIn(historical.pk, identifiers)
         self.assertIn(control.pk, identifiers)
         self.assertNotContains(response, "TIERS_ABSENT_ODS")
 
@@ -110,8 +107,8 @@ class OdsBapFilterTests(TestCase):
         self.assertNotContains(response, "ZZZ")
         self.assertNotContains(response, "SECRET")
 
-    def test_legacy_jsonl_keeps_its_original_keys(self):
-        """Un ancien JSONL signé sans politique conserve les clés vide/NA distinctes, sans réécrire sa campagne précédente."""
+    def test_legacy_jsonl_is_refused_without_rewriting_previous_campaign(self):
+        """Le refus d'un ancien format ne réécrit pas la campagne précédente."""
         from reconciliation_contract import control_identity, snapshot
         from reconciliation_contract.sage_inventory import inventory_record
         from .test_sage_inventory import sign_records
@@ -128,13 +125,14 @@ class OdsBapFilterTests(TestCase):
                 record["data"] = snapshot(control_identity(data["atlas"][0]), data["atlas"], [],
                     amount_field=data["amount_field"], tolerance=data["tolerance"])
         records[-1]["control_statuses"] = dict(Counter(r["data"]["status"] for r in records if r.get("type") == "control"))
-        sign_records(records)
+        records[0]["capabilities"] = ["sage_inventory_v1"]
+        records[0].pop("odg_plan_version", None)
+        records[0].pop("odg_matching_policy", None)
         path = Path(self.folder.name) / "legacy.jsonl"
         path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in records), encoding="utf-8")
         previous = list(self.campaign.inventory.values_list("pk", "control_key", "data"))
-        import_bundle(path)
-        current = Campaign.objects.get(is_current=True)
-        self.assertEqual(current.global_controls.filter(data__identity__strategy="ODS_ODG_BY_GROUP").count(), 2)
+        with self.assertRaisesMessage(ValidationError, "régénérez"):
+            import_bundle(path)
         self.assertEqual(previous, list(self.campaign.inventory.values_list("pk", "control_key", "data")))
 
     def test_filter_cost_on_thousand_materialized_controls(self):

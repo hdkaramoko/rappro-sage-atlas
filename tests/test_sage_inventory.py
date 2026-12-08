@@ -182,7 +182,7 @@ def test_full_inventory_export_and_atomic_failure(tmp_path):
     result = match_reconciliations(atlas, sage)
     path = export_review_bundle(atlas, sage, result, tmp_path / "lot1.jsonl", controls=build_controls(atlas, sage, result), include_sage_inventory=True, excluded_prefixes=["XXX"])
     records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    assert records[0]["capabilities"] == ["sage_inventory_v1"]
+    assert records[0]["capabilities"] == ["sage_inventory_v1", "odg_initial_groups_v1"]
     assert records[-1]["sage_inventory_count"] == 2
     assert len([r for r in records if r.get("type") == "proposal"]) == 0
     original = path.read_bytes()

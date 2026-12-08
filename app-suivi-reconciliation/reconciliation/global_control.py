@@ -3,7 +3,7 @@
 from collections import OrderedDict, defaultdict
 from decimal import Decimal
 from itertools import islice
-from typing import Iterator
+from typing import Iterable, Iterator
 
 from django.core.exceptions import ValidationError
 from reconciliation_contract import ODS, control_identity, digest, money
@@ -14,7 +14,7 @@ from .models import CampaignGlobalControl, CampaignReview, ControlContribution
 
 
 @party_context()
-def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[dict]:
+def campaign_controls(campaign, *, keys: Iterable[str] | None = None, excluded_keys=()) -> Iterator[dict]:
     """Retourne en flux les contrôles actuels d'une campagne ou des `keys` ciblées.
 
     Lève ValidationError si l'ancien fichier n'a pas l'inventaire Sage. Lit au
@@ -32,8 +32,10 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
         raise ValidationError("Contrôle global indisponible pour cette campagne")
     sage_keys = campaign.sage_inventory.values_list("control_key", flat=True)
     atlas_keys = campaign.inventory.filter(present=True, data__bap_status="Comptabilisé").values_list("control_key", flat=True)
-    all_keys = sage_keys.union(atlas_keys).order_by("control_key")
-    key_stream = iter(keys) if keys is not None else all_keys.iterator(chunk_size=100)
+    key_stream = iter(keys) if keys is not None else sage_keys.union(atlas_keys).order_by(
+        "control_key").iterator(chunk_size=100)
+    if excluded_keys:
+        key_stream = filter(lambda key: key not in excluded_keys, key_stream)
     # These source columns are immutable within a campaign. Only cache this
     # project-level fact, never mutable allocations, corrections or ODS counts.
     uncertain_cache = OrderedDict()
@@ -157,16 +159,40 @@ def campaign_controls(campaign, *, keys: list[str] | None = None) -> Iterator[di
             yield data
 
 
-def initialize_controls(campaign, *, progress=None) -> None:
+def initialize_controls(campaign, *, progress=None, defer_odg=False) -> None:
     """Persiste le calcul initial en lots de 500 dans la transaction d'import.
 
     Appelé après auto-validations et reports existants ; une erreur annule la
     publication entière. Les recalculs futurs utilisent campaign_controls sans
     remplacer ces preuves initiales ni réécrire une campagne antérieure.
     Les compteurs de diagnostic sont chargés par lot, sans recherche de candidats.
+    defer_odg réserve les clés ODG dédiées à leur composition finale ; les clés
+    standard et partagées restent disponibles pour les reprises de décisions.
+    Les contrôles déjà matérialisés ne sont jamais remplacés.
     """
     batch, count = [], 0
-    for data in campaign_controls(campaign):
+    has_controls = campaign.global_controls.exists()
+    keys = None
+    if has_controls:
+        # Le second passage complète les seules clés résiduelles. Ne pas
+        # requalifier tous les contrôles standard pour les ignorer ensuite.
+        stored = campaign.global_controls.values("key")
+        sage = campaign.sage_inventory.exclude(control_key__in=stored).values_list("control_key", flat=True)
+        atlas = campaign.inventory.filter(present=True, data__bap_status="Comptabilisé").exclude(
+            control_key__in=stored).values_list("control_key", flat=True)
+        keys = sage.union(atlas).order_by("control_key").iterator(chunk_size=100)
+    deferred = set()
+    if defer_odg and campaign.metadata.get("amount_field") == "total_sage_charges":
+        from django.db.models import Q
+        a = campaign.inventory.filter(present=True)
+        a_odg = Q(data__bap_status="Comptabilisé", data__sage_document_number__startswith="ODG")
+        s = campaign.sage_inventory.all()
+        s_odg = (Q(document__startswith="ODG") | Q(data__entry__journal="ODG")) & ~Q(document__startswith="ODS")
+        deferred = set(a.filter(a_odg).values_list("control_key", flat=True))
+        deferred.update(s.filter(s_odg).values_list("control_key", flat=True))
+        deferred.difference_update(a.exclude(a_odg).values_list("control_key", flat=True))
+        deferred.difference_update(s.exclude(s_odg).values_list("control_key", flat=True))
+    for data in campaign_controls(campaign, keys=keys, excluded_keys=deferred):
         batch.append(CampaignGlobalControl(campaign=campaign, key=data["key"],
                      project_code=data["identity"]["parts"][0], state=data["state"], data=data,
                      current_state=data["state"], has_pending=False))

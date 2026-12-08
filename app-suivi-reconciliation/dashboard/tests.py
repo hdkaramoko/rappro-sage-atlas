@@ -198,6 +198,8 @@ class DashboardTests(TestCase):
             for number, raw in enumerate((atlas("IMPORTED"), atlas("IMPORTED", **{"Libellé ATLAS": "Source changée"}))):
                 records = [{"type": "campaign", "schema_version": 2, "scope": "test", "name": f"Import {number}"},
                     {"type": "inventory", "atlas": raw}, proposal([raw]), {"complete": 1, "inventory_count": 1}]
+                from reconciliation.contract_fixtures import current_contract
+                current_contract(records)
                 path = Path(folder) / "campaign.jsonl"
                 path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
                 import_bundle(path)

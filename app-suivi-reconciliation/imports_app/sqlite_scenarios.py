@@ -34,6 +34,7 @@ from projects.models import Project, ProjectPortfolio  # noqa: E402
 from reconciliation.models import Campaign, LineReview  # noqa: E402
 from reconciliation.review_import import import_bundle  # noqa: E402
 from reconciliation.test_campaigns import CampaignTests, atlas, proposal  # noqa: E402
+from reconciliation.contract_fixtures import complete_accounted_controls as _current_fixture  # noqa: E402
 
 from .jobs import job_directory, run_job  # noqa: E402
 from .models import MatchingJob  # noqa: E402
@@ -63,13 +64,14 @@ class Scenarios(unittest.TestCase):
         connection.close()
 
     def bundle(self, count=1, complete=True):
-        """Produit une campagne v2 valide comportant autant de groupes que demandé."""
+        """Produit une campagne au contrat requis avec autant de groupes que demandé."""
         rows = [atlas(str(i)) for i in range(count)]
         records = [{"type": "campaign", "schema_version": 2, "scope": "test", "name": "Test"}]
         records += [{"type": "inventory", "atlas": row} for row in rows]
         records += [proposal([row], key=f"g{i}") for i, row in enumerate(rows)]
         if complete:
             records.append({"complete": count, "inventory_count": count})
+        _current_fixture(records)
         path = self.folder / "input.jsonl"
         path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
         return path
@@ -92,6 +94,7 @@ class Scenarios(unittest.TestCase):
         )
         records = [json.loads(row) for row in self.path.read_text(encoding="utf-8").splitlines()]
         records[0]["name"] = "Campagne à abandonner"
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         job = MatchingJob.objects.create(
             bundle_name="input.jsonl", state="IMPORTING",
@@ -122,6 +125,7 @@ class Scenarios(unittest.TestCase):
                  for code in ("Q", "R")]
         records[2:2] = [{"type": "inventory", "atlas": row} for row in extra]
         records[-1]["inventory_count"] = 3
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         self.assertEqual(self.load(), 1)
         self.assertSetEqual(set(Project.objects.values_list("code", flat=True)), {"P", "Q", "R"})
@@ -133,6 +137,7 @@ class Scenarios(unittest.TestCase):
         # Un nouvel import conserve les identités et les métadonnées déjà publiées.
         Project.objects.filter(code="Q").update(is_active=False, label="Conservé")
         records[0]["name"] = "Deuxième campagne"
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         self.assertEqual(self.load(), 1)
         self.assertEqual(Project.objects.count(), 3)
@@ -201,6 +206,7 @@ class Scenarios(unittest.TestCase):
         first = Campaign.objects.get(is_current=True).pk
         records = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
         records[0]["name"] = "Nouvelle campagne concurrente"
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
         edited = False
 
@@ -233,6 +239,7 @@ class Scenarios(unittest.TestCase):
         records.insert(1, {"type": "inventory", "atlas": atlas("Q", **{
             "Code projet": "Q", "Statut BAP": "Comptabilisé"})})
         records[-1]["inventory_count"] += 1
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         original = sqlite_staging.merge_projection
 
@@ -282,8 +289,8 @@ class Scenarios(unittest.TestCase):
             self.assertFalse(job.active)
         self.assertEqual(Campaign.objects.count(), 1)
 
-    def test_multiples_and_legacy_preserve_prepared_result(self):
-        """La publication d'une nouvelle campagne reporte les contributions et archive le v1."""
+    def test_multiples_preserve_prepared_result_and_legacy_is_rejected(self):
+        """Le nouveau format reporte les contributions ; le v1 est refusé avant publication."""
         from reconciliation.test_multiples import MultipleTests
 
         from .sqlite_staging import CAMPAIGN, PROJECTED, STAGED
@@ -291,9 +298,9 @@ class Scenarios(unittest.TestCase):
         # Une ligne historique validée doit être archivée lors de la première campagne.
         legacy = proposal([atlas("old")], schema_version=1)
         self.path.write_text(json.dumps(legacy) + '\n{"complete": 1}', encoding="utf-8")
-        self.load()
-        ProjectPortfolio.objects.create(user=self.user, project=Project.objects.get(code="P"))
-        CampaignTests.validate(self)
+        with self.assertRaisesRegex(ValidationError, "régénérez"):
+            self.load()
+        self.assertFalse(Campaign.objects.exists())
         root = Path(__file__).resolve().parents[2]
         result = subprocess.run(
             [
@@ -310,9 +317,11 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.path = self.folder / "fixture/campaign.jsonl"
         self.load()
+        ProjectPortfolio.objects.create(user=self.user, project=Project.objects.get(code="P"))
         MultipleTests.validate(self, "A")
         records = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
         records[0]["name"] = "Nouvelle photographie des multiples"
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
         self.load()
         campaign = Campaign.objects.get(is_current=True)
@@ -384,6 +393,7 @@ class Scenarios(unittest.TestCase):
             if row.get("type") == "proposal":
                 row.pop("auto_validation", None)
         sign_records(records)
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
         self.load()
         first = Campaign.objects.get(is_current=True)
@@ -391,6 +401,7 @@ class Scenarios(unittest.TestCase):
         inventory = first.inventory.get(source_id="C")
         records[0]["name"] = "Nouvelle campagne pendant correction"
         sign_records(records)
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
         changed = False
 
@@ -418,6 +429,7 @@ class Scenarios(unittest.TestCase):
         confirm_inventory_link(source.pk, self.user, entry_ids=[entry.pk], comment="Lien avant nouvel import", expected_version=0)
         records[0]["name"] = "Campagne après lien manuel local"
         sign_records(records)
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
         self.load()
         latest = Campaign.objects.get(is_current=True)
@@ -478,6 +490,7 @@ class Scenarios(unittest.TestCase):
         previous = Campaign.objects.get(is_current=True)
         records = [json.loads(row) for row in self.path.read_text(encoding="utf-8").splitlines()]
         records[0]["name"] = "Nouveau fichier de recette"
+        _current_fixture(records)
         self.path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         with patch("reconciliation.sqlite_statistics.maintain_statistics", return_value={
                 "status": "failed", "seconds": 0}):

@@ -30,7 +30,10 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     clés ODS/ODG sont assimilés, jamais les champs des sources ou preuves.
 
     `controls` est un itérateur v3 ; `include_sage_inventory` déclare la
-    capacité sage_inventory_v1 et exige v3. `excluded_prefixes` est une liste
+    capacité sage_inventory_v1 et exige v3. Cet inventaire déclare aussi
+    odg_initial_groups_v1 et porte les plans ODG requis par l'importeur.
+    Les sorties historiques sans ces capacités ne sont plus importables.
+    `excluded_prefixes` est une liste
     stricte, vide par défaut/configuration. L'inventaire Sage complet est
     parcouru en flux avant les propositions. Une empreinte SHA256 certifie
     tous les enregistrements avant le marqueur final. Retourne le Path publié ;
@@ -59,6 +62,8 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     le compteur final et l'empreinte couvrent ces enregistrements facultatifs.
     """
     from reconciliation_contract.sage_inventory import CAPABILITY, exclusion_policy
+    from reconciliation_contract.odg_plan import CAPABILITY as ODG_CAPABILITY
+    from reconciliation_contract.odg import POLICY as ODG_POLICY
     from reconciliation_contract import ODS_LABEL_POLICY
     from reconciliation import config
     if include_sage_inventory and controls is None:
@@ -136,7 +141,8 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                      if bap_history is not None else {}),
                   **({"validation_policy": "confirmed-exact-v2", "ods_label_policy": ODS_LABEL_POLICY,
                       "matching_tolerances": MATCHING_TOLERANCES, "ods_party_policy": ODS_PARTY_POLICY} if version == 3 else {}),
-                  **({"capabilities": [CAPABILITY], "sage_exclusions": policy} if include_sage_inventory else {}),
+                  **({"capabilities": [CAPABILITY, ODG_CAPABILITY], "sage_exclusions": policy,
+                      "odg_plan_version": 1, "odg_matching_policy": ODG_POLICY} if include_sage_inventory else {}),
                   "piece_coherence_mode": "ACTIVE" if piece_active else "DIAGNOSTIC",
                   "controls_available": controls is not None,
                   "amount_field": amount_field, "tolerance": tolerance,
@@ -174,6 +180,13 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                 for data in inventory_records(sage, policy):
                     emit({"type": "sage_inventory", "data": data})
                     sage_count += 1
+            odg_count = 0
+            if include_sage_inventory:
+                from reconciliation.odg_export import iter_plans
+                for plan in iter_plans(inventory_rows(atlas), inventory_records(sage, policy),
+                                       enabled=amount_field == "total_sage_charges"):
+                    emit({"type": "odg_plan", "data": plan})
+                    odg_count += 1
             for values in result.itertuples(index=False, name=None):
                 record = dict(zip(result.columns, values))
                 rows = canonical.iloc[list(record["atlas_source_positions"])].to_dict("records")
@@ -255,7 +268,8 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                     statuses[control['status']] += 1
             emit({"complete": count, "inventory_count": len(canonical),
                   **({"bap_history_count": bap_count} if bap_history is not None else {}),
-                  **({"sage_inventory_count": sage_count, "stream_sha256": stream_hash.hexdigest()} if include_sage_inventory else {}),
+                  **({"sage_inventory_count": sage_count, "odg_plan_count": odg_count,
+                      "stream_sha256": stream_hash.hexdigest()} if include_sage_inventory else {}),
                   **({"control_count": control_count, "control_statuses": dict(statuses)} if version == 3 else {})})
             if version == 3:
                 logging.info('Contrôles multiples : %s', dict(statuses))

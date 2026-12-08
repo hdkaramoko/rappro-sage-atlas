@@ -164,6 +164,8 @@ class MultipleTests(TestCase):
         # Une nouvelle campagne a une identité documentaire distincte ; les
         # réimports des mêmes octets sont désormais volontairement idempotents.
         records[0]["name"] = f"Campagne {Campaign.objects.count() + 1}"
+        from .test_sage_inventory import sign_records
+        sign_records(records)
         path.write_text(
             "\n".join(json.dumps(r, ensure_ascii=False) for r in (records or self.records)),
             encoding="utf-8",
@@ -174,6 +176,13 @@ class MultipleTests(TestCase):
     def recount(self, records):
         """Actualise les compteurs d'une variante valide de la photographie."""
         from collections import Counter
+        from reconciliation_contract.sage_inventory import inventory_record
+        # Une variante cohérente modifie ses preuves et l'inventaire physique.
+        records[:] = [r for r in records if r.get("type") != "sage_inventory"]
+        entries = {e["ref"]: e for r in records if r.get("type") == "control" for e in r["data"]["entries"]}
+        position = next(i for i, r in enumerate(records) if r.get("type") in ("proposal", "control") or "complete" in r)
+        records[position:position] = [{"type": "sage_inventory", "data": inventory_record(e, records[0]["sage_exclusions"])} for e in entries.values()]
+        records[0].setdefault("load_quality", {}).setdefault("sage", {})["rows_final"] = len(entries)
 
         records[-1].update(
             complete=sum(r.get("type") == "proposal" for r in records),
@@ -220,13 +229,16 @@ class MultipleTests(TestCase):
         self.validate("A")
         with self.assertRaisesMessage(ValidationError, "projeté 160"):
             self.validate("B")
-        self.validate("B", multiple_confirm=True)
-        self.assertEqual(ControlContribution.objects.count(), 2)
+        with self.assertRaises(ValidationError):
+            self.validate("B", multiple_confirm=True)
+        self.assertEqual(ControlContribution.objects.count(), 1)
         self.validate("A", state="REJECTED")
+        self.validate("B", multiple_confirm=True)
         self.assertEqual(ControlContribution.objects.count(), 1)
         with self.assertRaises(ValidationError):
             self.validate("A")
-        self.validate("A", multiple_confirm=True)
+        with self.assertRaises(ValidationError):
+            self.validate("A", multiple_confirm=True)
 
     def test_manual_selection_is_separate_and_fresh(self):
         """L'affectation ne réécrit jamais le statut moteur et exige confirmation/commentaire."""
@@ -335,15 +347,16 @@ class MultipleTests(TestCase):
         self.assertEqual(line.state, "DRAFT")
         self.assertFalse(ControlContribution.objects.filter(control__campaign=line.campaign, line=line).exists())
 
-    def test_identical_campaign_carries_and_collective_excess_invalidates_all(self):
-        """Un report sûr est conservé ; un risque collectif invalide toutes les reprises."""
+    def test_identical_campaign_carries_valid_claim_and_rejects_collective_excess(self):
+        """Le report reste valide ; un dépassement ne peut être confirmé en amont."""
         self.validate()
         campaign = self.load()
         self.assertEqual(campaign.reviews.get(source__source_id="A").comparison, "CARRIED")
-        self.validate("B", multiple_confirm=True)
+        with self.assertRaises(ValidationError):
+            self.validate("B", multiple_confirm=True)
         campaign = self.load()
-        self.assertEqual(campaign.reviews.filter(comparison="CARRIED").count(), 0)
-        self.assertEqual(ControlContribution.objects.filter(control__campaign=campaign).count(), 0)
+        self.assertEqual(campaign.reviews.filter(comparison="CARRIED").count(), 1)
+        self.assertEqual(ControlContribution.objects.filter(control__campaign=campaign).count(), 1)
 
     def test_materialization_and_new_source_invalidates_remaining_claim(self):
         """Une validation devenue Comptabilisé n'est plus ajoutée comme contribution projetée."""
@@ -540,8 +553,8 @@ class MultipleTests(TestCase):
         newer = self.load(self.recount(records))
         self.assertEqual(newer.controls.get(strategy="ODS_ODG_BY_GROUP").state, "TO_REVIEW")
 
-    def test_unknown_policy_blocks_without_bypassing_and_historical_v2_remains_readable(self):
-        """Refuse un calcul impossible ; le v2 historique reste lisible sans les politiques réservées au v3."""
+    def test_unknown_policy_blocks_and_historical_v2_is_rejected(self):
+        """Refuse un calcul impossible et exige la régénération des anciens fichiers."""
         records = copy.deepcopy(self.records)
         records[0]["amount_field"] = None
         for r in records:
@@ -562,12 +575,10 @@ class MultipleTests(TestCase):
         for r in old:
             if r.get("type") == "proposal":
                 r["schema_version"] = 2
-        current = self.load(old)
-        self.assertFalse(current.reviews.get(source__source_id="A").decision["current"])
-        self.assertContains(
-            self.client.get(reverse("reconciliation:multiples", args=[current.pk])),
-            "ne contient pas",
-        )
+        path = Path(self.folder.name) / "old-v2.jsonl"
+        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in old), encoding="utf-8")
+        with self.assertRaisesMessage(ValidationError, "régénérez"):
+            import_bundle(path)
 
     def test_forged_candidate_and_interleaved_inventory_are_rejected(self):
         """Les preuves candidates doivent correspondre au contrôle et respecter l'ordre JSONL."""

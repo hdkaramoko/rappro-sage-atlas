@@ -1,15 +1,17 @@
 """Écrans de décision par ligne et fichier de conservation des validations."""
 
+from copy import copy
 from decimal import Decimal
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, Exists, IntegerField, OuterRef, Q, Sum, Value, When
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from openpyxl import Workbook
@@ -51,31 +53,8 @@ def visible(user):
     return items
 
 
-@login_required
-def review_list(request):
-    """Présente Envoyé SAGE ou la façade de contrôles, avec filtres SQL multiples.
-
-    GET uniquement en lecture ; union dans chaque dimension et intersection
-    entre dimensions. Le défaut est À examiner, propositions avant cas manuels.
-    Les anciennes URLs match_status restent acceptées, sans widget dédié.
-    Les preuves sont chargées pour la seule page autorisée du portefeuille.
-    Le filtre suit l'ordre partagé de la cascade, sans trier ses libellés.
-    Département filtre le rattachement transcodifié de la campagne courante,
-    dans le seul portefeuille autorisé, avant compte et pagination.
-    Pôle réutilise ce circuit sur le périmètre visible, avec Hors DP historique.
-    L'historique BAP est joint pour la seule page, hors tri et filtres métier.
-    Le canal Comptabilisés incomplets délègue à une file projet distincte, sans
-    modifier les lignes ni les décisions du parcours Envoyé SAGE.
-    """
-    if "REEXAMINE" in request.GET.getlist("state"):
-        from .reexamination_views import reexamination_list
-        return reexamination_list(request)
-    if request.GET.get("view") == "controls":
-        if request.GET.get("channel") == "incomplete":
-            from .incomplete_views import project_list
-            return project_list(request)
-        from .global_views import control_workspace
-        return control_workspace(request)
+def filtered_reviews(request):
+    """Shared authorized, filtered and ordered queue, before pagination."""
     items = visible(request.user)
     items = items.filter(transaction__bap_status="Envoyé SAGE")
     scope = items
@@ -130,7 +109,50 @@ def review_list(request):
     size = request.GET.get("page_size", "50")
     size = int(size) if size in ("25", "50", "100") else 50
     items = items.annotate(work_priority=Case(When(no_match_query(), then=Value(1)), default=Value(0), output_field=IntegerField()))
-    page = Paginator(items.order_by("work_priority", "transaction__project__code", "pk"), size).get_page(
+    return items, {
+        **organization_context,
+        **column_context(request, column_states),
+        "campaign": campaign,
+        "project": selected_projects[0] if len(selected_projects) == 1 else "",
+        "state": state,
+        "rule": rule,
+        "match_status": match_status,
+        "search": search,
+        "page_size": size,
+        "filter_menus": [*organization_menus,
+                         filter_menu("rule", "Règle", rules, ["__NO_MATCH__" if r == "UNMATCHED" else r for r in rule]),
+                         filter_menu("state", "Décision", states, state),
+                         filter_menu("validation_source", "Origine", [("AUTO", "Automatique"), ("MANUAL", "Manuelle")], origins)],
+    }
+
+
+@login_required
+def review_list(request):
+    """Présente Envoyé SAGE ou la façade de contrôles, avec filtres SQL multiples.
+
+    GET uniquement en lecture ; union dans chaque dimension et intersection
+    entre dimensions. Le défaut est À examiner, propositions avant cas manuels.
+    Les anciennes URLs match_status restent acceptées, sans widget dédié.
+    Les preuves sont chargées pour la seule page autorisée du portefeuille.
+    Le filtre suit l'ordre partagé de la cascade, sans trier ses libellés.
+    Département filtre le rattachement transcodifié de la campagne courante,
+    dans le seul portefeuille autorisé, avant compte et pagination.
+    Pôle réutilise ce circuit sur le périmètre visible, avec Hors DP historique.
+    L'historique BAP est joint pour la seule page, hors tri et filtres métier.
+    Le canal Comptabilisés incomplets délègue à une file projet distincte, sans
+    modifier les lignes ni les décisions du parcours Envoyé SAGE.
+    """
+    if "REEXAMINE" in request.GET.getlist("state"):
+        from .reexamination_views import reexamination_list
+        return reexamination_list(request)
+    if request.GET.get("view") == "controls":
+        if request.GET.get("channel") == "incomplete":
+            from .incomplete_views import project_list
+            return project_list(request)
+        from .global_views import control_workspace
+        return control_workspace(request)
+    items, filters = filtered_reviews(request)
+    page = Paginator(items.order_by("work_priority", "transaction__project__code", "pk"), filters["page_size"]).get_page(
         request.GET.get("page")
     )
     rows = list(page.object_list)
@@ -161,23 +183,59 @@ def review_list(request):
         request,
         "reconciliation/reviews.html",
         {
-            **organization_context,
-            **column_context(request, column_states),
+            **filters,
             "page": page,
-            "campaign": campaign,
-            "project": selected_projects[0] if len(selected_projects) == 1 else "",
-            "state": state,
-            "rule": rule,
-            "match_status": match_status,
-            "search": search,
-            "page_size": size,
-            "filter_menus": [*organization_menus,
-                             filter_menu("rule", "Règle", rules, ["__NO_MATCH__" if r == "UNMATCHED" else r for r in rule]),
-                             filter_menu("state", "Décision", states, state),
-                             filter_menu("validation_source", "Origine", [("AUTO", "Automatique"), ("MANUAL", "Manuelle")], origins)],
             "page_range": page.paginator.get_elided_page_range(page.number, on_each_side=2),
         },
     )
+
+
+def validation_redirect(request, line, collective=False):
+    """Sign the pre-validation sorting position, independent of list membership."""
+    query = request.GET.copy()
+    query["completed"] = signing.dumps({
+        "line": line.pk, "return": safe_return(query.get("return", "")),
+        "priority": int(no_match_query_for_line(line)),
+        "project": line.transaction.project.code,
+        "group": line.group_id if collective else None,
+    }, salt="review-navigation")
+    return redirect(request.path + "?" + query.urlencode())
+
+
+def no_match_query_for_line(line):
+    return LineReview.objects.filter(pk=line.pk).filter(no_match_query()).exists()
+
+
+def next_review_context(request, line, return_url):
+    try:
+        completed = signing.loads(request.GET.get("completed", ""), salt="review-navigation")
+    except signing.BadSignature:
+        return {}
+    if completed["line"] != line.pk or completed["return"] != return_url:
+        return {}
+    from django.urls import resolve
+    target = resolve(urlsplit(return_url).path)
+    query = QueryDict(urlsplit(return_url).query)
+    if target.url_name != "reviews" or query.get("view") == "controls" or "REEXAMINE" in query.getlist("state"):
+        return {}
+    origin = copy(request)
+    origin.META = request.META.copy()
+    origin.GET = query
+    origin.resolver_match = target
+    origin.session = {}
+    items = filtered_reviews(origin)[0]
+    priority, project = completed["priority"], completed["project"]
+    items = items.filter(Q(work_priority__gt=priority) |
+        Q(work_priority=priority, transaction__project__code__gt=project) |
+        Q(work_priority=priority, transaction__project__code=project, pk__gt=line.pk))
+    if completed["group"] is not None:
+        items = items.exclude(group_id=completed["group"])
+    # Even a list showing all decisions must skip already confirmed lines.
+    following = next((candidate for candidate in items.order_by(
+        "work_priority", "transaction__project__code", "pk").iterator()
+        if candidate.state != "VALIDATED" or not is_current(candidate)), None)
+    return {"navigation_complete": True, "next_review_url":
+        reverse("reconciliation:review-detail", args=[following.pk]) + "?" + urlencode({"return": return_url}) if following else ""}
 
 
 @login_required
@@ -284,7 +342,7 @@ def review_detail(request, pk):
                     row["selected"] = [entry for entry in collective["entries"] if entry["ref"] in row["refs"]]
         else:
             messages.success(request, f"Rapprochement collectif validé : {count} ligne(s) nouvellement validée(s), pour {amount:.2f} €.")
-            return redirect(request.get_full_path().split("#")[0])
+            return validation_redirect(request, line, collective=True)
     correction_for_revision = revision_correction(line) if actions["can_revise"] else None
     from .business import source_amount
     revision = RevisionForm(request.POST if request.method == "POST" and request.POST.get("action") == "REVISE" else None,
@@ -344,6 +402,8 @@ def review_detail(request, pk):
             form.add_error(None, exc)
         else:
             messages.success(request, "Décision enregistrée et historisée pour cette ligne.")
+            if request.POST.get("action") == "VALIDATED":
+                return validation_redirect(request, line)
             return redirect(request.get_full_path())
     siblings = list(visible(request.user).filter(group=line.group))
     total = Decimal("0")
@@ -389,6 +449,7 @@ def review_detail(request, pk):
         request,
         "reconciliation/review_detail.html",
         {
+            **(next_review_context(request, line, return_url) if actions["confirmed"] and request.GET.get("return") else {}),
             "collective": collective,
             "workspace": workspace,
             "collective_request_id": collective_request_id,

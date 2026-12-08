@@ -141,6 +141,25 @@ def project_list(request):
     )
 
 
+def filtered_project_rows(request, campaign, project_code):
+    """Shared project queue before pagination, including all view filters."""
+    rows = incomplete_rows(request.user, campaign).filter(project_code=project_code)
+    rows, state_menu = state_scope(rows, request)
+    search = request.GET.get("q", "").strip()
+    if search:
+        rows = rows.filter(
+            Q(source_id__icontains=search)
+            | Q(data__display_bap__icontains=search)
+            | Q(data__sage_third_party_code__icontains=search)
+            | Q(data__atlas_label__icontains=search)
+        )
+    from .column_filters import Column, apply_columns
+    rows, column_states = apply_columns(rows, request, (
+        Column("reference_amount", "Référence Atlas", "_incomplete_reference"),
+    ))
+    return rows, state_menu, search, column_states
+
+
 @login_required
 @require_GET
 def project_detail(request, project_code):
@@ -152,20 +171,8 @@ def project_detail(request, project_code):
     """
     project = get_object_or_404(projects_for(request.user), code=project_code)
     campaign = Campaign.objects.filter(is_current=True).first()
-    rows = incomplete_rows(request.user, campaign).filter(project_code=project.code)
-    rows, state_menu = state_scope(rows, request)
-    search = request.GET.get("q", "").strip()
-    if search:
-        rows = rows.filter(
-            Q(source_id__icontains=search)
-            | Q(data__display_bap__icontains=search)
-            | Q(data__sage_third_party_code__icontains=search)
-            | Q(data__atlas_label__icontains=search)
-        )
-    from .column_filters import Column, apply_columns, column_context
-    rows, column_states = apply_columns(rows, request, (
-        Column("reference_amount", "Référence Atlas", "_incomplete_reference"),
-    ))
+    from .column_filters import column_context
+    rows, state_menu, search, column_states = filtered_project_rows(request, campaign, project.code)
     page = Paginator(
         rows.select_related("campaign", "adjustment", "inventory_match").order_by(
             "source_id", "pk"

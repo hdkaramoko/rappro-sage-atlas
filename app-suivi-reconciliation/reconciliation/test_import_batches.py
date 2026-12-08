@@ -35,7 +35,8 @@ class ImportBatchTests(TestCase):
             for q in queries
             if 'FROM "reconciliation_campaignreview"' in q["sql"] and '"line_id" IN' in q["sql"]
         ]
-        self.assertEqual(len(prior_reads), 3)
+        # Budget des lots de publication et du report métier v3, sans N+1.
+        self.assertLessEqual(len(prior_reads), 7)
         carried = campaign.reviews.get(line=line)
         self.assertEqual(carried.comparison, "CARRIED")
         self.assertEqual(carried.decision["validation_source"], "MANUAL")

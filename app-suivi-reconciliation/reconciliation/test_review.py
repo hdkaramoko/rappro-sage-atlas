@@ -192,15 +192,23 @@ class ReviewTests(TestCase):
         }
         with TemporaryDirectory() as folder:
             path = Path(folder) / "bundle.jsonl"
-            path.write_text(json.dumps(payload) + '\n{"complete": 1}\n', encoding="utf-8")
+            from .contract_fixtures import current_contract
+            payload.update(type="proposal", schema_version=2)
+            raw = payload["atlas"][0]
+            raw.update({"Total charges SAGE (€)": None, "N° pièce SAGE": "", "Date comptable": None})
+            records = current_contract([{"type": "campaign", "schema_version": 2, "scope": "test", "name": "Import"},
+                {"type": "inventory", "atlas": raw}, payload, {"complete": 1, "inventory_count": 1}])
+            path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8")
             import_bundle(path)
+            self.line.refresh_from_db()
+            self.group = self.line.group
             self.save()
             import_bundle(path)
             self.line.refresh_from_db()
             self.assertEqual(self.line.state, "VALIDATED")
             self.assertTrue(is_current(self.line))
             payload["atlas"][0]["Total charges projet (€)"] = "200"
-            path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+            path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records[:-1]) + "\n", encoding="utf-8")
             with self.assertRaises(ValidationError):
                 import_bundle(path)
             self.item.refresh_from_db()

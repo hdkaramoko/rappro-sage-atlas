@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% load review_ui static l10n %}{% block title %}Ligne Atlas {{ line.transaction.source_id }}{% endblock %}{% block content %}
 <a class="back-link" href="{{ return_url }}"><svg aria-hidden="true"><use href="#icon-arrow-left"></use></svg>Retour aux rapprochements</a>
+{% include "components/next_review.html" %}
 <header class="page-heading"><div><p class="eyebrow">{{ line.transaction.project.code }} · {{ line.transaction.fiscal_year|default_if_none:"" }}</p><h1>Ligne Atlas {{ line.transaction.source_id }}</h1><p>{{ line.transaction.atlas_label }}</p></div>{% include "components/decision.html" with item=line prominent=True %}</header>
 {% if stale %}<div class="notice warning" role="status">Les sources ont changé. Réexaminez cette ligne pour qu’elle puisse être exportée après validation.</div>{% endif %}
 {% if actions.confirmed and form.non_field_errors %}<div class="notice danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}

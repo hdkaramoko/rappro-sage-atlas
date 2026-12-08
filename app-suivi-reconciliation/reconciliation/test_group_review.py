@@ -67,6 +67,7 @@ class GroupReviewTests(TestCase):
             ],
         )
         records = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
+        records = [r for r in records if r.get("type") not in ("sage_inventory", "control", "odg_plan")]
         records[0].update(
             schema_version=3,
             controls_available=True,
@@ -96,6 +97,8 @@ class GroupReviewTests(TestCase):
                 for entry in entries
             ]
             sign_records(records)
+        from .contract_fixtures import complete_sage_from_controls
+        complete_sage_from_controls(records)
         path.write_text("\n".join(json.dumps(row) for row in records), encoding="utf-8")
         import_bundle(path)
         return LineReview.objects.select_related(
@@ -289,7 +292,7 @@ class GroupReviewTests(TestCase):
         confirm_group(line.pk, self.user, token=proposal["token"], assignments=assignments)
         line = self.load()
         self.assertEqual(prepare_group(line, self.user)["pending"], 0)
-        self.assertEqual(ReviewEvent.objects.count(), 2)
+        self.assertEqual(ReviewEvent.objects.count(), 4)  # Deux décisions et leurs deux reports audités.
 
     def test_signed_negative_amounts(self):
         line = self.load(amounts=("-50", "-50"))

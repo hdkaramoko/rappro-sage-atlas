@@ -45,17 +45,22 @@ class ResumableImportTests(TransactionTestCase):
 
     def records(self, count=5):
         rows = [atlas(str(i)) for i in range(count)]
-        return [{"type": "campaign", "schema_version": 2, "scope": "test", "name": "Test"},
+        records = [{"type": "campaign", "schema_version": 2, "scope": "test", "name": "Test"},
                 *[{"type": "inventory", "atlas": row} for row in rows],
                 *[proposal([row], key=f"g{i}") for i, row in enumerate(rows)],
                 {"complete": count, "inventory_count": count}]
+        from reconciliation.contract_fixtures import current_contract
+        return current_contract(records)
 
     def job(self, records=None):
+        from reconciliation.test_sage_inventory import sign_records
+        records = records or self.records()
+        sign_records(records)
         job = MatchingJob.objects.create(bundle_name="test.jsonl", state="QUEUED", generation=uuid.uuid4())
         directory = self.root / str(job.pk)
         directory.mkdir()
         path = directory / "propositions.jsonl"
-        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in (records or self.records())) + "\n", encoding="utf-8")
+        path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8")
         job.file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
         job.source_size = path.stat().st_size
         job.save()
@@ -169,7 +174,8 @@ class ResumableImportTests(TransactionTestCase):
 
     def test_duplicates_across_batches_are_rejected_without_live_writes(self):
         records = self.records()
-        records[-2]["key"] = records[6]["key"]
+        proposals = [r for r in records if r.get("type") == "proposal"]
+        proposals[-1]["key"] = proposals[0]["key"]
         job, path = self.job(records)
         with self.assertRaises(ValidationError):
             self.execute(job, path)

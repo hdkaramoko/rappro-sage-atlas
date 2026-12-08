@@ -1,5 +1,6 @@
 """Validation commune du contexte organisationnel, indépendant du matching."""
 
+import re
 import unicodedata
 
 POLICY = "project-departments-v1"
@@ -70,7 +71,10 @@ def validate_departments(header):
         if any(not isinstance(row[key], str) or len(row[key]) > 255 or row[key] != row[key].strip()
                for key in ("source", "consolidated")) or type(row["in_reference"]) is not bool:
             raise ValueError(f"Valeurs départementales invalides : {code}")
-        if bool(row["source"]) != bool(row["consolidated"]) or row["in_reference"] != bool(row["source"]):
+        # Le repli SANIN conserve la source vide et la présence réelle.
+        sanin_fallback = (bool(re.match(r"^[0-9]{2}SANIN", code))
+                          and row["source"] == "" and row["consolidated"] == "SANTE")
+        if not sanin_fallback and (bool(row["source"]) != bool(row["consolidated"]) or row["in_reference"] != bool(row["source"])):
             raise ValueError(f"Département absent ou contradictoire : {code}")
         if poles:
             if any(not isinstance(row[key], str) or len(row[key]) > 255 for key in ("pole", "pole_source")):

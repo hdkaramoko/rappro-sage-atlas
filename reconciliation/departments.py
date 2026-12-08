@@ -69,6 +69,8 @@ def project_context(atlas, sage, projects_path, mapping_path):
     Pôle est obligatoire dans l'Excel. La configuration POLES_SUIVIS doit être
     explicite ; le bilan transmet sa photographie et les comptes par pôle.
     La source brute, y compris ses espaces ou son absence, reste auditable.
+    Les codes commençant par deux chiffres puis SANIN sans département source
+    reçoivent SANTE en consolidé, même en l'absence du référentiel.
     """
     from reconciliation import config
     pole_configuration = {"followed": config.POLES_SUIVIS, "fallback": config.POLE_PAR_DEFAUT}
@@ -109,7 +111,8 @@ def project_context(atlas, sage, projects_path, mapping_path):
                 header_key(v) in markers for v in values.values() if isinstance(v, str))):
             totals += 1
             continue
-        if not isinstance(raw_code, str) or not re.fullmatch(r"[A-Z0-9][A-Z0-9_.-]{0,99}", code) or not department or len(department) > 255:
+        sanin = bool(re.match(r"^[0-9]{2}SANIN", code))
+        if not isinstance(raw_code, str) or not re.fullmatch(r"[A-Z0-9][A-Z0-9_.-]{0,99}", code) or (not department and not sanin) or len(department) > 255:
             raise LoaderError(f"Projets Atlas ligne {number} : code projet ou département absent/invalide")
         if raw_pole is not None and (not isinstance(raw_pole, str) or len(raw_pole) > 255):
             raise LoaderError(f"Projets Atlas ligne {number} : pôle invalide")
@@ -123,7 +126,7 @@ def project_context(atlas, sage, projects_path, mapping_path):
         else:
             references[code] = department
             pole_sources[code] = source_pole
-        if label_key(department) not in mappings:
+        if department and label_key(department) not in mappings:
             unknown.add(department)
     if unknown:
         raise LoaderError("Départements sans transcodification : " + "; ".join(sorted(unknown)))
@@ -134,9 +137,13 @@ def project_context(atlas, sage, projects_path, mapping_path):
                     "in_reference": code in references,
                     "pole_source": pole_sources.get(code, ""),
                     "pole": classified_pole(pole_sources.get(code, ""), pole_index)} for code in sorted(atlas_codes)}
+    for code, row in table.items():
+        if re.match(r"^[0-9]{2}SANIN", code) and not row["source"]:
+            # Conserver la source vide et la présence réelle dans le référentiel.
+            row["consolidated"] = "SANTE"
     summary = {"atlas_projects": len(atlas_codes), "sage_projects": len(sage_codes),
                "intersection": len(atlas_codes & sage_codes), "sage_absent": len(sage_codes - atlas_codes),
-               "atlas_without_department": sorted(atlas_codes - references.keys()),
+               "atlas_without_department": sorted(code for code, row in table.items() if not row["consolidated"]),
                "reference_duplicates": duplicates, "reference_totals": totals}
     summary["pole_configuration"] = pole_configuration
     summary["projects_by_pole"] = dict(sorted(Counter(row["pole"] for row in table.values()).items()))

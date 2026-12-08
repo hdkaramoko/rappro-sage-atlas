@@ -9,6 +9,7 @@ from time import perf_counter
 from tempfile import TemporaryDirectory
 
 from django.test import TestCase
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -54,10 +55,7 @@ class OdsBapFilterTests(TestCase):
     def test_export_import_merges_absent_ods_parties_and_preserves_sources(self):
         """Les trois ODG -890 constituent un groupe bilatéral, avec NA/vide originaux conservés."""
         self.assertEqual(self.campaign.metadata["ods_party_policy"], POLICY)
-        historical = self.campaign.global_controls.get(data__identity__strategy="ODS_ODG_BY_GROUP")
-        self.assertEqual((historical.data["atlas_count"], historical.data["sage_count"]), (3, 3))
-        self.assertTrue(historical.odg_retired)
-        self.assertEqual((historical.current_data["atlas_count"], historical.current_data["sage_count"]), (0, 0))
+        self.assertFalse(self.campaign.global_controls.filter(data__identity__strategy="ODS_ODG_BY_GROUP").exists())
         current_key = self.campaign.inventory.get(source_id="OD1").control_key
         control = self.campaign.global_controls.get(key=current_key)
         self.assertFalse(control.odg_retired)
@@ -69,7 +67,6 @@ class OdsBapFilterTests(TestCase):
         self.assertEqual(set(self.campaign.sage_inventory.filter(document__startswith="ODG").values_list("data__entry__third_party", flat=True)), {"NA"})
         response = self.workspace()
         identifiers = {row.pk for row in response.context["page"].object_list}
-        self.assertNotIn(historical.pk, identifiers)
         self.assertIn(control.pk, identifiers)
         self.assertNotContains(response, "TIERS_ABSENT_ODS")
 
@@ -85,7 +82,7 @@ class OdsBapFilterTests(TestCase):
         menus = {m["name"]: m for m in response.context["filter_menus"]}
         self.assertEqual(menus["piece_type"]["selected"], [])
         self.assertEqual(menus["origin"]["selected"], [])
-        self.assertEqual({v["value"] for v in menus["piece_type"]["choices"]}, {"ODS/ODG", "CIF", "FAF"})
+        self.assertEqual({v["value"] for v in menus["piece_type"]["choices"]}, {"ODG", "CIF", "FAF"})
         self.assertEqual(self.workspace(piece_type="ODS/ODG").context["page"].paginator.count, 1)
         self.assertEqual(self.workspace(piece_type=["CIF", "FAF"], origin="both").context["page"].paginator.count, 5)
         self.assertEqual(self.workspace(piece_type=["", "CIF"]).context["page"].paginator.count, 6)
@@ -110,11 +107,10 @@ class OdsBapFilterTests(TestCase):
         self.assertNotContains(response, "ZZZ")
         self.assertNotContains(response, "SECRET")
 
-    def test_legacy_jsonl_keeps_its_original_keys(self):
-        """Un ancien JSONL signé sans politique conserve les clés vide/NA distinctes, sans réécrire sa campagne précédente."""
+    def test_legacy_jsonl_is_refused_without_rewriting_previous_campaign(self):
+        """Le refus d'un ancien format ne réécrit pas la campagne précédente."""
         from reconciliation_contract import control_identity, snapshot
         from reconciliation_contract.sage_inventory import inventory_record
-        from .test_sage_inventory import sign_records
         records = [json.loads(line) for line in (Path(self.folder.name) / "ods-bap.jsonl").read_text(encoding="utf-8").splitlines()]
         records[0].pop("ods_party_policy")
         records[0]["name"] = "Legacy fictif"
@@ -128,13 +124,14 @@ class OdsBapFilterTests(TestCase):
                 record["data"] = snapshot(control_identity(data["atlas"][0]), data["atlas"], [],
                     amount_field=data["amount_field"], tolerance=data["tolerance"])
         records[-1]["control_statuses"] = dict(Counter(r["data"]["status"] for r in records if r.get("type") == "control"))
-        sign_records(records)
+        records[0]["capabilities"] = ["sage_inventory_v1"]
+        records[0].pop("odg_plan_version", None)
+        records[0].pop("odg_matching_policy", None)
         path = Path(self.folder.name) / "legacy.jsonl"
         path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in records), encoding="utf-8")
         previous = list(self.campaign.inventory.values_list("pk", "control_key", "data"))
-        import_bundle(path)
-        current = Campaign.objects.get(is_current=True)
-        self.assertEqual(current.global_controls.filter(data__identity__strategy="ODS_ODG_BY_GROUP").count(), 2)
+        with self.assertRaisesMessage(ValidationError, "régénérez"):
+            import_bundle(path)
         self.assertEqual(previous, list(self.campaign.inventory.values_list("pk", "control_key", "data")))
 
     def test_filter_cost_on_thousand_materialized_controls(self):
@@ -155,3 +152,56 @@ class OdsBapFilterTests(TestCase):
         self.assertEqual(len(response.context["page"]), 50)
         self.assertLess(len(queries), 16)
         print(f"BENCH filtre types : 1000 contrôles, {perf_counter()-start:.3f}s, {len(queries)} requêtes")
+
+    def test_separate_types_remain_filterable_without_summary(self):
+        """La liste conserve chaque type et ses filtres après retrait de la synthèse."""
+        from .accounting_models import AccountingGroup
+        before = list(self.campaign.reviews.values_list("pk", "decision"))
+        controls = []
+        for kind, a, s, state in (("ODS", 100, 80, "ECART"), ("ODG", 60, 60, "EQUILIBRE"),
+                                  ("ODS", 10, 10, "EXCLU"), ("MIXTE", 7, 7, "EQUILIBRE"),
+                                  ("ODS/ODG", 3, 3, "INDETERMINE")):
+            identity = {"strategy": "STANDARD_BY_DOCUMENT", "parts": ["P", 2026, "SAME-NUMBER"]}
+            control = CampaignGlobalControl.objects.create(campaign=self.campaign,
+                key=digest([kind, a]), project_code="P", state=state,
+                data={"identity": identity, "state": state, "atlas_count": 1, "sage_count": 1})
+            AccountingGroup.objects.create(campaign=self.campaign, control=control, project_code="P",
+                piece_type=kind, atlas=a, sage=s, gap=a-s,
+                state="CADRE" if state == "EQUILIBRE" else "NON_CADRE", data={})
+            controls.append(control)
+        response = self.workspace(q="SAME-NUMBER", project="P", origin="")
+        self.assertNotContains(response, "Synthèse ODS et ODG")
+        self.assertNotIn("piece_type_summary", response.context)
+        self.assertEqual(response.context["page"].paginator.count, 5)
+        for kind, expected in (("ODS", 2), ("ODG", 1), ("ODS/ODG", 1), ("MIXTE", 1)):
+            detail = self.workspace(q="SAME-NUMBER", project="P", origin="",
+                                    piece_type=kind, piece_type_exact="1")
+            self.assertEqual(detail.context["page"].paginator.count, expected)
+            self.assertTrue(all(control.filter_piece_type == kind for control in detail.context["page"]))
+        legacy = self.workspace(q="SAME-NUMBER", piece_type="ODS/ODG")
+        self.assertEqual(legacy.context["page"].paginator.count, 4)
+        self.assertEqual(before, list(self.campaign.reviews.values_list("pk", "decision")))
+        outsider = User.objects.create_user("outside-piece-types")
+        self.client.force_login(outsider)
+        response = self.workspace()
+        self.assertNotContains(response, "Synthèse ODS et ODG")
+        self.assertEqual(response.context["page"].paginator.count, 0)
+
+    def test_new_import_separates_ods_and_odg_and_preserves_previous_campaign(self):
+        """Exerce les deux types depuis un export moteur, sans réécrire l'historique."""
+        previous = list(self.campaign.inventory.values_list("pk", "data", "control_key"))
+        decisions = list(self.campaign.reviews.values_list("pk", "decision"))
+        root = Path(__file__).resolve().parents[2]
+        with TemporaryDirectory() as folder:
+            subprocess.run([str(root / ".venv/Scripts/python.exe"), "-m", "examples.ods_bap_filters_fixture",
+                            folder, "--with-ods"], cwd=root, check=True, capture_output=True, timeout=60)
+            import_bundle(Path(folder) / "ods-bap.jsonl")
+        response = self.workspace(piece_type=["ODS", "ODG"])
+        controls = list(response.context["page"])
+        self.assertEqual({row.filter_piece_type for row in controls}, {"ODS", "ODG"})
+        self.assertEqual(response.context["page"].paginator.count, 2)
+        amounts = {row.filter_piece_type: Decimal(row.result["accounted_total"]) for row in controls}
+        self.assertEqual(amounts, {"ODS": Decimal(25), "ODG": Decimal(-890)})
+        self.assertTrue(all(row.result["state"] == "EQUILIBRE" for row in controls))
+        self.assertEqual(previous, list(self.campaign.inventory.values_list("pk", "data", "control_key")))
+        self.assertEqual(decisions, list(self.campaign.reviews.values_list("pk", "decision")))

@@ -31,6 +31,8 @@ def sign_records(records: list[dict]) -> list[dict]:
     Les tests de corruption omettent cet appel ; cette fonction ne corrige
     jamais les signatures métier des écritures ou contrôles eux-mêmes.
     """
+    from .contract_fixtures import current_contract
+    current_contract(records)
     stream = "".join(json.dumps(r, ensure_ascii=False, allow_nan=False) + "\n" for r in records[:-1])
     records[-1]["stream_sha256"] = hashlib.sha256(stream.encode()).hexdigest()
     records[-1]["sage_inventory_count"] = sum(r.get("type") == "sage_inventory" for r in records)
@@ -163,7 +165,7 @@ class SageInventoryTests(TestCase):
         self.assertEqual(second.sage_inventory.filter(eligible=False).count(), 3)
         self.assertEqual(second.global_controls.filter(state="EXCLU").count(), 2)
         first.refresh_from_db()
-        self.assertEqual(first.metadata["sage_exclusions"]["prefixes"], [])
+        self.assertEqual(first.metadata["sage_exclusions"]["prefixes"], self.records[0]["sage_exclusions"]["prefixes"])
         self.assertEqual(first.sage_inventory.filter(eligible=False).count(), 0)
         legacy = Campaign.objects.create(name="Historique", scope="ancien", metadata={"schema_version": 3})
         with self.assertRaisesMessage(ValidationError, "indisponible"):

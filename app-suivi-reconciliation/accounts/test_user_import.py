@@ -293,6 +293,7 @@ class UserImportTests(TestCase):
         line.refresh_from_db()
         self.assertEqual(line.state, "VALIDATED")
         from reconciliation.business import correct_inventory
+        inventory.refresh_from_db()
         correct_inventory(inventory.pk, user, reason="AMOUNT", amount="100",
                           expected_version=inventory.business_version, comment="Correction autorisée synthétique")
         self.assertEqual(self.client.get(reverse("reconciliation:campaign-export", args=[campaign.pk])).status_code, 200)

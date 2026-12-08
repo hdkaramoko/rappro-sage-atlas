@@ -30,6 +30,8 @@ def atlas(identifier="A", **changes):
         "N° pièce SAGE": "",
         "Date comptable": None,
         "Libellé ATLAS": "Mission",
+        "Code tiers SAGE": "",
+        "Devise": "EUR",
         **changes,
     }
 
@@ -94,8 +96,8 @@ class CampaignTests(TestCase):
             campaign = self.load()
         self.assertEqual(campaign.reviews.count(), 1)
 
-    def test_atlas_context_changes_require_reexamination(self):
-        """Chaque champ invalide la reprise ; null/zéro et six décimales restent distincts."""
+    def test_atlas_context_changes_are_traced_without_rewriting_history(self):
+        """Le contexte reste traçable ; la reprise v3 conserve une décision métier inchangée."""
         from reconciliation_contract.atlas_context import ATLAS_CONTEXT
 
         for column, field in ATLAS_CONTEXT.items():
@@ -107,17 +109,16 @@ class CampaignTests(TestCase):
                 self.assertEqual(same.reviews.get().comparison, "CARRIED")
                 changed = atlas(**{column: "1.123457"})
                 current = self.load(inventory=[changed], proposals=[proposal([changed])])
-                self.assertEqual(current.reviews.get().comparison, "CHANGED")
+                self.assertEqual(current.reviews.get().comparison, "CARRIED")
                 self.assertIn(field, current.inventory.get().differences)
                 self.assertEqual(first.reviews.get().source[field], "1.123456")
-                self.assertFalse(is_current(LineReview.objects.get()))
-                self.assertIn(column, " ".join(current.reviews.get().reasons))
+                self.assertTrue(is_current(LineReview.objects.get()))
                 self.validate()
                 zero = atlas(**{column: "0"})
                 self.load(inventory=[zero], proposals=[proposal([zero])])
                 self.validate()
                 absent = self.load()
-                self.assertEqual(absent.reviews.get().comparison, "CHANGED")
+                self.assertEqual(absent.reviews.get().comparison, "CARRIED")
                 self.assertIsNone(getattr(LineReview.objects.get().transaction, field))
 
     def test_context_mismatch_or_invalid_number_rolls_back(self):
@@ -205,6 +206,8 @@ class CampaignTests(TestCase):
         records += proposals
         if complete:
             records.append({"complete": len(proposals), "inventory_count": len(inventory)})
+        from .contract_fixtures import current_contract
+        current_contract(records)
         path = Path(self.folder.name) / "campaign.jsonl"
         path.write_text("\n".join(json.dumps(row) for row in records) + "\n", encoding="utf-8")
         return path
@@ -260,7 +263,7 @@ class CampaignTests(TestCase):
             self.assertEqual(snapshot.decision["actor"], "reviewer")
             self.assertEqual(len(self.export_rows(current)), 2)
         self.assertEqual(first.reviews.get().decision, saved)
-        self.assertEqual(ReviewEvent.objects.count(), 1)
+        self.assertEqual(ReviewEvent.objects.count(), 3)  # Décision initiale et deux reports audités.
         self.assertContains(
             self.client.get(reverse("reconciliation:review-detail", args=[line.pk])), "Reprise de"
         )
@@ -277,8 +280,8 @@ class CampaignTests(TestCase):
         self.assertEqual(len(self.export_rows(first)), 2)
         self.assertEqual(first.reviews.get().source["total_project_charges"], "100.00")
         self.assertEqual(second.reviews.get().source["total_project_charges"], "120.00")
-        self.validate(amount="120")
-        self.assertEqual(LineReview.objects.get().validation_origin_id, second.pk)
+        with self.assertRaisesMessage(ValidationError, "réexaminer"):
+            self.validate(amount="120")
         self.assertEqual(first.reviews.get().decision["effective"]["amount"], "100")
 
     def test_sage_amount_and_status_changes_are_visible_outside_matching(self):
@@ -316,7 +319,7 @@ class CampaignTests(TestCase):
         self.assertEqual(first.reviews.count(), 1)
         returned = self.load()
         self.assertEqual(returned.inventory.get(source_id="A").change, "RETURNED")
-        self.assertFalse(is_current(LineReview.objects.get(transaction__source_id="A")))
+        self.assertTrue(is_current(LineReview.objects.get(transaction__source_id="A")))
 
     def test_absences_are_reported_by_batch_without_reusing_previous_metadata(self):
         from unittest.mock import patch
@@ -346,15 +349,15 @@ class CampaignTests(TestCase):
             self.assertEqual((row.control_key, row.ods_scope, row.differences,
                               row.business_version, row.sage_missing_mask), ("", "", {}, 0, 0))
 
-    def test_group_member_change_invalidates_unchanged_neighbour(self):
+    def test_group_member_change_preserves_unchanged_individual_decision(self):
         a, b = atlas(), atlas("B", **{"Total charges projet (€)": "0"})
         self.load(inventory=[a, b], proposals=[proposal([a, b])])
         self.validate(LineReview.objects.get(transaction__source_id="A"))
         b["Total charges projet (€)"] = "10"
         current = self.load(inventory=[a, b], proposals=[proposal([a, b])])
         line = LineReview.objects.get(transaction__source_id="A")
-        self.assertFalse(is_current(line))
-        self.assertEqual(current.reviews.get(line=line).comparison, "CHANGED")
+        self.assertTrue(is_current(line))
+        self.assertEqual(current.reviews.get(line=line).comparison, "CARRIED")
 
     def test_reordered_evidence_and_candidate_ids_do_not_invalidate(self):
         self.load()
@@ -434,19 +437,16 @@ class CampaignTests(TestCase):
             Campaign.objects.get(is_current=True).reviews.get().decision["state"], "REJECTED"
         )
 
-    def test_existing_legacy_validation_is_archived_and_carried(self):
-        # Une proposition v1 contient les mêmes sources ; l'inventaire reste inconnu.
+    def test_existing_legacy_validation_file_is_rejected_before_archive(self):
         path = Path(self.folder.name) / "old.jsonl"
         data = proposal([atlas()])
         data["schema_version"] = 1
         data.pop("type")
         path.write_text(json.dumps(data) + '\n{"complete": 1}\n', encoding="utf-8")
-        import_bundle(path)
-        self.validate()
-        current = self.load()
-        self.assertFalse(current.previous.inventory_complete)
-        self.assertEqual(current.reviews.get().comparison, "CARRIED")
-        self.assertEqual(current.previous.reviews.get().decision["state"], "VALIDATED")
+        with self.assertRaisesMessage(ValidationError, "régénérez"):
+            import_bundle(path)
+        self.assertFalse(Campaign.objects.exists())
+        self.assertFalse(LineReview.objects.exists())
 
     def test_form_opened_before_identical_import_is_rejected(self):
         self.load()

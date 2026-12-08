@@ -45,6 +45,8 @@ def refresh_project(campaign, project):
     garantit également la cohérence d'une préparation explicite concurrente.
     Un montant source absent reste absent ; un lien manuel courant peut rendre
     le retenu calculable sans effacer les autres blocages ni inventer l'initial.
+    Une correction explicite à zéro sans correspondance résout aussi ce manque,
+    avec la même décision métier que le badge du détail de la ligne.
     """
     from .business import source_amount, retained_amount
     from .accounting_scope import ensure_controls, sage_scope, restore_unprojected
@@ -77,6 +79,9 @@ def refresh_project(campaign, project):
     for row in inventories:
         # Réutiliser l'objet campagne évite de redécoder ses métadonnées par ligne.
         row.campaign = campaign
+    from .zero_incomplete import POLICY_VERSION, treated_zero_ids
+    treated = treated_zero_ids(inventories, campaign)
+    by_identity = {(row.project_code, row.fiscal_year, row.source_id): row for row in inventories}
     oda_sources = defaultdict(list)
     accounted_sources = defaultdict(list)
     for row in inventories:
@@ -109,6 +114,10 @@ def refresh_project(campaign, project):
             allocations = data.get("confirmed_allocations", [])
             bound = bool(data.get("atlas_count") or allocations)
             accounted = money(data.get("accounted_total"))
+            projected = [by_identity.get(tuple(identity)) for identity in data.get("atlas_ids", [])]
+            if any(row and row.pk in treated for row in projected):
+                amounts = [retained_amount(row) if row else None for row in projected]
+                accounted = sum(amounts, ZERO) if all(a is not None for a in amounts) else None
             sent = money(data.get("confirmed_sent_total"))
             a = accounted + sent if accounted is not None and sent is not None else None
             sums["accounted_projected"] += accounted if accounted is not None else ZERO
@@ -194,7 +203,8 @@ def refresh_project(campaign, project):
         from .incomplete_accounting import current_manual_link, missing_mask
         resolved_manual = (current_manual_link(inventory)
                            if missing_mask(inventory.data, inventory.fiscal_year) else None)
-        if status == "Comptabilisé" and (retained is None or original is None and not resolved_manual):
+        if status == "Comptabilisé" and (retained is None or original is None and not resolved_manual
+                                         and inventory.pk not in treated):
             unresolved_missing_accounted = True
             issues.add("Montant Atlas source ou retenu absent")
         if status == "Comptabilisé" and campaign.metadata.get("amount_field") not in ("total_sage_charges", "total_project_charges"):
@@ -266,7 +276,7 @@ def refresh_project(campaign, project):
         totals["adjustments"] = None
     data = {"totals": totals, "counts": dict(counts), "types": types,
             "issues": sorted(issues), "diagnostics": sorted(diagnostics), "prepared": True,
-            "accounting_policy": "exhaustive-sage-v1"}
+            "accounting_policy": "exhaustive-sage-v1", "zero_incomplete_version": POLICY_VERSION}
     result, _ = AccountingProject.objects.update_or_create(campaign=campaign, project_code=project, defaults={
         "atlas": sums["atlas"] if not issues else None, "sage": sums["sage"] if not issues else None,
         "gap": gap if not issues else None, "state": state, "data": data})

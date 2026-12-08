@@ -88,11 +88,8 @@ def inventory_detail(request, pk):
             if action == "workflow_confirm":
                 confirm_workflow(pk, request.user, entry_ids=request.POST.getlist("entries"), values=values)
                 messages.success(request, "Rapprochement validé. La correction éventuelle et l’association ont été enregistrées.")
-                query = request.GET.copy()
-                for name in ("workspace", "mode", "revise", "page", "entries"):
-                    query.pop(name, None)
-                query["outcome"] = "validated"
-                return redirect(request.path + "?" + query.urlencode())
+                from .inventory_navigation import confirmed_redirect
+                return confirmed_redirect(request, inventory)
             if values["version"] != inventory.business_version:
                 raise ValidationError("Cette ligne a changé. Actualisez avant de confirmer.")
             preview = workflow_summary(inventory, request.user, request.POST.getlist("entries"), values)
@@ -135,6 +132,9 @@ def inventory_detail(request, pk):
             else:
                 if action != "preview":
                     messages.success(request, "Action enregistrée. Les contrôles concernés ont été actualisés.")
+                    if action == "confirm":
+                        from .inventory_navigation import confirmed_redirect
+                        return confirmed_redirect(request, inventory)
                     if enhanced:
                         query = request.GET.copy()
                         query["outcome"] = "updated"
@@ -176,6 +176,8 @@ def inventory_detail(request, pk):
             entry.occupied = entry.pk in reserved or entry.entry_ref in legacy_refs
             entry.available = (money(data["sage_total"]) - money(data["accounted_total"]) - money(data["confirmed_sent_total"])) if data and data["state"] not in ("INDETERMINE", "EXCLU") and all(money(data[k]) is not None for k in ("sage_total", "accounted_total", "confirmed_sent_total")) else None
         page.object_list = entries
+        from .assignment_display import attach_validated_assignments
+        attach_validated_assignments(entries, inventory.campaign, request.user)
     line = line_for(inventory)
     from .presentation import inventory_baps
     inventory.atlas_bap = inventory_baps([inventory], inventory.campaign)[inventory.pk]
@@ -225,6 +227,9 @@ def inventory_detail(request, pk):
         "events": events_page,
         "readonly": not inventory.campaign.is_current or not inventory.present,
     }
+    from .inventory_navigation import navigation_context
+    if confirmed:
+        context.update(navigation_context(request, inventory, line))
     if enhanced:
         from .incomplete_workflow import tolerance_for
         from .incomplete_accounting import current_manual_link

@@ -2,7 +2,7 @@
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Case, CharField, Count, F, Q, Sum, Value, When
+from django.db.models import Case, CharField, F, Q, Value, When
 from django.db.models.functions import Coalesce, NullIf, Substr, Upper
 from django.db.models.fields.json import KeyTextTransform
 from django.shortcuts import get_object_or_404, render
@@ -39,34 +39,6 @@ def with_piece_type(rows):
         default=Coalesce(NullIf(Upper(Substr(KeyTextTransform.from_lookup("result__identity__parts__2"), 1, 3)), Value("")), Value("NA")),
         output_field=CharField())
     return rows.annotate(filter_piece_type=Coalesce(NullIf(F("accounting__piece_type"), Value("")), fallback))
-
-
-def piece_type_summary(rows, query):
-    """Synthèse des types ODS/ODG du périmètre filtré, sans ventilation inventée.
-
-    Un contrôle n'appartient qu'à un poste. Taux = contrôles équilibrés sans
-    proposition en attente / contrôles non exclus, y compris indéterminés.
-    Les sommes absentes restent inconnues, jamais remplacées par zéro.
-    """
-    selected = with_piece_type(rows).filter(filter_piece_type__in=["ODS", "ODG", "ODS/ODG", "MIXTE"])
-    aggregates = selected.order_by().values("filter_piece_type").annotate(
-        count=Count("pk"), denominator=Count("pk", filter=~Q(current_state="EXCLU")),
-        balanced=Count("pk", filter=Q(current_state="EQUILIBRE", has_pending=False)),
-        atlas_count=Count("accounting__atlas"), sage_count=Count("accounting__sage"),
-        atlas=Sum("accounting__atlas"), sage=Sum("accounting__sage"))
-    result = []
-    for row in aggregates.order_by("filter_piece_type"):
-        params = query.copy()
-        params.pop("page", None)
-        params.setlist("piece_type", [row["filter_piece_type"]])
-        params["piece_type_exact"] = "1"
-        row["url"] = "?" + params.urlencode()
-        row["rate"] = round(100 * row["balanced"] / row["denominator"], 1) if row["denominator"] else None
-        for field in ("atlas", "sage"):
-            if row[field + "_count"] != row["count"]:
-                row[field] = None
-        result.append(row)
-    return result
 
 
 def control_workspace(request):
@@ -147,7 +119,6 @@ def control_workspace(request):
         rows = rows.filter(Q(project_code__icontains=search) | Q(result__identity__parts__2__icontains=search))
     from .column_filters import CONTROL_COLUMNS, apply_columns, column_context
     rows, column_states = apply_columns(rows, request, CONTROL_COLUMNS)
-    type_summary = piece_type_summary(rows, request.GET)
     shortcuts = []
     for value, label in (("", "Tous"), ("atlas", "Pièces dans Atlas uniquement"), ("sage", "Pièces dans SAGE uniquement"), ("both", "Pièces communes")):
         query = request.GET.copy()
@@ -162,7 +133,7 @@ def control_workspace(request):
     page.object_list = [controls[pk] for pk in identifiers if pk in controls]
     return render(request, "reconciliation/global_controls.html", {"active_view": "controls", "control_channel": "financial", "campaign": campaign,
         **organization_context, **column_context(request, column_states), "origin_shortcuts": shortcuts,
-        "page": page, "search": search, "piece_type_summary": type_summary,
+        "page": page, "search": search,
         "filter_menus": [*organization_menus,
                          filter_menu("control_state", "État du contrôle", states, chosen),
                          filter_menu("piece_type", "Type de pièce", [(kind, "Type inconnu" if kind == "NA" else kind) for kind in kinds], chosen_types),

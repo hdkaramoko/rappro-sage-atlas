@@ -93,6 +93,9 @@ body:not(.app-shell) .main-content{padding:0}
 /* La grille et ses contrôles restent dans la hauteur utile du navigateur. */
 section[aria-label="Résultats des rapprochements"] .table-scroll{max-height:max(180px,calc(100dvh - 445px))}
 .pagination-summary{min-height:38px;margin-top:.35rem}
+.sage-assignments{margin-top:.2rem;font-size:.8rem;color:var(--muted);max-width:24rem}
+.sage-assignments summary{cursor:pointer;line-height:1.35}
+.sage-assignments summary:focus-visible{outline:2px solid var(--primary,#2563eb);outline-offset:3px}
 .pagination{margin:.55rem 0}
 .pagination a{min-height:36px;min-width:36px}
 @media(max-height:760px) and (min-width:761px){.page-heading{margin-bottom:.75rem}.page-heading h1{font-size:1.65rem}.filter-bar{padding:.75rem;margin-bottom:.65rem}.table-meta{font-size:.88rem}section[aria-label="Résultats des rapprochements"] .table-scroll{max-height:max(160px,calc(100dvh - 385px))}}

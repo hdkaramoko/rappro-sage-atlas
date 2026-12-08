@@ -227,6 +227,8 @@ def inventory_detail(request, pk):
         "events": events_page,
         "readonly": not inventory.campaign.is_current or not inventory.present,
     }
+    from .zero_incomplete import treated_zero_ids
+    context["treated_zero"] = inventory.pk in treated_zero_ids([inventory], inventory.campaign)
     from .inventory_navigation import navigation_context
     if confirmed:
         context.update(navigation_context(request, inventory, line))

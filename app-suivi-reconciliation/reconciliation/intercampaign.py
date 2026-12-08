@@ -489,6 +489,15 @@ def carry_decisions(campaign, *, progress=None, sources=None):
         )
     if not plans:
         return handled
+    from .zero_incomplete import SAGE_APPEARED, explicit_zero, sage_correspondence_ids
+    zero_plans = [plan for plan in plans if explicit_zero(plan["old"])]
+    corresponding = sage_correspondence_ids([plan["target"] for plan in zero_plans], campaign)
+    for plan in zero_plans:
+        # A zero treatment is tied to unchanged relevant sources, not merely to
+        # the old amount. Existing compatibility and engine evidence decide.
+        plan["cr"].extend(plan["rr"])
+        if plan["target"].pk in corresponding:
+            plan["cr"].append(SAGE_APPEARED)
     # Seules les pièces des décisions antérieures sont chargées, une fois.
     from .business_carry import sage_identity
 

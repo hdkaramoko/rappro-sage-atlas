@@ -81,7 +81,7 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
             continue
         selected = manual[link.pk]
         retained = retained_amount(inventory)
-        amounts = [money(a.entry.data["entry"]["amount"]) for a in selected]
+        amounts = [a.amount for a in selected]
         total = sum(amounts, Decimal(0)) if all(a is not None for a in amounts) else None
         correction = getattr(inventory, "adjustment", None)
         valid = (bool(selected) and total is not None and retained is not None and retained == link.amount
@@ -99,7 +99,7 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
         for key, entries in grouped.items():
             if key not in keys or not valid:
                 continue
-            amount = sum((money(a.entry.data["entry"]["amount"]) for a in entries), Decimal(0))
+            amount = sum((a.amount for a in entries), Decimal(0))
             if inventory.data["bap_status"] == "Comptabilisé":
                 identity = control_identity(entries[0].entry.data["entry"], sage=True)
                 source = {**inventory.data, campaign.metadata["amount_field"]: str(amount), "manual_inventory_link": link.pk}
@@ -115,5 +115,6 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
             else:
                 allocations[key].append({"line_key": f"inventory:{inventory.pk}", "amount": str(amount),
                                          "refs": [a.entry.entry_ref for a in entries], "validated": True,
+                                         "entry_amounts": {a.entry.entry_ref: str(a.amount) for a in entries},
                                          "current": True, "source_status": "Envoyé SAGE", "manual_inventory": True})
     return reasons, provenance

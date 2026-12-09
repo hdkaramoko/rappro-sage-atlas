@@ -96,7 +96,7 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                     "adjustment": {"reason": correction.reason, "amount": str(correction.amount) if correction.amount is not None else None,
                                    "comment": correction.comment} if correction else None,
                     "link": manual_link_snapshot(link)}
-        reasons, entries = [], []
+        reasons, entries = [], {}
         old_source = {k: v for k, v in old.data.items() if k != "display_bap"}
         target_source = {k: v for k, v in target.data.items() if k != "display_bap"}
         if old_source != target_source or (old.project_code, old.fiscal_year, old.source_id) != (target.project_code, target.fiscal_year, target.source_id):
@@ -116,7 +116,7 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                 if len(old_index[identity]) != 1 or len(matches) != 1:
                     reasons.append("Une écriture Sage est absente, modifiée ou ambiguë.")
                 else:
-                    entries.append(matches[0].pk)
+                    entries[str(matches[0].pk)] = str(allocation.amount)
             if not entries:
                 reasons.append("Aucune sélection Sage complète à reprendre.")
         plans.append((old, target, correction, link, proposal, reasons, entries))
@@ -139,7 +139,7 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                         target = correct_inventory(target.pk, correction.actor, reason=correction.reason,
                             amount=correction.amount, comment=correction.comment, expected_version=target.business_version)
                     if link:
-                        target = confirm_inventory_link(target.pk, link.actor, entry_ids=entries,
+                        target = confirm_inventory_link(target.pk, link.actor, entry_ids=entries, amounts=entries,
                             comment=link.comment, expected_version=target.business_version, replace_existing=True)
                     CampaignAction.objects.create(inventory=target, request_id=uuid4(), request_hash=digest(proposal),
                         kind="CARRY", after={**proposal, "automatic": True}, actor=None)

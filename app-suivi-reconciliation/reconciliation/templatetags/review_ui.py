@@ -10,6 +10,19 @@ register.filter("euros", money)
 
 
 @register.filter
+def amount_input(value):
+    """Format français sans unité ; l'entrée exacte reste conservée séparément."""
+    from reconciliation.business_forms import AllocationAmountField
+    from django.core.exceptions import ValidationError
+
+    try:
+        value = AllocationAmountField().to_python(value)
+    except ValidationError:
+        return value
+    return money(value).removesuffix(" €") if value is not None else ""
+
+
+@register.filter
 def bap_datetime_fr(value):
     """Formate une date ISO source en français, sans conversion de fuseau.
 

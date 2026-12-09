@@ -147,7 +147,8 @@ def _previous_plan(inventory, pending, user):
         document__in={e.document for rows in previous.values() for e in rows},
     ):
         current[sage_identity(entry)].append(entry)
-    plans, selection = [], {}
+    plans, selection, partial_amounts = [], {}, {}
+    old_amounts = {a.entry.entry_ref: a.amount for a in legacy_link.allocations.filter(active=True).select_related("entry")} if legacy_link else {}
     for part in parts:
         mapped = []
         for ref in part.entries:
@@ -164,12 +165,14 @@ def _previous_plan(inventory, pending, user):
                 )
             mapped.append(found[0])
             selection[found[0].entry_ref] = found[0]
+            if legacy_link:
+                partial_amounts[str(found[0].pk)] = str(old_amounts[ref])
         if not mapped or len({e.control_key for e in mapped}) != 1:
             raise ValidationError("La répartition précédente n'est plus démontrée.")
-        control = inventory.campaign.controls.get(key=mapped[0].control_key)
-        if control.strategy != STANDARD or any(
+        control = inventory.campaign.controls.filter(key=mapped[0].control_key).first()
+        if not legacy_link and (not control or control.strategy != STANDARD or any(
             e.data["entry"] not in control.data["entries"] for e in mapped
-        ):
+        )):
             raise ValidationError("Preuves incompatibles avec les contrôles courants.")
         plans.append((control, part.amount, [e.entry_ref for e in mapped]))
     return (
@@ -177,7 +180,7 @@ def _previous_plan(inventory, pending, user):
         prior.decision,
         plans,
         [e.data["entry"] for e in selection.values()],
-        [e.pk for e in selection.values()] if legacy_link else None,
+        partial_amounts if legacy_link else None,
     )
 
 
@@ -313,6 +316,7 @@ def resolve_reexamination(
                 pk,
                 user,
                 entry_ids=plan[4] if plan else entry_ids,
+                amounts=plan[4] if plan else None,
                 comment=comment,
                 expected_version=inventory.business_version,
                 replace_existing=True,

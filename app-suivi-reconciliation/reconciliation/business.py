@@ -7,13 +7,13 @@ from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.utils import timezone
-from reconciliation_contract import digest, money, text
+from reconciliation_contract import digest, money
 from reconciliation_contract.sage_inventory import CAPABILITY
 
 from .models import (AtlasAdjustment, Campaign, CampaignAction, CampaignGlobalControl,
-                     CampaignInventory, CampaignReview, CampaignSageEntry, ControlContribution,
+                     CampaignInventory, ControlContribution,
                      LineReview, ManualAllocation, ManualReconciliation, ReviewEvent)
 
 IMPORTING = ContextVar("lot2_importing", default=False)
@@ -237,7 +237,7 @@ def manual_link_snapshot(link) -> dict | None:
         return None
     allocations = [{"ref": a.entry.entry_ref, "record_id": a.entry.record_id,
                     "document": a.entry.document, "date": a.entry.data["entry"]["date"],
-                    "amount": a.entry.data["entry"]["amount"]}
+                    "amount": str(a.amount)}
                    for a in link.allocations.filter(active=True).select_related("entry").order_by("pk")]
     return {"id": link.pk, "active": link.active, "version": link.version,
             "amount": str(link.amount), "comment": link.comment,
@@ -369,16 +369,28 @@ def search_sage(inventory: CampaignInventory, user, filters: dict | None = None)
         if value is None:
             raise ValidationError("Montant recherché invalide.")
         rows = rows.filter(amount=value)
+    from django.db.models import Case, IntegerField, TextField, Value, When
+    from django.db.models.fields.json import KeyTextTransform
+    from django.db.models.functions import Replace, Trim, Upper
+    from .presentation import inventory_baps
+    bap = inventory_baps([inventory], inventory.campaign)[inventory.pk] or ""
+    bap = bap.replace("\u00a0", " ").replace("\u202f", " ").strip().upper()
+    reference = KeyTextTransform.from_lookup("data__attributes__Référence")
+    for space in ("\u00a0", "\u202f"):
+        reference = Replace(reference, Value(space), Value(" "), output_field=TextField())
+    rows = rows.annotate(bap_reference=Upper(Trim(reference)))
+    exact = (Case(When(bap_reference=bap, then=Value(0)), default=Value(1),
+                  output_field=IntegerField()) if bap else Value(1, output_field=IntegerField()))
+    rows = rows.annotate(bap_rank=exact)
     from .incomplete_accounting import missing_mask, comparison_amount
     if missing_mask(inventory.data, inventory.fiscal_year):
         from .incomplete_candidates import ranked_candidates
-        return ranked_candidates(rows, inventory, comparison_amount(inventory))
-    from django.db.models import Case, When, Value, IntegerField
-    return rows.annotate(relevance=Case(When(amount=retained_amount(inventory), then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("relevance", "document", "pk")
+        return ranked_candidates(rows, inventory, comparison_amount(inventory)).order_by("bap_rank", "-relevance", "document", "pk")
+    return rows.annotate(relevance=Case(When(amount=retained_amount(inventory), then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("bap_rank", "relevance", "document", "pk")
 
 
-def selection_summary(inventory, user, entry_ids) -> dict:
-    """Prévisualise des écritures entières et le montant retenu, sans confirmer.
+def selection_summary(inventory, user, entry_ids, *, amounts=None) -> dict:
+    """Prévisualise les parts signées et leurs soldes exacts, sans confirmer.
 
     Les identifiants doivent être distincts, éligibles et univoques dans la campagne.
     Retourne entrées, sommes Decimal EUR et écart. ValidationError interdit les
@@ -398,29 +410,36 @@ def selection_summary(inventory, user, entry_ids) -> dict:
     collisions = inventory.campaign.sage_inventory.filter(entry_ref__in=refs).values("entry_ref").annotate(n=Count("pk")).filter(n__gt=1)
     if collisions.exists():
         raise ValidationError("L'identité d'une écriture Sage est ambiguë : contrôle manuel de la source requis.")
-    amounts = [money(entry.data["entry"]["amount"]) for entry in entries]
-    if any(amount is None for amount in amounts):
-        raise ValidationError("Montant Sage absent : affectation impossible.")
-    if any(v < 0 for v in amounts) and any(v > 0 for v in amounts):
+    from .partial_allocation import assigned_amounts, entry_balances, piece_available
+    assigned = assigned_amounts(entries, amounts)
+    balances = entry_balances(inventory, entries)
+    if any(v < 0 for v in assigned.values()) and any(v > 0 for v in assigned.values()):
         raise ValidationError("Une compensation charge/avoir ne peut pas être affectée automatiquement.")
-    total, retained = sum(amounts, Decimal(0)), retained_amount(inventory)
+    total, retained = sum(assigned.values(), Decimal(0)), retained_amount(inventory)
     from .incomplete_accounting import comparison_amount
     reference = comparison_amount(inventory)
     capacities, alerts, requires_odg_replace = [], [], False
     for control in inventory.campaign.global_controls.filter(key__in={e.control_key for e in entries}):
         data = control.current_data or control.data
         requires_odg_replace |= bool(data.get("odg") and data.get("auto_validated"))
-        accounted, sent, capacity_reference = (money(data[k]) for k in ("accounted_total", "confirmed_sent_total", "sage_total"))
-        available = capacity_reference - accounted - sent if all(v is not None for v in (accounted, sent, capacity_reference)) else None
+        accounted, sent = (money(data[k]) for k in ("accounted_total", "confirmed_sent_total"))
+        available = piece_available(data)
         capacities.append({"document": next(e.document for e in entries if e.control_key == control.key),
                            "accounted": accounted, "confirmed": sent, "available": available})
         if data["state"] in ("INDETERMINE", "EXCLU"):
             alerts.append("Un contrôle de la sélection est à revoir ou exclu ; aucune confirmation trompeuse ne sera autorisée.")
+    for entry in entries:
+        entry.assigned_amount = assigned[entry.pk]
+        entry.entry_available = balances[entry.pk]
+        if entry.entry_available is None or entry.entry_available * entry.assigned_amount < 0 or abs(entry.assigned_amount) > abs(entry.entry_available):
+            raise ValidationError("Écriture déjà affectée ou capacité de l'écriture Sage dépassée : actualisez la sélection.")
+        entry.remaining_amount = entry.entry_available - entry.assigned_amount
     if reference is None or abs(reference - total) > money(inventory.campaign.metadata["tolerance"]):
         alerts.append("La sélection ne correspond pas au montant retenu : corrigez-la avant confirmation.")
     return {"entries": entries, "sage_total": total, "retained": retained,
             "reference": reference, "gap": reference - total if reference is not None else None,
-            "capacities": capacities, "alerts": sorted(set(alerts)), "requires_odg_replace": requires_odg_replace}
+            "capacities": capacities, "alerts": sorted(set(alerts)), "requires_odg_replace": requires_odg_replace,
+            "assigned_amounts": assigned, "sage_reference": sum((e.amount for e in entries), Decimal(0))}
 
 
 def _mirror_link(inventory, link, user, *, cancel=False):
@@ -480,11 +499,11 @@ def _assert_capacity(campaign, keys):
 
 @transaction.atomic
 def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_version: int,
-                           replace_existing: bool = False, request_id=None):
-    """Confirme des écritures entières de l'inventaire, indépendamment du moteur.
+                           replace_existing: bool = False, request_id=None, amounts=None):
+    """Confirme des parts de l'inventaire, indépendamment du moteur.
 
     Verrouille la campagne, vérifie droits/versions, unicité, montants EUR et
-    capacité sur toutes les pièces. Aucun partage partiel n'est inféré. Remplacer
+    capacité exacte par écriture et plafonds des pièces. Remplacer
     une décision antérieure exige replace_existing explicite et un commentaire.
     Retourne l'inventaire actualisé ; tout refus annule allocations, décision,
     recalcul et audit. Une répétition du même UUID est idempotente.
@@ -494,6 +513,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     inventory = _locked_inventory(pk, user)
     ids = sorted(str(v) for v in entry_ids)
     payload = {"kind": "LINK", "ids": ids, "comment": comment.strip(), "replace": replace_existing, "version": expected_version}
+    if amounts is not None:
+        payload["amounts"] = {str(k): str(v) for k, v in sorted(amounts.items())}
     key, fingerprint, done = _request(inventory, request_id, payload, expected_version)
     if done:
         return inventory
@@ -504,7 +525,7 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     adjustment = getattr(inventory, "adjustment", None)
     if adjustment and adjustment.active and adjustment.reason == AtlasAdjustment.Reason.DUPLICATE:
         raise ValidationError("Une ligne exclue comme doublon ne peut pas consommer une écriture Sage.")
-    summary = selection_summary(inventory, user, ids)
+    summary = selection_summary(inventory, user, ids, amounts=amounts)
     retained, total = summary["reference"], summary["sage_total"]
     tolerance = money(inventory.campaign.metadata.get("tolerance", "0.01"))
     if retained is None or abs(retained - total) > tolerance or retained * total < 0:
@@ -518,15 +539,6 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
             key__in=keys | {e.control_key for e in entries}, data__odg__isnull=False)
         if any(not (c.current_data or {}).get("odg_released") for c in automatic):
             raise ValidationError("Confirmez explicitement le remplacement du rapprochement automatique ODG.")
-    if ManualAllocation.objects.filter(entry_id__in=[e.pk for e in entries], active=True).exclude(link__inventory=inventory).exists():
-        raise ValidationError("Une écriture sélectionnée est déjà affectée. Actualisez la sélection.")
-    references = {e.entry_ref for e in entries}
-    for contribution in ControlContribution.objects.filter(control__campaign=inventory.campaign,
-            control__key__in={e.control_key for e in entries}).select_related("line__transaction__project", "line__group", "line__campaign"):
-        if line and contribution.line_id == line.pk:
-            continue
-        if references.intersection(contribution.entries) and contribution_is_current(contribution):
-            raise ValidationError("Cette écriture Sage est déjà consommée par une validation actuelle.")
     before = _snapshot(inventory)
     link = previous or ManualReconciliation(inventory=inventory)
     if previous:
@@ -536,13 +548,13 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     link.actor, link.comment = user, comment.strip()
     link.save()
     try:
-        ManualAllocation.objects.bulk_create([ManualAllocation(link=link, entry=e, amount=money(e.data["entry"]["amount"])) for e in entries])
+        ManualAllocation.objects.bulk_create([ManualAllocation(link=link, entry=e, amount=summary["assigned_amounts"][e.pk]) for e in entries])
     except IntegrityError as exc:
         raise ValidationError("Cette écriture vient d'être affectée. Actualisez la page.") from exc
     _mirror_link(inventory, link, user)
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
-    target_keys = set(CampaignSageEntry.objects.filter(pk__in=[e.pk for e in entries]).values_list("control_key", flat=True))
+    target_keys = {e.control_key for e in entries}
     if _COLLECTIVE_CHANGES.get() is None:
         _assert_capacity(inventory.campaign, target_keys)
     return result

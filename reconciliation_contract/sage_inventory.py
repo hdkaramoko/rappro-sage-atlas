@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Iterable
 
-from . import ODS, control_identity, digest, entry_from_sage, label, money, snapshot, text, year_of
+from . import ODS, control_identity, digest, entry_from_sage, label, money, snapshot, year_of
 
 CAPABILITY = "sage_inventory_v1"
 
@@ -126,6 +126,10 @@ def consolidate(identity: dict, atlas: list[dict], records: list[dict],
     réservé de la tolérance, sans autoriser de fraction ni contourner l'unicité.
     Les charges comparées sont déjà en EUR : les devises d'origine Atlas et Sage
     ne provoquent ni conversion supplémentaire ni anomalie à elles seules.
+    Les liens d'inventaire portent leurs parts explicites par référence dans
+    `entry_amounts`. Leur somme cumulée ne peut dépasser l'écriture, sans tolérance.
+    Ces parts seules autorisent le partage ; les réservations historiques gardent
+    leurs garanties d'unicité. La charge Sage source n'est jamais fractionnée.
     Le contrôle collectif compare les sommes signées, sans veto de signe mixte
     ni de cardinalité ODS. Les validations individuelles gardent leurs règles.
     """
@@ -168,6 +172,7 @@ def consolidate(identity: dict, atlas: list[dict], records: list[dict],
         "Signes mixtes / compensation charge-avoir à examiner",
         "Signes mixtes à examiner", "Unicité économique ODS/ODG non démontrée")]
     confirmed, consumed, line_ids = [], set(), set()
+    partial_consumed, integral_consumed = {}, set()
     allocation_reasons = []
     available = {e["ref"]: e for e in entries}
     for allocation in allocations:
@@ -176,8 +181,11 @@ def consolidate(identity: dict, atlas: list[dict], records: list[dict],
         refs = allocation.get("refs", [])
         line_id = allocation.get("line_key")
         amount = money(allocation.get("amount"))
+        parts = allocation.get("entry_amounts") if allocation.get("manual_inventory") is True else None
+        shared_proof = isinstance(parts, dict) and set(parts) == set(refs)
         if (not line_id or line_id in line_ids or not refs or len(refs) != len(set(refs))
-                or consumed.intersection(refs) or any(ref not in available for ref in refs)):
+                or (consumed.intersection(refs) and not shared_proof)
+                or integral_consumed.intersection(refs) or any(ref not in available for ref in refs)):
             allocation_reasons.append("Affectation répétée, partagée ou sans preuve Sage")
             continue
         line_ids.add(line_id)
@@ -186,7 +194,20 @@ def consolidate(identity: dict, atlas: list[dict], records: list[dict],
             allocation_reasons.append("Montant d'affectation absent")
             continue
         evidence_total = sum((money(available[ref]["amount"]) for ref in refs), Decimal(0))
-        partial = (allocation.get("partial_validated") is True and len(refs) == 1
+        if shared_proof:
+            values = {ref: money(parts[ref]) for ref in refs}
+            if (any(value is None or value == 0 or value.as_tuple().exponent < -9
+                    or value * money(available[ref]["amount"]) <= 0
+                    or abs(value + partial_consumed.get(ref, Decimal(0))) > abs(money(available[ref]["amount"]))
+                    for ref, value in values.items())
+                    or sum(values.values(), Decimal(0)) != amount):
+                allocation_reasons.append("Parts validées incompatibles avec la capacité exacte de l'écriture Sage")
+                continue
+            for ref, value in values.items():
+                partial_consumed[ref] = partial_consumed.get(ref, Decimal(0)) + value
+        else:
+            integral_consumed.update(refs)
+        partial = shared_proof or (allocation.get("partial_validated") is True and len(refs) == 1
                    and amount * evidence_total >= 0 and abs(amount) <= abs(evidence_total))
         tolerated = (allocation.get("individual_tolerance_verified") is True and len(refs) == 1
                      and amount * evidence_total >= 0 and abs(evidence_total - amount) <= money(tolerance))

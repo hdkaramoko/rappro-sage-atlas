@@ -13,12 +13,11 @@ from reconciliation_contract import money
 from reconciliation_contract.sage_inventory import CAPABILITY
 
 from .business import (affected_keys, cancel_inventory_link, confirm_inventory_link,
-                       contribution_is_current, correct_inventory, line_for, retained_amount, search_sage,
+                       correct_inventory, line_for, retained_amount, search_sage,
                        selection_summary, source_amount)
 from .business_forms import AdjustmentForm, BusinessActionForm, CancelLinkForm, SageSearchForm, IncompleteWorkflowForm
 from .journey import safe_return
 from .campaign_views import inventory_for
-from .models import CampaignInventory, ControlContribution, ManualAllocation
 
 
 @login_required
@@ -114,10 +113,12 @@ def inventory_detail(request, pk):
                 elif action == "preview":
                     if values["version"] != inventory.business_version:
                         raise ValidationError("Cette ligne a changé. Actualisez avant de confirmer.")
-                    preview = selection_summary(inventory, request.user, request.POST.getlist("entries"))
+                    from .partial_allocation import posted_amounts
+                    preview = selection_summary(inventory, request.user, request.POST.getlist("entries"), amounts=posted_amounts(request.POST))
                 elif action == "confirm":
+                    from .partial_allocation import posted_amounts
                     confirm_inventory_link(pk, request.user, entry_ids=request.POST.getlist("entries"),
-                                           replace_existing=values["replace_existing"], **options)
+                                           replace_existing=values["replace_existing"], amounts=posted_amounts(request.POST), **options)
                 elif action == "cancel_link":
                     cancel_inventory_link(pk, request.user, **options)
                 else:
@@ -126,7 +127,8 @@ def inventory_detail(request, pk):
                 form.add_error(None, exc)
                 if action == "confirm":
                     try:
-                        preview = selection_summary(inventory, request.user, request.POST.getlist("entries"))
+                        from .partial_allocation import posted_amounts
+                        preview = selection_summary(inventory, request.user, request.POST.getlist("entries"), amounts=posted_amounts(request.POST))
                     except ValidationError:
                         pass
             else:
@@ -158,23 +160,21 @@ def inventory_detail(request, pk):
         entries = list(page.object_list)
         entry_keys = {e.control_key for e in entries}
         capacities = {c.key: c.current_data or c.data for c in inventory.campaign.global_controls.filter(key__in=entry_keys)}
-        reserved = set(ManualAllocation.objects.filter(active=True, entry_id__in=[e.pk for e in entries]).exclude(
-            link__inventory=inventory).values_list("entry_id", flat=True))
-        legacy_refs = set()
-        contributions = list(ControlContribution.objects.filter(control__campaign=inventory.campaign, control__key__in=entry_keys).select_related(
-                "control", "line__group", "line__transaction__project", "line__campaign"))
-        bases = {row.business_key: row for row in CampaignInventory.objects.filter(campaign=inventory.campaign,
-                 business_key__in={c.line.transaction.business_key for c in contributions}).select_related("adjustment")}
-        for contribution in contributions:
-            if (contribution.line.transaction.business_key != inventory.business_key
-                    and contribution.line.transaction.business_key in bases
-                    and contribution_is_current(contribution, bases[contribution.line.transaction.business_key])):
-                legacy_refs.update(contribution.entries)
         for entry in entries:
             entry.reex_selected = str(entry.pk) in request.POST.getlist("entries")
             data = capacities.get(entry.control_key)
-            entry.occupied = entry.pk in reserved or entry.entry_ref in legacy_refs
             entry.available = (money(data["sage_total"]) - money(data["accounted_total"]) - money(data["confirmed_sent_total"])) if data and data["state"] not in ("INDETERMINE", "EXCLU") and all(money(data[k]) is not None for k in ("sage_total", "accounted_total", "confirmed_sent_total")) else None
+        from .partial_allocation import entry_balances
+        balances = entry_balances(inventory, entries)
+        reference = comparison_amount(inventory)
+        previous_parts = {a.entry_id: a.amount for a in link.allocations.filter(active=True)} if link and link.active else {}
+        for entry in entries:
+            entry.entry_available = balances[entry.pk]
+            entry.occupied = entry.entry_available is None or entry.entry_available == 0 or entry.amount * entry.entry_available <= 0
+            proposed = reference if reference is not None and entry.entry_available is not None and reference * entry.entry_available > 0 else entry.entry_available
+            if proposed is not None and entry.entry_available is not None and abs(proposed) > abs(entry.entry_available):
+                proposed = entry.entry_available
+            entry.proposed_amount = request.POST.get(f"allocation_{entry.pk}", previous_parts.get(entry.pk, proposed))
         page.object_list = entries
         from .assignment_display import attach_validated_assignments
         attach_validated_assignments(entries, inventory.campaign, request.user)

@@ -1,0 +1,16 @@
+{% load review_ui l10n %}
+<form method="post" data-partial-selection data-atlas-amount="{{ search_reference|unlocalize }}">
+{% csrf_token %}{% for hidden in operation.hidden_fields %}{{ hidden }}{% endfor %}
+<div class="table-scroll"><table class="work-table"><thead><tr><th>Choix</th><th>Pièce / Type</th><th>N° BAP Sage</th><th>Tiers / Libellé</th><th>Date</th><th>Montant SAGE</th><th>Disponible sur l’écriture</th><th>Montant à affecter (€)</th><th>Disponible sur la pièce</th></tr></thead><tbody>
+{% for entry in page %}<tr data-partial-row>
+<td><label class="sage-choice-target"><input class="sage-choice" aria-label="Choisir {{ entry.document }}" type="checkbox" name="entries" value="{{ entry.pk }}" {% if entry.occupied %}disabled{% endif %}{% if entry.reex_selected %} checked{% endif %}></label></td>
+<td>{{ entry.document }}<small class="cell-sub">{{ entry.data.document_type }}</small>{% include "components/validated_assignments.html" %}</td>
+<td class="bap-reference">{{ entry.data.attributes.Référence|default:"—" }}</td><td>{{ entry.data.entry.third_party }}<small class="cell-sub">{{ entry.data.entry.label }}</small></td><td>{{ entry.data.entry.date|date_fr }}</td>
+<td>{{ entry.amount|euros }}</td><td>{{ entry.entry_available|euros }}{% if entry.entry_available and entry.entry_available < 0.01 and entry.entry_available > -0.01 %}<small class="cell-sub">Exact : {{ entry.entry_available|unlocalize }} €</small>{% endif %}</td>
+<td><input id="allocation-{{ entry.pk }}" aria-label="Montant à affecter à {{ entry.document }}" type="text" inputmode="decimal" name="allocation_{{ entry.pk }}" value="{% if not entry.occupied %}{{ entry.proposed_amount|unlocalize }}{% endif %}" data-partial-amount data-available="{{ entry.entry_available|unlocalize }}" disabled></td>
+<td>{{ entry.available|euros }}</td></tr>
+{% empty %}<tr><td colspan="9">Aucune écriture Sage éligible.</td></tr>{% endfor %}</tbody></table></div>
+<p>Le montant affecté peut couvrir une partie de l’écriture. Son solde reste disponible pour une autre ligne Atlas.</p>
+<output data-partial-total aria-live="polite"></output>
+<button class="button" name="action" value="preview">Voir le récapitulatif</button>
+</form>{% include "components/pagination.html" %}

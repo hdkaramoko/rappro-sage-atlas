@@ -194,13 +194,13 @@ class BusinessTests(TestCase):
         self.assertEqual(self.result()["state"], "EQUILIBRE")
 
     def test_wrong_sign_precision_reason_and_partial_selection_are_rejected(self):
-        """Les erreurs de montant/motif et les affectations partielles n'écrivent aucun événement."""
+        """Les montants invalides et une écriture déjà comptabilisée ne réservent rien."""
         row = self.inventory()
         for reason, amount in (("", "4000"), ("AMOUNT", None), ("AMOUNT", "NaN"),
                                ("AMOUNT", "4000.001"), ("AMOUNT", "-4000")):
             with self.subTest(reason=reason, amount=amount), self.assertRaises(ValidationError):
                 correct_inventory(row.pk, self.user, reason=reason, amount=amount, expected_version=0)
-        with self.assertRaisesMessage(ValidationError, "partielle"):
+        with self.assertRaisesMessage(ValidationError, "capacité"):
             self.confirm(entries=[self.entry("6000").pk])
         self.assertEqual(CampaignAction.objects.count(), 0)
         self.assertEqual(ManualAllocation.objects.count(), 0)
@@ -489,7 +489,9 @@ class BusinessTests(TestCase):
         group_inserts = sum(query["sql"].lstrip().startswith('INSERT INTO "reconciliation_accountinggroup"') for query in queries)
         self.assertLessEqual(control_inserts, 40)
         self.assertLessEqual(group_inserts, 42)
-        self.assertLess(len(queries) - control_inserts - group_inserts, 90)
+        # Deux lectures bornées vérifient désormais les écritures consommées par
+        # les sources Comptabilisé, même sans allocation applicative.
+        self.assertLess(len(queries) - control_inserts - group_inserts, 92)
         self.assertTrue(all(call.kwargs.get("keys") is not None and len(call.kwargs["keys"]) <= 2 for call in calculate.call_args_list))
         self.assertEqual(self.result()["state"], "EQUILIBRE")
         self.assertEqual(self.campaign.accounting_projects.get(project_code="P").sage, Decimal("8010150"))

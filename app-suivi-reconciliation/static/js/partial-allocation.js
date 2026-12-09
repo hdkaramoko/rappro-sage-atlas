@@ -34,6 +34,7 @@
         const input = row.querySelector('[data-partial-amount]');
         const exact = row.querySelector('[data-partial-exact]');
         input.disabled = !box.checked || box.disabled;
+        input.closest('td').classList.toggle('allocation-selected', !input.disabled);
         exact.disabled = input.disabled;
         if (!box.checked) { input.value = ''; exact.value = ''; }
         if (input.disabled) { input.setCustomValidity(''); continue; }
@@ -76,11 +77,36 @@
       form.dataset.confirmReady = '1';
       const choice = form.querySelector('[data-manual-adjust]');
       const comment = form.querySelector('[name=comment]');
+      const summary = form.closest('[data-reconciliation-summary]');
+      const gap = summary.querySelector('[data-manual-gap]');
       function updateChoice() {
         form.querySelector('[data-manual-confirm-label]').textContent = choice?.checked ?
           'Confirmer le rapprochement et la correction' : 'Confirmer le rapprochement manuel';
         if (comment) comment.required = Boolean(choice?.checked);
+        const initialGap = units(gap?.dataset.initialGap);
+        if (gap && initialGap !== null) gap.textContent = format(choice?.checked ? 0n : -initialGap);
       }
+      const selection = summary.closest('[data-business-panel]')?.querySelector('[data-partial-selection]');
+      let stale = false;
+      function preserveComment() {
+        if (comment && selection && stale) {
+          let saved = selection.querySelector('[name=comment]');
+          if (!saved) { saved = document.createElement('input'); saved.type = 'hidden'; saved.name = 'comment'; selection.append(saved); }
+          saved.value = comment.value;
+        }
+      }
+      function invalidate() {
+        stale = true;
+        if (choice) choice.checked = false;
+        updateChoice();
+        form.querySelector('[data-manual-confirm-label]').disabled = true;
+        form.querySelector('[value=preview]').disabled = true;
+        if (gap) gap.textContent = 'Sélection modifiée : cliquez sur « Voir le récapitulatif » pour confirmer à nouveau.';
+        preserveComment();
+      }
+      comment?.addEventListener('input', preserveComment);
+      selection?.addEventListener('input', invalidate);
+      selection?.addEventListener('change', invalidate);
       choice?.addEventListener('change', updateChoice);
       updateChoice();
     }
@@ -101,4 +127,18 @@
     initialize();
     new MutationObserver(initialize).observe(document.body, {childList: true, subtree: true});
   });
+  // Run after native anchor/scroll restoration, only on the successful GET.
+  // Preview and rejected POST responses keep their summary focus and scroll.
+  const completed = document.querySelector('[data-validation-complete]');
+  if (completed) {
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    window.addEventListener('pageshow', () => {
+      requestAnimationFrame(() => {
+        completed.focus({preventScroll: true});
+        completed.scrollIntoView({block: 'start', behavior: 'instant'});
+        history.scrollRestoration = restoration;
+      });
+    }, {once: true});
+  }
 })();

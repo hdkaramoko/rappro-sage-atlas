@@ -17,11 +17,15 @@ def confirmed_redirect(request, inventory):
     from .review_views import validation_redirect
     return_url = safe_return(request.GET.get("return", ""))
     target = resolve(urlsplit(return_url).path)
+    query = request.GET.copy()
     if target.url_name == "reviews":
         line = line_for(inventory)
         if line:
-            return validation_redirect(request, line)
-    query = request.GET.copy()
+            continuation = validation_redirect(request, line)
+            if inventory.data.get("bap_status") != "Envoyé SAGE":
+                return continuation
+            # Keep the existing signed list position while staying on Atlas detail.
+            query["completed"] = QueryDict(urlsplit(continuation.url).query)["completed"]
     for name in ("workspace", "mode", "revise", "page", "entries"):
         query.pop(name, None)
     query["outcome"] = "validated"
@@ -29,7 +33,9 @@ def confirmed_redirect(request, inventory):
         query["completed_inventory"] = signing.dumps({
             "inventory": inventory.pk, "source": inventory.source_id, "return": return_url,
         }, salt="inventory-navigation")
-    return redirect(request.path + "?" + query.urlencode())
+    # An explicit fragment replaces #search inherited by browsers across a 302.
+    fragment = "#inventory-heading" if inventory.data.get("bap_status") == "Envoyé SAGE" else ""
+    return redirect(request.path + "?" + query.urlencode() + fragment)
 
 
 def navigation_context(request, inventory, line):

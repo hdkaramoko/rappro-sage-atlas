@@ -29,7 +29,7 @@ def workflow_summary(inventory, user, entry_ids, values, *, amounts=None):
         total = initial_summary["sage_total"]
         if (original_reference is None or total != proposed_amount
                 or total * original_reference < 0
-                or abs(total) <= abs(original_reference) + tolerance_for(inventory)):
+                or abs(total - original_reference) <= tolerance_for(inventory)):
             raise ValidationError("La sélection ne justifie pas cet ajustement du montant retenu.")
         # Le montant corrigé vient de la sélection rechargée, jamais du champ caché.
         values = {**values, "corrected_amount": proposed_amount}
@@ -59,7 +59,7 @@ def workflow_summary(inventory, user, entry_ids, values, *, amounts=None):
         proposed_amount=total.quantize(Decimal("0.01")),
         offer_correction=bool(sent and can_prefill and original_reference is not None
                               and total * original_reference >= 0
-                              and abs(total) > abs(original_reference) + tolerance),
+                              and abs(total - original_reference) > tolerance),
         adjustment_gap=total - original_reference if original_reference is not None else None)
     return summary
 

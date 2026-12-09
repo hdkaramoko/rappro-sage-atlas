@@ -3,11 +3,12 @@
 {% if partial_response %}{% for message in messages %}<p class="notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}{% endif %}
 
 <a class="back-link" href="{{ return_url }}">← Retour</a>
-{% include "components/next_review.html" %}
+{% if not sent_detail %}{% include "components/next_review.html" %}{% endif %}
 <div class="control-detail-stack inventory-page">
-<header class="page-heading{% if sent_detail %} sent-heading{% endif %}"><div><p class="eyebrow">{{ inventory.project_code }} · {{ inventory.fiscal_year }}</p>
+<header id="inventory-heading" tabindex="-1" {% if sent_detail and confirmed and request.method == 'GET' and request.GET.outcome == 'validated' %}data-validation-complete{% endif %} class="page-heading{% if sent_detail %} sent-heading{% endif %}"><div><p class="eyebrow">{{ inventory.project_code }} · {{ inventory.fiscal_year }}</p>
 {% if sent_detail %}<div class="sent-heading-title"><h1>Ligne Atlas {{ inventory.source_id }}</h1>{% if confirmed %}<div class="sent-validation-badge" data-sent-validated>{% include "components/decision.html" with item=validated_decision prominent=True %}</div>{% endif %}</div>{% else %}<h1>Ligne Atlas {{ inventory.source_id }}</h1>{% endif %}
 {% if treated_zero %}<span class="badge success" data-zero-treated>✓ Traité</span>{% elif incomplete_workflow and confirmed %}<span class="badge success" data-workflow-validated>Rapprochement validé</span>{% endif %}<p>{{ inventory.data.atlas_label }}</p></div></header>
+{% if sent_detail %}{% include "components/next_review.html" %}{% endif %}
 {% if readonly %}<p class="notice warning">Campagne historique ou ligne absente : consultation uniquement.</p>{% endif %}
 {% if odg_group %}<section class="notice"><h2>ODG rapprochée automatiquement · {{ odg_group.rule }}</h2><p>Cette ligne appartient à un groupe équilibré. Les écritures Sage sont affectées au groupe, sans ventilation individuelle.</p>{% for risk in odg_group.risk_labels %}<p class="notice warning">{{ risk }}</p>{% endfor %}</section>{% endif %}
 {% if sage_missing_labels %}<section class="notice warning" role="status"><h2>Comptabilisé · Informations Sage manquantes dans Atlas</h2><ul>{% for label in sage_missing_labels %}<li>{{ label }}</li>{% endfor %}</ul><p><strong>Référence de revue : {{ search_reference|euros }}.</strong></p><p>Les rapprochements autorisent un écart de ± {{ review_tolerance|euros }} par rapport au montant Sage. Au-delà de cette tolérance, une correction du montant est nécessaire avant validation.</p></section>{% endif %}

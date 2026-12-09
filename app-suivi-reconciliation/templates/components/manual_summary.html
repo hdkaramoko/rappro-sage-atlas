@@ -4,11 +4,13 @@
 {{ operation.non_field_errors }}
 {% if preview %}
 {% if previous_values %}<p>Décision précédente : {{ previous_values.document }} · {{ previous_values.date|date_fr }} · {{ previous_values.amount|euros }}.</p>{% endif %}
+{% for allocation in allocations %}<p>Écriture précédente : {{ allocation.entry.document }} · {{ allocation.entry.data.entry.date|date_fr }} · {{ allocation.amount|euros }}.</p>{% endfor %}
 <dl class="summary-grid">
 <div><dt>Montant retenu avant correction</dt><dd>{{ preview.original_reference|euros }}</dd></div>
 <div><dt>Montant de la sélection SAGE</dt><dd>{{ preview.sage_reference|euros }}</dd></div>
 <div><dt>Total à affecter</dt><dd>{{ preview.sage_total|euros }}</dd></div>
-<div><dt>Écart Atlas − affectation</dt><dd>{{ preview.gap|signed_euros }}</dd></div>
+<div><dt>Montant proposé après correction</dt><dd>{{ preview.proposed_amount|euros }}</dd></div>
+<div><dt>Écart Atlas − affectation</dt><dd data-manual-gap data-initial-gap="{{ preview.adjustment_gap|unlocalize }}">{{ preview.gap|signed_euros }}</dd></div>
 </dl>
 {% for capacity in preview.capacities %}<p>{{ capacity.document }} : disponible sur la pièce {{ capacity.available|euros }}.</p>{% endfor %}
 {% for alert in preview.alerts %}<p class="notice warning">{{ alert }}</p>{% endfor %}
@@ -18,7 +20,8 @@
 <input type="hidden" name="corrected_amount" value="{{ preview.proposed_amount|unlocalize }}">
 {% for entry in preview.entries %}<input type="hidden" name="entries" value="{{ entry.pk }}"><input type="hidden" name="allocation_{{ entry.pk }}" value="{{ entry.assigned_amount|unlocalize }}">{% endfor %}
 {% if preview.offer_correction %}
-<p><label><input type="checkbox" name="apply_correction" data-manual-adjust {% if operation.apply_correction.value %}checked{% endif %}> Ajuster le montant retenu à {{ preview.proposed_amount|euros }}</label></p>
+<p><label><input type="checkbox" name="apply_correction" data-manual-adjust {% if operation.apply_correction.value %}checked{% endif %}> Corriger le montant retenu à {{ preview.proposed_amount|euros }}</label></p>
+<p>Vous pouvez aussi ajuster la sélection ci-dessus pour couvrir le montant initial.</p>
 <p>{{ preview.original_reference|euros }} → {{ preview.proposed_amount|euros }} ({{ preview.adjustment_gap|signed_euros }}).</p>
 {{ operation.apply_correction.errors }}{{ operation.corrected_amount.errors }}
 {% endif %}

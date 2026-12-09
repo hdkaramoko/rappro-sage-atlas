@@ -99,3 +99,5 @@ section[aria-label="Résultats des rapprochements"] .table-scroll{max-height:max
 .pagination{margin:.55rem 0}
 .pagination a{min-height:36px;min-width:36px}
 @media(max-height:760px) and (min-width:761px){.page-heading{margin-bottom:.75rem}.page-heading h1{font-size:1.65rem}.filter-bar{padding:.75rem;margin-bottom:.65rem}.table-meta{font-size:.88rem}section[aria-label="Résultats des rapprochements"] .table-scroll{max-height:max(160px,calc(100dvh - 385px))}}
+.work-table td.allocation-selected{background:color-mix(in srgb,var(--primary,#2563eb) 9%,transparent);box-shadow:inset 3px 0 var(--primary,#2563eb)}
+@media(max-width:760px){#inventory-heading{scroll-margin-top:64px}}

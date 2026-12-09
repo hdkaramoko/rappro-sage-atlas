@@ -219,7 +219,7 @@ class PartialRetouchesTests(PartialFixture, TestCase):
         entry = self.load_small()
         data = self.post_data(entry, "36,00")
         preview = self.client.post(self.url(), data)
-        self.assertContains(preview, "Ajuster le montant retenu à 36,00 €")
+        self.assertContains(preview, "Corriger le montant retenu à 36,00 €")
         self.assertContains(preview, "30,51 € → 36,00 € (+5,49 €)")
         self.assertFalse(AtlasAdjustment.objects.exists())
         self.assertFalse(ManualAllocation.objects.exists())
@@ -250,6 +250,79 @@ class PartialRetouchesTests(PartialFixture, TestCase):
         )
         self.assertEqual(AtlasAdjustment.objects.count(), 1)
         self.assertEqual(ManualAllocation.objects.filter(active=True).count(), 1)
+
+    def test_lower_retained_amount_requires_explicit_correction(self):
+        self.campaign = self.load(self.small_records(first_amount="1069.16", sage_amount="890.97"))
+        entry = self.campaign.sage_inventory.get(document="RWF0126070111")
+        data = self.post_data(entry, "890,97")
+        response = self.client.post(self.url(), data)
+        self.assertTrue(response.context["preview"]["offer_correction"])
+        self.assertEqual(response.context["preview"]["gap"], Decimal("178.19"))
+        self.assertContains(response, "Corriger le montant retenu à 890,97 €")
+        data.update(apply_correction="on", corrected_amount="890,97")
+        response = self.client.post(self.url(), {**data, "action": "confirm"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(AtlasAdjustment.objects.exists())
+        self.assertFalse(ManualAllocation.objects.exists())
+        data["comment"] = "Montant vérifié sur la facture"
+        response = self.client.post(self.url(), data)
+        self.assertEqual(response.context["preview"]["gap"], Decimal(0))
+        response = self.client.post(self.url(), {**data, "action": "confirm"}, follow=True)
+        self.assertContains(response, "data-sent-validated")
+        self.assertEqual(source_amount(self.inventory()), Decimal("1069.16"))
+        self.assertEqual(self.inventory().adjustment.amount, Decimal("890.97"))
+        self.assertEqual(ManualAllocation.objects.get(active=True).amount, Decimal("890.97"))
+
+    def test_success_redirects_same_detail_to_header_only_after_confirmation(self):
+        entry = self.load_small()
+        from urllib.parse import urlencode, urlsplit, parse_qs
+        return_url = reverse("reconciliation:reviews") + "?state=DRAFT&page_size=25"
+        url = self.url() + "?" + urlencode({"return": return_url, "mode": "search", "revise": "1"})
+        data = self.post_data(entry, "36,00", apply_correction="on",
+                              corrected_amount="36,00", comment="Facture vérifiée")
+        preview = self.client.post(url, data)
+        self.assertEqual(preview.status_code, 200)
+        self.assertNotContains(preview, "data-validation-complete")
+        refused = self.client.post(url, {**data, "action": "confirm", "version": 9999})
+        self.assertEqual(refused.status_code, 200)
+        self.assertContains(refused, "Récapitulatif avant confirmation")
+        self.assertContains(refused, "Facture vérifiée")
+        self.assertNotContains(refused, "data-validation-complete")
+        response = self.client.post(url, {**data, "action": "confirm"})
+        self.assertEqual(response.status_code, 302)
+        target = response.url
+        location = urlsplit(target)
+        self.assertEqual(location.path, self.url())
+        self.assertEqual(location.fragment, "inventory-heading")
+        self.assertEqual(parse_qs(location.query)["return"], [return_url])
+        self.assertIn("completed", parse_qs(location.query))
+        confirmed = self.client.get(target)
+        self.assertContains(confirmed, "data-validation-complete")
+        self.assertContains(confirmed, "data-sent-validated")
+        self.assertContains(confirmed, "Rapprochement suivant")
+        next_url = confirmed.context["next_review_url"]
+        self.assertEqual(parse_qs(urlsplit(next_url).query)["return"], [return_url])
+        next_page = self.client.get(next_url)
+        self.assertEqual(next_page.status_code, 200)
+        self.assertNotEqual(next_page.context["line"].transaction.source_id, "1762615")
+        self.assertNotContains(self.client.get(self.url()), "data-validation-complete")
+
+    def test_multiple_entries_propose_sum_of_entered_allocations(self):
+        entry = self.load_small()
+        second = copy.deepcopy(entry)
+        second.pk = None
+        second.record_id = "second-record"
+        second.entry_ref = "second-entry"
+        second.data = copy.deepcopy(entry.data)
+        second.data["entry"]["ref"] = second.entry_ref
+        second.data["entry"]["line"] = "second"
+        second.save(force_insert=True)
+        response = self.client.post(self.url(), {
+            **self.post_data(entry, "12,34"), "entries": [entry.pk, second.pk],
+            f"allocation_{second.pk}": "15,67",
+        })
+        self.assertEqual(response.context["preview"]["proposed_amount"], Decimal("28.01"))
+        self.assertTrue(response.context["preview"]["offer_correction"])
 
     def test_no_option_and_no_comment_never_correct_implicitly(self):
         entry = self.load_small()

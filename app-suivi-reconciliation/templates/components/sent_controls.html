@@ -1,0 +1,9 @@
+{% load review_ui %}
+<section class="card" data-sent-controls><h2>Contrôles concernés</h2>
+{% if not controls_available %}<p>Contrôle global indisponible pour cette campagne.</p>{% else %}
+{% for control in controls %}<div class="edit-field"><h3>{% if control.result.identity.strategy == 'ODS_ODG_BY_GROUP' %}Groupe ODS/ODG{% else %}Pièce {{ control.result.identity.parts.2 }}{% endif %}</h3>
+<dl class="summary-grid">
+<div><dt>Montant de la pièce dans SAGE</dt><dd>{{ control.result.sage_total|euros }}</dd></div>
+<div><dt>Envoyé SAGE confirmé</dt><dd>{{ control.result.confirmed_sent_total|euros }}</dd></div>
+<div><dt>Reste sur la pièce</dt><dd>{{ control.available|euros }}</dd></div>
+</dl></div>{% empty %}<p>Aucun contrôle associé.</p>{% endfor %}{% endif %}</section>

@@ -185,6 +185,10 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .badge.decision-status {font-size:14px;padding:10px 16px;border:1px solid currentColor;white-space:normal}
 .badge.decision-status.success {border-color:#b8dec9;background:#e8f5ee;color:#18714f}
 .badge.decision-status svg {width:19px;height:19px}
+.sent-heading-title {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.sent-heading-title h1 {min-width:0}
+.sent-validation-badge {flex-shrink:0}
+.sent-heading>div {width:100%;min-width:0}
 .piece-comparison {margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
 .piece-comparison summary {cursor:pointer;color:var(--blue);font-size:13px;font-weight:650;padding:5px 0}
 .piece-comparison summary:focus-visible {outline:3px solid #93b4ff;outline-offset:3px;border-radius:4px}
@@ -266,6 +270,8 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .business-mode-panel .field {margin:16px 0}
 .business-mode-panel form+form {margin-top:16px}
 .business-mode-panel .errorlist {color:var(--danger)}
+.reconciliation-summary-title {scroll-margin-top:72px}
+[data-manual-adjust] {width:auto;min-height:auto;margin-right:8px}
 .mode-help {color:var(--muted);font-size:13px}
 .atlas-lines-table {min-width:560px;table-layout:fixed;width:100%}
 .atlas-lines-table td {vertical-align:top}

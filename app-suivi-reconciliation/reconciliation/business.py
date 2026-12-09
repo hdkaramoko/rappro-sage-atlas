@@ -410,7 +410,7 @@ def selection_summary(inventory, user, entry_ids, *, amounts=None) -> dict:
     collisions = inventory.campaign.sage_inventory.filter(entry_ref__in=refs).values("entry_ref").annotate(n=Count("pk")).filter(n__gt=1)
     if collisions.exists():
         raise ValidationError("L'identité d'une écriture Sage est ambiguë : contrôle manuel de la source requis.")
-    from .partial_allocation import assigned_amounts, entry_balances
+    from .partial_allocation import assigned_amounts, entry_balances, piece_available
     assigned = assigned_amounts(entries, amounts)
     balances = entry_balances(inventory, entries)
     if any(v < 0 for v in assigned.values()) and any(v > 0 for v in assigned.values()):
@@ -422,8 +422,8 @@ def selection_summary(inventory, user, entry_ids, *, amounts=None) -> dict:
     for control in inventory.campaign.global_controls.filter(key__in={e.control_key for e in entries}):
         data = control.current_data or control.data
         requires_odg_replace |= bool(data.get("odg") and data.get("auto_validated"))
-        accounted, sent, capacity_reference = (money(data[k]) for k in ("accounted_total", "confirmed_sent_total", "sage_total"))
-        available = capacity_reference - accounted - sent if all(v is not None for v in (accounted, sent, capacity_reference)) else None
+        accounted, sent = (money(data[k]) for k in ("accounted_total", "confirmed_sent_total"))
+        available = piece_available(data)
         capacities.append({"document": next(e.document for e in entries if e.control_key == control.key),
                            "accounted": accounted, "confirmed": sent, "available": available})
         if data["state"] in ("INDETERMINE", "EXCLU"):

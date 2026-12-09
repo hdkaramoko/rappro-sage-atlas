@@ -82,3 +82,31 @@ class SageSearchForm(forms.Form):
     third_party = forms.CharField(label="Tiers", required=False, max_length=100)
     amount = forms.DecimalField(label="Montant (€)", max_digits=18, decimal_places=2, localize=True, required=False)
     label = forms.CharField(label="Libellé", required=False, max_length=200)
+
+
+class ManualWorkflowForm(IncompleteWorkflowForm):
+    """Même correction atomique, justifiée par le commentaire du rapprochement."""
+
+    corrected_amount = forms.DecimalField(max_digits=18, decimal_places=2, localize=True,
+                                         required=False, widget=forms.HiddenInput)
+    correction_comment = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def clean(self):
+        if self.cleaned_data.get("apply_correction"):
+            self.cleaned_data["correction_comment"] = self.cleaned_data.get("comment", "")
+        values = super().clean()
+        if values.get("apply_correction") and not values.get("comment", "").strip():
+            self.add_error("comment", "Justifiez la correction et le rapprochement.")
+        return values
+
+
+class AllocationAmountField(forms.DecimalField):
+    """Saisie française exacte, sans arrondir les neuf décimales métier."""
+
+    def __init__(self):
+        super().__init__(max_digits=25, decimal_places=9, localize=True)
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = value.replace("\u202f", "").replace("\u00a0", "").replace(" ", "")
+        return super().to_python(value)

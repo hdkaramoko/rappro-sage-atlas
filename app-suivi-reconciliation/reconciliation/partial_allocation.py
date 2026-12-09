@@ -129,4 +129,17 @@ def posted_amounts(data):
         return None
     if any(len(data.getlist(key)) != 1 for key in keys):
         raise ValidationError("Montants affectés répétés.")
-    return {key.removeprefix("allocation_"): data[key].replace(",", ".").strip() for key in keys}
+    from .business_forms import AllocationAmountField
+
+    field = AllocationAmountField()
+    return {key.removeprefix("allocation_"): str(field.clean(data[key])) for key in keys}
+
+
+def piece_available(data):
+    """Disponible signé de la pièce, partagé par les listes et le détail."""
+    if not data or data.get("state") in ("INDETERMINE", "EXCLU"):
+        return None
+    sage, accounted, confirmed = (money(data.get(key)) for key in (
+        "sage_total", "accounted_total", "confirmed_sent_total",
+    ))
+    return sage - accounted - confirmed if None not in (sage, accounted, confirmed) else None

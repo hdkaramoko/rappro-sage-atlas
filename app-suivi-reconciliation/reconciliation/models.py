@@ -643,7 +643,7 @@ class ManualReconciliation(models.Model):
 
 
 class ManualAllocation(models.Model):
-    """Réservation d'une écriture Sage entière ; annulation logique et unicité active.
+    """Part signée d'une écriture Sage ; annulation logique et capacité contrôlée.
 
     Les montants EUR conservent les neuf décimales sources. Les références en
     collision sont refusées par le service avant l'insertion sous verrou campagne.
@@ -655,8 +655,10 @@ class ManualAllocation(models.Model):
     active = models.BooleanField(default=True)
 
     class Meta:
-        """Une écriture entière ne peut être réservée qu'une fois à l'état actif."""
-        constraints = [models.UniqueConstraint(fields=("entry",), condition=Q(active=True), name="one_active_manual_entry")]
+        """Une part active par lien/écriture ; somme protégée sous verrou Campaign."""
+        constraints = [models.UniqueConstraint(
+            fields=("link", "entry"), condition=Q(active=True), name="one_active_link_entry",
+        )]
 
 
 class CampaignOdgPlan(models.Model):

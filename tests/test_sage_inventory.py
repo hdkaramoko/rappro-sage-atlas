@@ -89,6 +89,36 @@ def test_confirmed_allocation_balances_without_losing_initial_gap():
     assert calculate(records=rows, allocations=[allocation, {**allocation, "line_key": "C"}])["state"] == "INDETERMINE"
 
 
+@pytest.mark.parametrize("sign", [1, -1])
+def test_proven_inventory_parts_share_exact_capacity(sign):
+    row = record(str(Decimal(1575) * sign))
+    ref = row["entry"]["ref"]
+    allocations = [
+        {"line_key": str(i), "amount": str(Decimal(value) * sign), "refs": [ref],
+         "entry_amounts": {ref: str(Decimal(value) * sign)}, "manual_inventory": True,
+         "validated": True, "current": True, "source_status": "Envoyé SAGE"}
+        for i, value in enumerate(("630", "945"))
+    ]
+    result = calculate(atlas=[], records=[row], allocations=allocations)
+    assert result["state"] == "EQUILIBRE"
+    assert Decimal(result["confirmed_sent_total"]) == Decimal(1575) * sign
+    assert result["sage_count"] == 1
+    allocations[1]["amount"] = str(Decimal("945.0001") * sign)
+    allocations[1]["entry_amounts"][ref] = allocations[1]["amount"]
+    assert calculate(atlas=[], records=[row], allocations=allocations)["state"] == "INDETERMINE"
+
+
+def test_partial_proof_cannot_share_a_legacy_whole_reservation():
+    row = record("100")
+    ref = row["entry"]["ref"]
+    allocation = {"line_key": "A", "amount": "100", "refs": [ref],
+                  "validated": True, "current": True, "source_status": "Envoyé SAGE"}
+    partial = {**allocation, "line_key": "B", "amount": "1", "manual_inventory": True,
+               "entry_amounts": {ref: "1"}}
+    for parts in ([allocation, partial], [partial, allocation]):
+        assert calculate(atlas=[], records=[row], allocations=parts)["state"] == "INDETERMINE"
+
+
 def test_partial_allocation_requires_explicit_validated_trace():
     """Une seule référence peut porter une fraction explicite validée, jamais implicite."""
     row = record()

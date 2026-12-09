@@ -1,0 +1,33 @@
+{% load review_ui l10n %}
+<section class="notice" data-reconciliation-summary aria-labelledby="manual-summary-title">
+<h3 id="manual-summary-title" class="reconciliation-summary-title" tabindex="-1">Récapitulatif avant confirmation</h3>
+{{ operation.non_field_errors }}
+{% if preview %}
+{% if previous_values %}<p>Décision précédente : {{ previous_values.document }} · {{ previous_values.date|date_fr }} · {{ previous_values.amount|euros }}.</p>{% endif %}
+<dl class="summary-grid">
+<div><dt>Montant retenu avant correction</dt><dd>{{ preview.original_reference|euros }}</dd></div>
+<div><dt>Montant de la sélection SAGE</dt><dd>{{ preview.sage_reference|euros }}</dd></div>
+<div><dt>Total à affecter</dt><dd>{{ preview.sage_total|euros }}</dd></div>
+<div><dt>Écart Atlas − affectation</dt><dd>{{ preview.gap|signed_euros }}</dd></div>
+</dl>
+{% for capacity in preview.capacities %}<p>{{ capacity.document }} : disponible sur la pièce {{ capacity.available|euros }}.</p>{% endfor %}
+{% for alert in preview.alerts %}<p class="notice warning">{{ alert }}</p>{% endfor %}
+<ul>{% for entry in preview.entries %}<li>{{ entry.document }} · {{ entry.data.entry.label }} · {{ entry.assigned_amount|euros }} affectés sur {{ entry.amount|euros }} ; solde {{ entry.remaining_amount|euros }}{% if entry.remaining_amount and entry.remaining_amount < 0.01 and entry.remaining_amount > -0.01 %} (exact : {{ entry.remaining_amount }} €){% endif %}</li>{% endfor %}</ul>
+<form method="post" data-manual-confirm>
+{% csrf_token %}{% for hidden in operation.hidden_fields %}{% if hidden.name != 'corrected_amount' %}{{ hidden }}{{ hidden.errors }}{% endif %}{% endfor %}
+<input type="hidden" name="corrected_amount" value="{{ preview.proposed_amount|unlocalize }}">
+{% for entry in preview.entries %}<input type="hidden" name="entries" value="{{ entry.pk }}"><input type="hidden" name="allocation_{{ entry.pk }}" value="{{ entry.assigned_amount|unlocalize }}">{% endfor %}
+{% if preview.offer_correction %}
+<p><label><input type="checkbox" name="apply_correction" data-manual-adjust {% if operation.apply_correction.value %}checked{% endif %}> Ajuster le montant retenu à {{ preview.proposed_amount|euros }}</label></p>
+<p>{{ preview.original_reference|euros }} → {{ preview.proposed_amount|euros }} ({{ preview.adjustment_gap|signed_euros }}).</p>
+{{ operation.apply_correction.errors }}{{ operation.corrected_amount.errors }}
+{% endif %}
+<div class="field">{{ operation.comment.label_tag }}{{ operation.comment }}{{ operation.comment.errors }}</div>
+{% if requires_replace %}<p>{{ operation.replace_existing }} {{ operation.replace_existing.label }}</p>{% endif %}
+<p>La confirmation revérifie la sélection et les disponibilités. La correction choisie et le rapprochement sont enregistrés ensemble.</p>
+<button class="button" name="action" value="preview">Actualiser l’aperçu</button>
+<button class="button" name="action" value="confirm" data-manual-confirm-label>{% if operation.apply_correction.value and preview.offer_correction %}Confirmer le rapprochement et la correction{% else %}Confirmer le rapprochement manuel{% endif %}</button>
+<a class="button ghost" href="{{ request.get_full_path }}">Annuler</a>
+</form>
+{% else %}<p>Vérifiez les erreurs et actualisez la sélection avant confirmation.</p>{% endif %}
+</section>

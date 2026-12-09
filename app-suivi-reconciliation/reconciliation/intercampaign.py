@@ -405,7 +405,7 @@ def carry_decisions(campaign, *, progress=None, sources=None):
         review_requested = decision.get("state") == "VALIDATED" and decision.get("current") or link
         parts = []
         if link:
-            parts = [(None, str(link.amount), [a.entry.entry_ref for a in allocations[link.pk]])]
+            parts = [(None, str(a.amount), [a.entry.entry_ref]) for a in allocations[link.pk]]
         elif review_requested:
             parts = [
                 (c.control.key, str(c.amount), c.entries)
@@ -485,6 +485,7 @@ def carry_decisions(campaign, *, progress=None, sources=None):
                 parts=parts,
                 mapped=[],
                 entries=[],
+                assigned={},
             )
         )
     if not plans:
@@ -538,7 +539,7 @@ def carry_decisions(campaign, *, progress=None, sources=None):
                     break
                 entry = matches[0]
                 control = controls.get(entry.control_key)
-                if (
+                if not plan["link"] and (
                     not control
                     or control.strategy != STANDARD
                     or entry.data["entry"] not in control.data["entries"]
@@ -547,6 +548,8 @@ def carry_decisions(campaign, *, progress=None, sources=None):
                     break
                 mapped.append(entry)
                 selected[entry.entry_ref] = entry
+                if plan["link"]:
+                    plan["assigned"][entry.pk] = Decimal(amount)
             if not mapped:
                 continue
             if len({entry.control_key for entry in mapped}) != 1:
@@ -559,7 +562,8 @@ def carry_decisions(campaign, *, progress=None, sources=None):
                 (
                     entry.control_key,
                     sum(
-                        (e.amount for e in selected.values() if e.control_key == entry.control_key),
+                        (plan["assigned"][e.pk] for e in selected.values()
+                         if e.control_key == entry.control_key),
                         Decimal(0),
                     ),
                     [e for e in selected.values() if e.control_key == entry.control_key],
@@ -573,8 +577,27 @@ def carry_decisions(campaign, *, progress=None, sources=None):
                     plan["rr"].append("Écriture Sage déjà affectée dans la nouvelle campagne.")
     for owners in claims.values():
         if len(owners) > 1:
-            for i in owners:
-                plans[i]["rr"].append("Plusieurs décisions revendiquent la même écriture Sage.")
+            # Un partage manuel est démontré par ses montants persistés, jamais
+            # déduit d'une contribution moteur portant une ou plusieurs références.
+            if any(not plans[i]["link"] for i in owners):
+                for i in owners:
+                    plans[i]["rr"].append("Plusieurs décisions revendiquent la même écriture Sage.")
+    entry_claims, entry_owners, source_amounts = defaultdict(Decimal), defaultdict(set), {}
+    for i, plan in enumerate(plans):
+        if plan["link"] and not plan["rr"] and not plan["cr"]:
+            for entry in plan["entries"]:
+                amount = plan["assigned"][entry.pk]
+                entry_claims[entry.pk] += amount
+                entry_owners[entry.pk].add(i)
+                source_amounts[entry.pk] = entry.amount
+                if (entry.amount is None or amount == 0 or amount * entry.amount <= 0
+                        or abs(amount) > abs(entry.amount)):
+                    plan["rr"].append("Part Sage incompatible avec l'écriture source.")
+    for pk, amount in entry_claims.items():
+        source = source_amounts[pk]
+        if source is None or abs(amount) > abs(source):
+            for i in entry_owners[pk]:
+                plans[i]["rr"].append("Capacité de l'écriture Sage dépassée par les parts à reprendre.")
     # Capacité calculée en ensemble : aucune priorité arbitraire entre membres.
     totals, owners = defaultdict(lambda: Decimal(0)), defaultdict(set)
     for i, plan in enumerate(plans):
@@ -644,7 +667,7 @@ def carry_decisions(campaign, *, progress=None, sources=None):
             )
             ManualAllocation.objects.bulk_create(
                 [
-                    ManualAllocation(link=new_link, entry=entry, amount=entry.amount)
+                    ManualAllocation(link=new_link, entry=entry, amount=plan["assigned"][entry.pk])
                     for entry in plan["entries"]
                 ]
             )

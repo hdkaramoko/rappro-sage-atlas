@@ -1,6 +1,6 @@
 {% load review_ui %}
-<section class="workflow-summary" aria-labelledby="workflow-summary-title">
-<h2 id="workflow-summary-title">Récapitulatif avant confirmation</h2>
+<section class="workflow-summary" aria-labelledby="workflow-summary-title" {% if workflow_summary_open %}data-reconciliation-summary{% endif %}>
+<h2 id="workflow-summary-title" class="reconciliation-summary-title" tabindex="-1">Récapitulatif avant confirmation</h2>
 <button type="button" class="button ghost" data-workflow-back>Retour à la recherche et aux sélections</button>
 <noscript><a href="{{ workflow_search_url }}">Retour à la recherche et aux sélections</a></noscript>
 {% if preview %}

@@ -77,6 +77,8 @@ body:not(.app-shell) .main-content{padding:0}
 .login-panel{display:grid;place-items:center;padding:3rem;background:#fff}
 .login-form-wrap{width:min(100%,430px)}
 .login-mobile-brand{display:none;margin-bottom:3rem}
+.login-brand img,.login-mobile-brand img{display:block;width:min(100%,381px);height:auto;object-fit:contain}
+.login-mobile-brand{background:var(--navy);padding:1rem;border-radius:12px}
 .login-form-wrap h2{font-size:2.1rem;line-height:1.15;letter-spacing:-.025em;margin:.3rem 0}
 .login-intro{color:var(--muted);margin:0 0 2rem}
 .login-form{display:grid;gap:1.2rem}

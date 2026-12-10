@@ -18,6 +18,12 @@ body {line-height:1.55; -webkit-font-smoothing:antialiased}
 .sidebar-brand small {font-size:11px; letter-spacing:.04em}
 .brand-mark {width:33px; height:33px; border-radius:10px; background:#375dff; color:white; font-size:12px}
 .sidebar-toggle {width:25px; min-height:30px; flex-shrink:0}
+.sidebar-logo {display:block; flex:1; min-width:0; border-radius:4px}
+.sidebar-logo img {display:block; width:100%; height:auto; object-fit:contain}
+.sidebar-logo .sidebar-logo-icon {display:none; width:38px; height:38px}
+.sidebar-collapsed .sidebar-logo {flex:0 0 38px}
+.sidebar-collapsed .sidebar-logo-menu {display:none}
+.sidebar-collapsed .sidebar-logo .sidebar-logo-icon {display:block}
 .sidebar nav {gap:6px; margin-top:32px}
 .sidebar nav a,.nav-action {min-height:44px; padding:10px; font-size:12px; gap:10px}
 .sidebar nav a.active {background:#ffffff12; box-shadow:inset 3px 0 #7c9aff; color:#fff}
@@ -380,3 +386,4 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .button.abandon-button { background: #b42318; border-color: #b42318; color: #fff; }
 .button.abandon-button:hover { background: #912018; }
 .button.abandon-button:disabled { opacity: .6; cursor: wait; }
+@media(max-width:760px){.sidebar-collapsed .sidebar-logo{flex:1}.sidebar-collapsed .sidebar-logo-menu{display:block}.sidebar-collapsed .sidebar-logo .sidebar-logo-icon{display:none}}

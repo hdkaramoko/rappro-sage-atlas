@@ -17,4 +17,5 @@
     </div>
   </div>
   <dl class="accounting-complementary"><div><dt>Envoyé SAGE confirmé</dt><dd>{{ summary.data.totals.confirmed|euros }}</dd></div><div><dt>Envoyé SAGE initial non confirmé</dt><dd>{{ summary.data.totals.pending_initial|euros }}</dd></div><div><dt>Ajustements métier</dt><dd>{{ summary.data.totals.adjustments|signed_euros }}</dd></div><div><dt>Atlas hors types de comparaison</dt><dd>{{ summary.data.totals.outside_atlas|euros }}</dd></div></dl>
+  <dl class="accounting-complementary"><div><dt>Réaffectations de salaire générées</dt><dd>{{ summary.data.totals.generated_salary|default:'0'|euros }}</dd></div></dl>
 </div>

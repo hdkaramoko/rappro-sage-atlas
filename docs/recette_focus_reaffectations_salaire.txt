@@ -1,0 +1,127 @@
+Focus réaffectations de salaire — implémentation et recette du 11 décembre 2026
+
+Accès
+-----
+Mes rapprochements > Contrôle des montants > Focus réaffectations de salaire.
+URL : /rapprochements/validation/?view=controls&channel=salary
+Les deux anciens volets conservent leurs URL et leur comportement par défaut.
+
+Une pièce entre dans ce volet si son numéro structuré, nettoyé et mis en
+majuscules, commence par ODS. Le journal et le texte du libellé ne servent pas
+à définir ce périmètre. Les ODG ne sont pas assimilées aux ODS.
+
+Fonctionnement
+--------------
+Les contrôles courants, les affectations et réservations existantes sont lus
+à l'échelle du projet. Les indices Atlas sont cherchés au-delà de la clé :
+pièce identique, références BAP, contrôle collectif, ou libellé normalisé proche
+dans le bloc projet/exercice/tiers avec un montant ou une date concordants.
+Un montant, un tiers absent ou un texte semblable seul ne prouvent rien.
+
+À générer : source complète et disponible, sans contrepartie identifiée.
+À vérifier : confirmation individuelle après présentation des indices.
+Indisponible : source incomplète, exclue, identité ambiguë, consommation ou
+réservation avérée. Une couverture établie interdit toujours la génération.
+Les écritures couvertes ne figurent pas dans la file SAGE uniquement, sauf
+lorsqu'une génération antérieure reste à consulter.
+
+Les compteurs et la pagination sont SQL, sur une projection préparée ; les
+inventaires ne sont pas rechargés en Python à chaque page. Les projections
+du seul projet concerné sont réévaluées lors des actions et des imports.
+
+La génération en masse vise les résultats filtrés À générer. Un aperçu stocké
+côté serveur fige les références, les preuves et les montants pendant 30 min.
+Il est paginé et permet des exclusions sur plusieurs pages. Le serveur
+recontrôle les droits, la campagne et les preuves avant chaque création.
+Les nouveaux résultats ne rejoignent jamais implicitement un aperçu existant.
+Un changement de situation est signalé, sans générer la ligne concernée.
+
+Avant confirmation : contribution de 0 EUR.
+Après confirmation : montant signé sous Réaffectations de salaire générées,
+ajouté à Atlas retenu ; Atlas source et SAGE restent inchangés.
+Les cas À vérifier confirmés portent Générée après vérification.
+L'identité SAGE réutilisée est entry_ref du contrat : projet, exercice,
+pièce, journal, ligne comptable et ligne analytique. Elle est distincte du
+seul numéro de pièce. Une contrainte interdit deux générations actives.
+Les montants des nouvelles lignes et de leurs contributions sont conservés
+en décimal textuel exact, y compris les neuf décimales sources sous SQLite.
+
+La suppression est logique et auditée. La source redevient générable si elle
+est encore disponible. Aucune ligne de l'inventaire Atlas n'est ajoutée ou
+supprimée et aucune validation de rapprochement n'est fabriquée.
+
+Une nouvelle campagne photographie à nouveau les contributions :
+- contrepartie source établie : remplacement de la contribution générée ;
+- source absente, exclue ou non identifiable : contribution suspendue ;
+- montant modifié ou indice Atlas nouveau : alerte, dernier montant confirmé
+  conservé jusqu'à décision explicite de maintien, actualisation ou suppression.
+Les projections historiques restent attachées à leur campagne.
+
+Installation locale effectuée
+----------------------------
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py migrate --noinput
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py prepare_salary_focus
+
+Migration 0033_salary_focus appliquée. La préparation initiale porte sur
+75 718 écritures ODS et 977 projets de la campagne SQLite courante.
+Cette campagne est indépendante des fichiers Excel/CSV de l'audit précédent.
+Aucune génération métier réelle n'est exécutée par cette installation.
+
+Les nouvelles projections font partie du staging SQLite. Les mutations des
+lignes générées et de leur historique incrémentent le compteur de révision
+existant : une décision concurrente invalide une copie d'import périmée.
+Les transactions de génération prennent le verrou campagne sous PostgreSQL
+et le verrou d'écriture avant lecture sous SQLite. Les insertions sont groupées
+par lots de 500, dans la transaction de confirmation, avec bilan des rejets.
+
+Recette automatisée ciblée
+-------------------------
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py test reconciliation.test_salary_focus reconciliation.test_accounting reconciliation.test_accounting_totals --noinput
+
+31 tests réussis : génération, vérification individuelle, couverture collective
+avec numéro différent, réservation partielle, import incomplet, ODS/ODG,
+sélection filtrée sur deux pages et exclusion, références apparues après
+l'aperçu, modification des preuves, droits, retry, contrainte d'unicité,
+suppression/régénération, précision, maintien/actualisation de montant,
+relais Atlas, source absente, navigation et non-régression du cadrage.
+
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py check
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py makemigrations --check --dry-run
+
+Vérifications Django et cohérence des migrations réussies.
+
+Contrôle complémentaire du staging SQLite existant :
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py test imports_app.test_sqlite_staging --noinput
+
+14 scénarios internes passent ; 1 échoue dans
+test_lot2_correction_prevents_publication_of_a_stale_import.
+L'échec est reproduit avec accounting.py de HEAD, sans les hooks salariaux :
+une correction Atlas de 6000 à 5000 ne permet pas de déterminer quelles
+écritures 6000/4000 sont encore disponibles. Le service existant refuse donc
+la confirmation sur 4000 sans preuve de ventilation. Le scénario suppose
+à tort cette disponibilité. La règle de capacité et ce test n'ont pas été
+modifiés pour masquer l'échec. Pas d'import complet de campagne réelle.
+
+Recette visuelle courte
+----------------------
+Six pages ont été rendues depuis une base de test jetable : liste, À vérifier,
+état vide, aperçu, ligne générée et cadrage. Captures Edge de la liste et du
+cadrage à 1440 px, de l'aperçu à une largeur CSS réelle de 390 px : pas de
+débordement horizontal de la page ; tableaux défilants et cases accessibles.
+Les captures et HTML de travail se trouvent dans .work_app/salary-focus-preview.
+
+Pour refaire la recette à la main avec de petites données de démonstration :
+1. Préparer une ODS SAGE de -100 sans source Atlas. Vérifier 0 en contribution.
+2. Générer après aperçu : Atlas source reste 0, généré = -100, Atlas retenu
+   = -100, SAGE = -100, écart = 0. Consulter le lien vers la ligne générée.
+3. Supprimer avec confirmation : Atlas retenu = 0 et SAGE reste -100.
+4. Préparer plus de 25 candidates, sélectionner tout le périmètre filtré,
+   exclure une référence sur la seconde page de l'aperçu, vérifier le total.
+5. Présenter un indice Atlas plausible : absence de sélection globale,
+   examen individuel et mention Générée après vérification après confirmation.
+6. Dans une campagne suivante, faire varier le montant, puis établir une
+   contrepartie Atlas et vérifier le maintien décidé puis le relais sans doublon.
+
+Limite de recette : concurrence PostgreSQL non exécutée sur serveur réel.
+La transaction, les contraintes et la recette métier couvrent le comportement
+attendu ; les scénarios disque SQLite existants ont le résultat indiqué ci-dessus.

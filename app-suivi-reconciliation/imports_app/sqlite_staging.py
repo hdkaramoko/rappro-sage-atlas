@@ -27,6 +27,8 @@ STAGED = (
     "reconciliation_campaignglobalcontrol",
     "reconciliation_accountinggroup",
     "reconciliation_accountingproject",
+    "reconciliation_salaryassessment",
+    "reconciliation_salarycontribution",
 )
 PROJECTED = (
     "projects_project",
@@ -47,7 +49,7 @@ REVISION = "reconciliation_importrevision"
 BATCH = 500
 LABELS = dict(
     zip(STAGED, ("Plans ODG", "Historique des BAP", "Départements des projets", "Inventaire", "Preuves des groupes", "Contrôles des multiples",
-                 "Inventaire Sage", "Contrôles globaux", "Groupes de cadrage", "Synthèses de cadrage"), strict=True)
+                 "Inventaire Sage", "Contrôles globaux", "Groupes de cadrage", "Synthèses de cadrage", "Éligibilité ODS", "Contributions salariales"), strict=True)
 )
 
 

@@ -1,16 +1,37 @@
-{% extends 'base.html' %}{% load review_ui static %}{% block title %}Focus réaffectations de salaire{% endblock %}{% block content %}<div class="salary-focus">
+{% extends 'base.html' %}{% load review_ui static %}
+{% block title %}Focus réaffectations de salaire{% endblock %}
+{% block content %}<div class="salary-focus" id="salary-workspace">
 {% include 'components/control_channels.html' %}
-<header class="page-heading"><div><h1>Focus réaffectations de salaire</h1><p>SAGE X3 uniquement · {{ campaign.name }} · Pièces préfixées ODS</p></div><a class="button" href="{% url 'reconciliation:salary-generated' %}">Lignes Atlas générées</a></header>
+<header class="page-heading"><div><h1>Focus réaffectations de salaire</h1><p>{{ campaign.name }}</p></div></header>
+<p>Sélectionnez les écritures SAGE pour lesquelles vous souhaitez créer une ligne dans Équinoxe. Les lignes créées sont prises en compte dans le cadrage.</p>
 {% if availability %}<p class="notice warning" role="status">{{ availability }}</p>{% endif %}
-<p>Une candidate contribue pour 0 €. La confirmation ajoute son montant signé à Atlas retenu.</p>
-<nav class="analysis-channels" aria-label="État des candidates">{% for key,label in states %}<a href="{% query_replace salary_state=key page=1 %}" {% if salary_state == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
-<p>À générer : {{ counts.READY|default:0 }} · À vérifier : {{ counts.REVIEW|default:0 }} · Indisponibles : {{ counts.BLOCKED|default:0 }}</p>
-<form method="get" class="filter-bar"><input type="hidden" name="view" value="controls"><input type="hidden" name="channel" value="salary"><input type="hidden" name="salary_state" value="{{ salary_state }}">{% for filter in filter_menus %}{% include 'components/multifilter.html' %}{% endfor %}<div class="field"><label for="salary-period">Période comptable</label><input id="salary-period" type="month" name="period" value="{{ period }}"></div><div class="field"><label for="salary-search">Tiers ou numéro de pièce</label><input id="salary-search" name="q" value="{{ search }}"></div><button>Appliquer les filtres</button></form>{% include 'components/organization_cascade.html' %}
-<form method="post" id="salary-selection">{% csrf_token %}<section class="card"><h2>Sélection</h2><p>La sélection est réinitialisée à chaque changement de filtre ou de page. L’aperçu fige les références ; aucune nouvelle écriture n’y sera ajoutée.</p>
-<label><input type="radio" name="mode" value="explicit" checked> Cases cochées de cette page</label>
-<label><input type="radio" name="mode" value="all"> Tous les résultats « À générer » des filtres actifs, sur toutes les pages</label>
-<p>En mode « tous les résultats », cochez « Exclure » pour retirer certaines écritures. L’aperçu permet aussi d’exclure des références sur l’ensemble de la sélection.</p><button name="action" value="preview">Voir l’aperçu avant génération</button></section>
-<div class="table-scroll" role="region" aria-label="Tableau des réaffectations" tabindex="0"><table class="work-table"><thead><tr><th>Sélection</th><th>Projet / pièce</th><th>Date / tiers</th><th>Libellé</th><th class="numeric">Montant signé €</th><th>État / éléments de revue</th></tr></thead><tbody>
-{% for row in page %}<tr><td>{% if row.generated_line %}<a href="{% url 'reconciliation:salary-detail' row.generated_line.pk %}">Voir la ligne générée</a>{% elif row.state == 'READY' %}<label><input type="checkbox" name="entries" value="{{ row.pk }}"> Sélectionner</label><label><input type="checkbox" name="exclude" value="{{ row.pk }}"> Exclure du périmètre global</label>{% elif row.state == 'REVIEW' %}<button type="submit" form="individual-{{ row.pk }}">Examiner et générer individuellement</button>{% endif %}</td><td>{{ row.project_code }}<small class="cell-sub">{{ row.entry.document }}</small></td><td>{{ row.entry.data.entry.date }}<small class="cell-sub">{{ row.entry.data.entry.third_party }}</small></td><td>{{ row.entry.data.entry.label }}</td><td class="numeric">{{ row.entry.data.entry.amount|euros }}</td><td><span class="badge">{{ row.label }}</span><details><summary>Motif et contreparties potentielles</summary><p>{{ row.reason }}</p>{% for a in row.evidence.candidates|slice:":25" %}<p>Atlas {{ a.source_id }} · {{ a.status }} · {{ a.document }} · {{ a.party }} · {{ a.label }} · {{ a.amount|euros }} · {{ a.date }}</p>{% endfor %}{% if row.evidence.candidate_count > 25 %}<p>{{ row.evidence.candidate_count }} candidates ; les 25 premières sont affichées. L’aperçu individuel présente l’ensemble des contreparties pour poursuivre l’examen.</p>{% endif %}</details></td></tr>{% empty %}<tr><td colspan="6">Aucune écriture pour ces filtres.</td></tr>{% endfor %}</tbody></table></div></form>
-{% for row in page %}{% if row.state == 'REVIEW' and not row.generated_line %}<form id="individual-{{ row.pk }}" method="post">{% csrf_token %}<input type="hidden" name="mode" value="individual"><input type="hidden" name="entries" value="{{ row.pk }}"></form>{% endif %}{% endfor %}
-{% include 'components/pagination.html' %}<script src="{% static 'js/multifilter.js' %}" defer></script></div>{% endblock %}
+{% include 'components/salary_navigation.html' %}
+{% include 'components/salary_filters.html' %}
+<p class="notice" id="salary-selection-notice" role="status" hidden></p>
+<form method="post" id="salary-selection">{% csrf_token %}
+<div class="salary-selection-bar" id="salary-selection-bar" hidden aria-label="Actions sur les écritures sélectionnées">
+<strong id="salary-selected-count" role="status" aria-live="polite"></strong>
+<button type="button" id="salary-generate">Générer les lignes</button>
+<button type="button" class="button ghost" id="salary-select-all" hidden>Sélectionner tous les résultats à générer</button>
+<button type="button" class="button ghost" id="salary-clear">Annuler la sélection</button>
+</div>
+<div class="table-scroll" role="region" aria-label="Écritures SAGE" tabindex="0"><table class="work-table salary-candidates">
+<thead><tr><th scope="col"><input type="checkbox" id="salary-page-select" aria-label="Sélectionner les écritures à générer de cette page"></th><th scope="col">Projet / pièce</th><th scope="col">Date / tiers</th><th scope="col">Libellé</th><th scope="col" class="numeric">Montant signé €</th><th scope="col">État</th><th scope="col">Examen</th></tr></thead>
+<tbody>{% for row in page %}<tr>
+<td>{% if row.state == 'READY' and not row.generated_line %}<input type="checkbox" name="entries" value="{{ row.pk }}" data-salary-entry aria-label="Sélectionner {{ row.entry.document }} du projet {{ row.project_code }}">{% endif %}</td>
+<td>{{ row.project_code }}<small class="cell-sub">{{ row.entry.document }}</small></td>
+<td>{{ row.entry.data.entry.date }}<small class="cell-sub">{{ row.entry.data.entry.third_party }}</small></td>
+<td><span class="wrap-label">{{ row.entry.data.entry.label }}</span></td><td class="numeric">{{ row.entry.data.entry.amount|euros }}</td>
+<td><span class="badge {% if row.state == 'REVIEW' or row.state == 'BLOCKED' %}warning{% endif %}">{{ row.label }}</span></td>
+<td>{% if row.generated_line %}<a href="{% url 'reconciliation:salary-detail' row.generated_line.pk %}">Voir la ligne générée</a>
+{% elif row.state == 'REVIEW' %}<button type="button" class="button ghost compact" data-salary-examine="{{ row.pk }}" aria-label="Examiner {{ row.entry.document }} du projet {{ row.project_code }}">Examiner</button>
+{% else %}<details><summary>Voir le motif</summary><p>{{ row.reason }}</p></details>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="7"><div class="empty-state"><h2>Aucune écriture pour ces filtres</h2><p>Modifiez la recherche ou les filtres pour afficher les écritures à traiter.</p></div></td></tr>{% endfor %}</tbody>
+</table></div>
+<noscript><button name="mode" value="explicit">Générer les écritures cochées</button><p>Activez JavaScript pour conserver la sélection entre les pages et sélectionner tous les résultats.</p></noscript>
+</form>
+{% include 'components/pagination.html' %}
+<dialog id="salary-confirmation" class="salary-dialog" aria-labelledby="salary-confirmation-title"><div id="salary-confirmation-content"></div></dialog>
+{{ selection_config|json_script:'salary-selection-config' }}
+<script src="{% static 'js/multifilter.js' %}" defer></script><script src="{% static 'js/salary_selection.js' %}" defer></script>
+</div>{% endblock %}

@@ -93,7 +93,7 @@ class SalaryUxTests(TestCase):
         self.assertEqual(self.post_selection(url,ids=[assessment.pk]).status_code,422)
         response = self.post_selection(url,mode='individual',ids=[assessment.pk])
         self.assertEqual(response.status_code,200)
-        self.assertIn('Contrepartie Atlas possible',response.json()['html'])
+        self.assertIn('Contreparties Atlas proposées',response.json()['html'])
         self.assertIn(atlas.source_id,response.json()['html'])
         operation = SalaryPreview.objects.get()
         result = self.client.post(url,{'action':'confirm','confirmation':'yes','preview':operation.pk},HTTP_X_REQUESTED_WITH='XMLHttpRequest').json()

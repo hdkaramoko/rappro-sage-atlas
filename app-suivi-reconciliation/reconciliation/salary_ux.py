@@ -6,7 +6,19 @@ from django.db.models import Q
 from django.http import QueryDict
 from django.urls import reverse
 
-FILTER_KEYS = ('department', 'pole', 'project', 'period', 'q')
+FILTER_KEYS = ('department', 'pole', 'project', 'period', 'q', 'counterpart', 'entry_availability')
+
+
+def assessment_filters(rows, request):
+    counterpart = request.GET.get('counterpart', '')
+    if counterpart == 'with':
+        rows = rows.filter(evidence__candidate_count__gt=0)
+    elif counterpart == 'without':
+        rows = rows.filter(evidence__candidate_count=0).exclude(state='BLOCKED')
+    availability = request.GET.get('entry_availability', '')
+    if availability:
+        rows = rows.filter(evidence__availability=availability)
+    return rows
 
 
 def search_rows(rows, search, period, *, generated=False):
@@ -46,9 +58,13 @@ def navigation(request, counts, active):
     for state, title, count in [('READY','À générer',counts.get('READY',0)),
                                 ('REVIEW','À vérifier',counts.get('REVIEW',0)),
                                 ('GENERATED','Lignes générées',None), ('ALL','Toutes',None)]:
-        query['salary_state'] = state
+        target_query = query.copy()
+        target_query['salary_state'] = state
+        if state in ('READY', 'REVIEW'):
+            for key in ('counterpart', 'entry_availability'):
+                target_query.pop(key, None)
         items.append({'key':state, 'label':title, 'count':count, 'active':state == active,
-                      'url':generated_url if state == 'GENERATED' else reverse('reconciliation:reviews')+'?'+query.urlencode()})
+                      'url':generated_url if state == 'GENERATED' else reverse('reconciliation:reviews')+'?'+target_query.urlencode()})
     return items, generated_url
 
 

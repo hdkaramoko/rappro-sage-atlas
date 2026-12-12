@@ -1,5 +1,6 @@
 """Focus salarial : consultations paginées et confirmations serveur."""
 from decimal import Decimal
+from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -13,8 +14,8 @@ from django.views.decorators.http import require_http_methods
 from .campaign_views import projects_for
 from .models import Campaign, SalaryAssessment, GeneratedSalaryLine, SalaryContribution, SalaryPreview
 from .salary_assessment import supported, salary_entries
-from .salary_actions import preview, confirm, line_token, change_line
-from .salary_ux import search_rows, navigation, posted_selection, resolve_selection
+from .salary_actions import preview, confirm, line_token, change_line, reconcile
+from .salary_ux import search_rows, navigation, posted_selection, resolve_selection, assessment_filters
 
 STATES = [('READY', 'À générer'), ('REVIEW', 'À vérifier'), ('ALL', 'Toutes')]
 LABELS = {'READY': 'À générer', 'REVIEW': 'À vérifier', 'BLOCKED': 'Génération indisponible', 'COVERED': 'Couverte par Atlas'}
@@ -29,7 +30,32 @@ def confirmation_context(operation, *, page_number=1):
     page = Paginator(operation.selection, 25).get_page(page_number)
     excluded = set(operation.scope.get('excluded', []))
     assessment = SalaryAssessment.objects.filter(pk=operation.selection[0]['id']).first() if operation.scope.get('individual') else None
+    match_available = False
+    if assessment:
+        from .models import CampaignInventory
+        from .business import selection_summary
+        sources = {r.pk:r for r in CampaignInventory.objects.filter(
+            campaign=operation.campaign, project_code=assessment.project_code, present=True,
+            pk__in=[c['id'] for c in assessment.evidence.get('candidates', [])])}
+        for candidate in assessment.evidence.get('candidates', []):
+            source = sources.get(candidate['id'])
+            # Les évaluations enregistrées avant l'ajout du projet peuvent
+            # encore contenir des candidates sans ce champ d'affichage.
+            candidate['project'] = source.project_code if source else None
+            try:
+                if not source:
+                    raise ValidationError('Contrepartie indisponible.')
+                link = getattr(source, 'inventory_match', None)
+                if link and link.active:
+                    raise ValidationError('Écriture déjà affectée.')
+                summary = selection_summary(source, operation.actor, [assessment.entry_id])
+                candidate['blocked_reason'] = ' '.join(summary['alerts'])
+            except ValidationError as exc:
+                candidate['blocked_reason'] = '; '.join(exc.messages)
+            candidate['match_allowed'] = not candidate.get('blocked_reason')
+            match_available |= candidate['match_allowed']
     return dict(operation=operation, page=page, selected_count=len(operation.selection)-len(excluded),
+                match_available=match_available,
                 review_assessment=assessment, discarded=operation.scope.get('discarded', []),
                 page_range=page.paginator.get_elided_page_range(page.number),
                 return_url=reverse('reconciliation:reviews')+'?'+operation.scope.get('filters', ''))
@@ -38,6 +64,14 @@ def confirmation_context(operation, *, page_number=1):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def workspace(request):
+    state = request.GET.get('salary_state', 'READY')
+    if state not in {k for k, v in STATES}:
+        state = 'READY'
+    if state in ('READY', 'REVIEW'):
+        query = request.GET.copy()
+        for key in ('counterpart', 'entry_availability'):
+            query.pop(key, None)
+        request.GET = query
     campaign = Campaign.objects.filter(is_current=True).first()
     rows = visible_assessments(request.user, campaign).filter(Q(generated=True) | ~Q(state='COVERED'))
     from .organization_cascade import cascade_filters
@@ -45,6 +79,12 @@ def workspace(request):
     rows, menus, organization = cascade_filters(rows, campaign, request, codes, project_search=False)
     search, period = request.GET.get('q', '').strip(), request.GET.get('period', '').strip()
     rows = search_rows(rows, search, period)
+    availability_labels = {'full':'Disponible en totalité', 'partial':'Partiellement disponible',
+                           'used':'Entièrement utilisée', 'unknown':'Disponibilité indéterminée'}
+    available_values = set(rows.values_list('evidence__availability', flat=True))
+    counterpart = request.GET.get('counterpart', '')
+    availability_filter = request.GET.get('entry_availability', '')
+    rows = assessment_filters(rows, request)
     counts = dict(rows.filter(generated=False).values_list('state').annotate(n=Count('pk')))
     state = request.GET.get('salary_state', 'READY')
     if state not in {k for k, v in STATES}:
@@ -63,6 +103,12 @@ def workspace(request):
             expected_campaign = request.POST.get('campaign')
             if expected_campaign is not None and expected_campaign != str(campaign.pk if campaign else ''):
                 raise ValidationError('La campagne a changé. Actualisez la page avant de sélectionner des écritures.')
+            if request.POST.get('action') == 'reconcile':
+                reconcile(request.user, request.POST.get('preview'), request.POST.get('candidate'))
+                messages.success(request, 'Rapprochement confirmé avec la ligne Atlas existante.')
+                if ajax:
+                    return JsonResponse({'redirect':request.get_full_path()})
+                return redirect(request.get_full_path())
             if request.POST.get('action') == 'confirm':
                 if request.POST.get('confirmation') != 'yes':
                     raise ValidationError('Confirmez votre sélection avant de générer.')
@@ -104,15 +150,19 @@ def workspace(request):
     for a in page:
         a.label = LABELS[a.state]
         a.generated_line = active.get(a.entry.entry_ref)
+        a.availability_label = availability_labels.get(a.evidence.get('availability'), 'Disponibilité indéterminée')
     from reconciliation_contract import digest
     scope = {item['name']:sorted(item['selected']) for item in menus}
-    scope.update(q=search, period=period, salary_state=state)
+    scope.update(q=search, period=period, salary_state=state, counterpart=counterpart, entry_availability=availability_filter)
     selection_config = {'scope':digest(scope), 'storage_key':f'salary-selection:{request.user.pk}:{campaign.pk if campaign else 0}',
         'campaign':campaign.pk if campaign else None,
+        'multiple_pages':page.paginator.num_pages > 1,
         'eligible_count':counts.get('READY', 0) if state in ('READY','ALL') else 0,
         'url':request.get_full_path(), 'generated_url':generated_url}
     return render(request, 'reconciliation/salary_workspace.html', dict(campaign=campaign, page=page, counts=counts,
         states=STATES, salary_state=state, search=search, period=period, availability=availability,
+        counterpart=counterpart, entry_availability=availability_filter,
+        availability_choices=[(k,v) for k,v in availability_labels.items() if k in available_values],
         control_channel='salary', filter_menus=menus, **organization,
         salary_navigation=salary_navigation, selection_config=selection_config,
         page_range=page.paginator.get_elided_page_range(page.number)))
@@ -167,6 +217,7 @@ def generated_list(request):
     search, period = request.GET.get('q', '').strip(), request.GET.get('period', '').strip()
     rows = search_rows(rows, search, period, generated=True)
     candidates = search_rows(candidates, search, period)
+    candidates = assessment_filters(candidates, request)
     counts = dict(candidates.filter(generated=False).values_list('state').annotate(n=Count('pk')))
     salary_navigation, _ = navigation(request, counts, 'GENERATED')
     page = Paginator(rows.select_related('actor', 'origin_campaign').order_by('-pk'), 25).get_page(request.GET.get('page'))
@@ -189,15 +240,23 @@ def generated_detail(request, pk):
         try:
             if request.POST.get('confirmation') != 'yes':
                 raise ValidationError('Confirmez votre décision avant de poursuivre.')
-            change_line(request.user, line.pk, request.POST.get('token', ''), request.POST.get('action', ''))
+            change_line(request.user, line.pk, request.POST.get('token', ''), request.POST.get('action', ''), request.POST.get('amount'))
         except ValidationError as exc:
             messages.error(request, '; '.join(exc.messages))
         else:
             messages.success(request, 'Décision enregistrée ; cadrage du projet actualisé.')
+            if request.POST.get('action') == 'DELETE':
+                return redirect('reconciliation:salary-generated')
         return redirect(request.path)
     events = line.events.filter(campaign__published=True, line__project_code__in=projects_for(request.user).values('code')).select_related('actor', 'campaign').order_by('-pk')
     page = Paginator(events, 20).get_page(request.GET.get('page'))
+    for event in page:
+        event.readable_action = {'GENERATE':'Création de la ligne', 'DELETE':'Suppression de la ligne',
+            'EDIT':'Modification du montant', 'KEEP':'Montant confirmé', 'UPDATE':'Actualisation au montant SAGE'}.get(event.action, 'Décision enregistrée')
     assessment = SalaryAssessment.objects.filter(campaign=campaign, entry__entry_ref=line.entry_ref).first()
     return render(request, 'reconciliation/salary_detail.html', dict(line=line, contribution=contribution,
         assessment=assessment, campaign=campaign, token=line_token(line, campaign, contribution) if campaign else '',
+        source_amount_differs=line.amount != Decimal(str(line.source['entry']['amount'])),
+        source_date=date.fromisoformat(line.source['entry']['date']) if line.source['entry'].get('date') else None,
+        manual_amount=line.events.filter(action='EDIT').exists(),
         page=page, control_channel='salary', page_range=page.paginator.get_elided_page_range(page.number)))

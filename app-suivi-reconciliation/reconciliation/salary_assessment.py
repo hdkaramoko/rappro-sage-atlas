@@ -39,6 +39,10 @@ def refresh_assessments(campaign, project):
             linked.update(allocation.get('refs', []))
     reserved = set(ManualAllocation.objects.filter(entry__campaign=campaign, entry__project_code=project,
         active=True, link__active=True).values_list('entry__entry_ref', flat=True))
+    used = defaultdict(Decimal)
+    for ref, amount in ManualAllocation.objects.filter(entry__campaign=campaign, entry__project_code=project,
+            active=True, link__active=True).values_list('entry__entry_ref', 'amount'):
+        used[ref] += amount
     for refs in ControlContribution.objects.filter(control__campaign=campaign,
             control__project_code=project, line__state='VALIDATED').values_list('entries', flat=True):
         reserved.update(refs)
@@ -50,7 +54,7 @@ def refresh_assessments(campaign, project):
         if correction and correction.active and correction.reason == 'DUPLICATE':
             continue
         a = row.data
-        witness = dict(id=row.pk, source_id=row.source_id, status=a.get('bap_status'), document=a.get('sage_document_number'),
+        witness = dict(id=row.pk, source_id=row.source_id, project=row.project_code, version=row.business_version, status=a.get('bap_status'), document=a.get('sage_document_number'),
                        label=a.get('sage_label'), party=a.get('sage_third_party_code'),
                        amount=a.get(campaign.metadata.get('amount_field', 'total_sage_charges')), date=a.get('accounting_date'))
         if correction and correction.active and correction.reason == 'AMOUNT':
@@ -106,6 +110,15 @@ def refresh_assessments(campaign, project):
         else:
             state, reason = 'READY', 'Aucune contrepartie Atlas identifiée ; écriture intégralement disponible.'
         evidence['candidate_fingerprint'] = digest(candidates)
+        amount = money(e.get('amount'))
+        if ref in covered or ref in reserved and used[ref] == amount:
+            evidence['availability'] = 'used'
+        elif ref in reserved and amount is not None and 0 < abs(used[ref]) < abs(amount) and used[ref] * amount > 0:
+            evidence['availability'] = 'partial'
+        elif ref in reserved or ref in linked or state == 'BLOCKED':
+            evidence['availability'] = 'unknown'
+        else:
+            evidence['availability'] = 'full'
         if state == 'REVIEW':
             evidence['candidates'] = candidates
         fingerprint = digest([state, reason, evidence])

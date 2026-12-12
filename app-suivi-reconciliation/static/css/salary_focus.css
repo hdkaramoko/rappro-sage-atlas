@@ -4,6 +4,8 @@
 .salary-focus .table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }
 .salary-focus .work-table { width: 100%; min-width: 780px; }
 .salary-focus .work-table td { vertical-align: top; }
+.salary-focus .salary-comparison-table { table-layout: fixed; }
+.salary-comparison-table th, .salary-comparison-table td { overflow-wrap: anywhere; white-space: normal; }
 .salary-focus label:has(input[type="checkbox"]),
 .salary-focus label:has(input[type="radio"]) {
   display: inline-flex; align-items: center; gap: .45rem;
@@ -22,14 +24,19 @@
 .salary-selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
   padding: .8rem 1rem; background: var(--blue-soft); border: 1px solid var(--line); border-radius: 10px 10px 0 0; }
 .salary-selection-bar strong { margin-right: auto; }
-.salary-candidates th:first-child, .salary-candidates td:first-child { width: 44px; }
-.salary-dialog { width: min(840px, calc(100vw - 32px)); max-width: calc(100vw - 32px);
+.salary-selection-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-left: auto; }
+.salary-focus .salary-candidates-ready { min-width: 640px; }
+.salary-candidates:has(#salary-page-select) th:first-child,
+.salary-candidates:has(#salary-page-select) td:first-child { width: 44px; }
+.salary-dialog { width: min(1040px, calc(100vw - 32px)); max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 40px); overflow: auto; padding: 1.5rem; border: 1px solid var(--line);
   border-radius: var(--radius); color: var(--text); box-shadow: var(--shadow); }
 .salary-dialog::backdrop { background: #101e3580; }
 .salary-dialog-heading { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
 .salary-dialog-heading h2 { margin: 0; }
 .salary-dialog .work-table { min-width: 550px; }
+.salary-dialog .salary-comparison-table { min-width: 800px; }
+.salary-dialog .form-actions { position: sticky; bottom: 0; background: var(--surface, white); padding-block: .6rem; }
 .salary-dialog .table-scroll { max-height: 300px; margin-block: 1rem; }
 .salary-comparison { padding: .7rem; margin-block: .5rem; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
@@ -37,5 +44,6 @@
   .salary-focus .filter-bar { flex-direction: column; align-items: stretch; }
   .salary-focus .salary-search { flex-basis: auto; }
   .salary-selection-bar { align-items: stretch; flex-direction: column; }
+  .salary-selection-actions { margin-left: 0; flex-direction: column; align-items: stretch; }
   .salary-dialog { padding: 1rem; }
 }

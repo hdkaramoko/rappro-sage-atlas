@@ -118,9 +118,9 @@ def line_token(line, campaign, contribution):
 
 
 @transaction.atomic
-def change_line(user, line_id, token, action):
+def change_line(user, line_id, token, action, amount=None):
     serialize_sqlite()
-    if action not in ('DELETE', 'KEEP', 'UPDATE'):
+    if action not in ('DELETE', 'KEEP', 'UPDATE', 'EDIT'):
         raise ValidationError('Action inconnue.')
     try:
         payload = signing.loads(token, salt='salary-line', max_age=1800)
@@ -146,6 +146,9 @@ def change_line(user, line_id, token, action):
             raise ValidationError('La source est indisponible, réservée ou déjà couverte par Atlas.')
         if action == 'UPDATE':
             line.amount = money(a.entry.data['entry']['amount'])
+        elif action == 'EDIT':
+            from .salary_fields import ExactEuroField
+            line.amount = ExactEuroField().to_python(str(amount).strip().replace(',', '.'))
         line.review_fingerprint = a.fingerprint
         line.verified = True
     line.version += 1
@@ -154,4 +157,37 @@ def change_line(user, line_id, token, action):
         data={'before': before, 'after': str(line.amount), 'evidence': a.evidence if a else None})
     from .accounting import refresh_project
     refresh_project(campaign, line.project_code)
+
+
+@transaction.atomic
+def reconcile(user, preview_id, candidate_id):
+    """Même verrou campagne que la génération ; validation et audit métier partagés."""
+    serialize_sqlite()
+    operation = SalaryPreview.objects.get(pk=preview_id)
+    if operation.actor_id != user.pk:
+        raise PermissionDenied
+    campaign = lock_current(operation.campaign_id)
+    operation = SalaryPreview.objects.select_for_update().get(pk=preview_id)
+    if operation.completed or not operation.scope.get('individual') or operation.created_at < timezone.now() - timedelta(minutes=30):
+        raise ValidationError('Examen terminé ou périmé. Actualisez la page.')
+    row = operation.selection[0]
+    authorize(user, {row['project']})
+    refresh_assessments(campaign, row['project'])
+    a = SalaryAssessment.objects.select_related('entry').get(pk=row['id'], campaign=campaign)
+    if a.state != 'REVIEW' or a.fingerprint != row['fingerprint'] or GeneratedSalaryLine.objects.filter(entry_ref=row['ref'], active=True).exists():
+        raise ValidationError('Cette écriture a changé ou est déjà utilisée. Actualisez la page.')
+    candidates = {str(c['id']): c for c in a.evidence.get('candidates', [])}
+    if str(candidate_id) not in candidates:
+        raise ValidationError('Choisissez une contrepartie Atlas proposée.')
+    from .models import CampaignInventory
+    from .business import confirm_inventory_link
+    inventory = CampaignInventory.objects.get(pk=candidate_id, campaign=campaign, project_code=a.project_code, present=True)
+    confirm_inventory_link(inventory.pk, user, entry_ids=[a.entry_id],
+        comment='Correspondance confirmée après comparaison dans le focus réaffectations de salaire.',
+        expected_version=candidates[str(candidate_id)]['version'])
+    operation.completed = True
+    operation.result = {'created': [], 'rejected': [], 'matched': inventory.pk}
+    operation.save(update_fields=['completed', 'result'])
+    from .accounting import refresh_project
+    refresh_project(campaign, a.project_code)
 

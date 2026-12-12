@@ -16,6 +16,7 @@
   let state = {scope: config.scope, mode: 'explicit', ids: [], excluded: []};
   let busy = false;
   let confirming = false;
+  let refreshAfterClose = false;
   let returnFocus;
   let revision = 0;
   const count = () => state.mode === 'all' ? Math.max(0, config.eligible_count - state.excluded.length) : state.ids.length;
@@ -42,16 +43,21 @@
   function render() {
     boxes.forEach(box => { box.checked = state.mode === 'all' ? !state.excluded.includes(box.value) : state.ids.includes(box.value); });
     const checked = boxes.filter(box => box.checked).length;
-    header.checked = boxes.length > 0 && checked === boxes.length;
-    header.indeterminate = checked > 0 && checked < boxes.length;
-    header.disabled = !boxes.length;
+    if (header) {
+      header.checked = boxes.length > 0 && checked === boxes.length;
+      header.indeterminate = checked > 0 && checked < boxes.length;
+      header.disabled = !boxes.length;
+    }
     const n = count(), suffix = n === 1 ? '' : 's';
     bar.hidden = n === 0 && state.mode !== 'all';
     countLabel.textContent = `${n} écriture${suffix} sélectionnée${suffix}`;
-    generate.textContent = `Générer ${n} ligne${suffix}`;
+    generate.textContent = `Générer ces ${n} ligne${suffix}`;
     generate.disabled = !n || busy;
-    all.hidden = state.mode === 'all' || !header.checked || config.eligible_count <= boxes.length;
-    all.textContent = `Sélectionner les ${config.eligible_count} écritures à générer`;
+    all.hidden = false;
+    all.textContent = `Sélectionner toutes les ${config.eligible_count} lignes`;
+    const pageButton = document.getElementById('salary-select-page');
+    pageButton.hidden = !config.multiple_pages;
+    pageButton.textContent = `Sélectionner les ${boxes.length} lignes de cette page`;
   }
   function setChecked(value, checked) {
     if (state.mode === 'all') {
@@ -61,9 +67,12 @@
     }
   }
   boxes.forEach(box => box.addEventListener('change', () => { setChecked(box.value, box.checked); persist(); render(); }));
-  header.addEventListener('change', () => { boxes.forEach(box => setChecked(box.value, header.checked)); persist(); render(); });
+  header?.addEventListener('change', () => { boxes.forEach(box => setChecked(box.value, header.checked)); persist(); render(); });
   all.addEventListener('click', () => { state.mode = 'all'; state.ids = []; state.excluded = []; persist(); render(); });
-  document.getElementById('salary-clear').addEventListener('click', () => { empty(); inform('Sélection annulée.'); header.focus(); });
+  document.getElementById('salary-select-page').addEventListener('click', () => {
+    state.mode = 'explicit'; state.ids = boxes.map(box => box.value); state.excluded = []; persist(); render();
+  });
+  document.getElementById('salary-clear').addEventListener('click', () => { empty(); inform('Sélection annulée.'); header?.focus(); });
   const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
   async function send(url, data) {
     if (data) data.set('campaign', config.campaign ?? '');
@@ -120,7 +129,10 @@
   }
   generate.addEventListener('click', () => openConfirmation());
   document.querySelectorAll('[data-salary-examine]').forEach(button => button.addEventListener('click', () => openConfirmation(button.dataset.salaryExamine)));
-  dialog.addEventListener('close', () => returnFocus?.focus());
+  dialog.addEventListener('close', () => {
+    if (refreshAfterClose) window.location.reload();
+    else returnFocus?.focus();
+  });
   dialog.addEventListener('cancel', event => { if (confirming) event.preventDefault(); });
   dialog.addEventListener('click', async event => {
     if (event.target.closest('[data-salary-close]') && !confirming) dialog.close();
@@ -140,6 +152,7 @@
     if (busy) return;
     busy = true; confirming = true;
     const data = new FormData(confirmation);
+    if (event.submitter?.name) data.set(event.submitter.name, event.submitter.value);
     confirmation.querySelectorAll('button').forEach(button => { button.disabled = true; });
     try {
       // Le champ métier nommé « action » masque form.action dans le DOM.
@@ -147,6 +160,7 @@
       empty(); window.location.assign(result.redirect);
     } catch (error) {
       const field = content.querySelector('[role=alert]'); field.textContent = error.message; field.hidden = false; field.focus();
+      refreshAfterClose = true;
       confirmation.querySelectorAll('button').forEach(button => { button.disabled = false; });
     } finally { busy = false; confirming = false; render(); }
   });

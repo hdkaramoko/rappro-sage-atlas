@@ -54,6 +54,11 @@ def refresh_project(campaign, project):
     Campaign.all_objects.select_for_update().get(pk=campaign.pk)
     if CAPABILITY in campaign.metadata.get("capabilities", []):
         ensure_controls(campaign, project)
+    from .salary_assessment import sync_contributions
+    generated_by_key = defaultdict(list)
+    for contribution in sync_contributions(campaign, project):
+        if contribution.entry_id:
+            generated_by_key[contribution.entry.control_key].append(contribution)
     sage, diagnostics, scope_issues, duplicates = sage_scope(campaign, project)
     buckets = defaultdict(new_bucket)
     issues, confirmed, source_types = set(), set(), defaultdict(set)
@@ -61,7 +66,7 @@ def refresh_project(campaign, project):
     missing_initial, missing_atlas, missing_sage, missing_status, missing_totals = set(), set(), set(), set(), set()
     sums = defaultdict(lambda: ZERO)
     for name in ("initial", "accounted_initial", "sent_initial", "confirmed", "pending_initial", "confirmed_initial",
-                 "accounted_expected", "accounted_projected", "unattached_sage", "excluded_sage", "outside_atlas"):
+                 "accounted_expected", "accounted_projected", "unattached_sage", "excluded_sage", "outside_atlas", "generated_salary"):
         sums[name] = ZERO
     counts = defaultdict(int)
     counts["technical_duplicates"] = duplicates
@@ -158,6 +163,16 @@ def refresh_project(campaign, project):
                     if (project, row.fiscal_year, row.source_id) in group_ids
                     and str(row.data.get("sage_document_number") or "")[:3].upper() in excluded_types), ZERO)
             retained_atlas = a - outside if bound and a is not None else ZERO
+            generated = generated_by_key.get(control.key, [])
+            generated_total = sum((row.amount for row in generated), ZERO)
+            retained_atlas += generated_total
+            sums['generated_salary'] += generated_total
+            counts['generated_salary'] += len(generated)
+            if generated and not bound:
+                # Sage est déjà inclus dans item.amount ; seules ces références
+                # quittent l'indicateur « sans rattachement ».
+                sums['unattached_sage'] -= sum((money(row.entry.data['entry']['amount']) for row in generated), ZERO)
+                counts['unattached_sage'] -= len(generated)
             local_issue = bool((bound and a is None) or item["missing"])
             # Les anomalies de correspondance ne deviennent pas une seconde fiabilité.
             # Seuls les manques empêchant de déterminer le périmètre bloquent le calcul.
@@ -185,7 +200,10 @@ def refresh_project(campaign, project):
             group_rows.append(AccountingGroup(control=control, campaign=campaign, project_code=project, piece_type=kind,
                 atlas=retained_atlas if not local_issue else None, sage=retained_sage if not item["missing"] else None,
                 gap=gap, state=state, data={"identity": identity, "attached": bound, "excluded": excluded,
-                    "unattached_sage": str(item["amount"] if not bound else ZERO),
+                    "unattached_sage": str(item["amount"] - sum((money(row.entry.data['entry']['amount']) for row in generated), ZERO) if not bound else ZERO),
+                    "generated_salary": [{'line_id': row.line_id, 'ref': row.line.entry_ref,
+                        'document': row.entry.document, 'amount': str(row.amount), 'state': row.state,
+                        'reason': row.reason, 'verified': row.line.verified} for row in generated],
                     "excluded_sage": str(item["excluded"]), "diagnostics": data.get("reasons", []),
                     "totals": {"atlas": str(retained_atlas) if not (bound and a is None) else None,
                                "sage": str(retained_sage) if not item["missing"] else None},
@@ -292,6 +310,10 @@ def prepare_campaign(campaign, *, progress=None):
     """
     codes = campaign.inventory.filter(present=True).values_list("project_code", flat=True).union(
         campaign.sage_inventory.values_list("project_code", flat=True)).order_by("project_code")
+    from .models import GeneratedSalaryLine, SalaryContribution
+    generated_codes = (GeneratedSalaryLine.objects.filter(active=True, fiscal_year=campaign.fiscal_year)
+                       if campaign.is_current else SalaryContribution.objects.filter(campaign=campaign))
+    codes = codes.union(generated_codes.values_list('project_code', flat=True)).order_by('project_code')
     count = 0
     for code in codes.iterator(chunk_size=100):
         refresh_project(campaign, code)

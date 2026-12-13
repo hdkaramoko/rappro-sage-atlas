@@ -1,4 +1,5 @@
 <nav class="analysis-channels" aria-label="Parcours du contrôle des montants">
 <a href="{% url 'reconciliation:reviews' %}?view=controls&amp;channel=incomplete" {% if control_channel == 'incomplete' %}aria-current="page"{% endif %}>Comptabilisés incomplets</a>
-<a href="{% url 'reconciliation:reviews' %}?view=controls" {% if control_channel != 'incomplete' %}aria-current="page"{% endif %}>Contrôles financiers</a>
+<a href="{% url 'reconciliation:reviews' %}?view=controls" {% if control_channel != 'incomplete' and control_channel != 'salary' %}aria-current="page"{% endif %}>Contrôles financiers</a>
+<a href="{% url 'reconciliation:reviews' %}?view=controls&amp;channel=salary" {% if control_channel == 'salary' %}aria-current="page"{% endif %}>Focus réaffectations de salaire</a>
 </nav>

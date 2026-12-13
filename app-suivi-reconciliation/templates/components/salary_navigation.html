@@ -1,0 +1,3 @@
+<nav class="analysis-channels salary-navigation" aria-label="Vues des réaffectations de salaire">
+{% for item in salary_navigation %}<a href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}{% if item.count != None %} ({{ item.count }}){% endif %}</a>{% endfor %}
+</nav>

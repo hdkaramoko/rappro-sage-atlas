@@ -10,7 +10,7 @@ from .journey import filter_menu, selections
 from .models import CampaignDepartment
 
 
-def remembered_scope(request, campaign, view_codes):
+def remembered_scope(request, campaign, view_codes, *, project_search=True):
     """Merge only organizational choices; an explicit empty value clears them."""
     if not hasattr(request, "session"):
         return
@@ -26,7 +26,7 @@ def remembered_scope(request, campaign, view_codes):
     requested = set(query.getlist("project") if explicit_project else previous.get("project", [])) - {""}
     if (campaign and campaign.metadata.get("department_policy") or requested - codes or campaign and search and search not in codes):
         codes = set(projects_for(request.user).values_list("code", flat=True))
-    if search in codes:
+    if project_search and search in codes:
         query.setlist("project", [search])
         query.pop("q", None)
         explicit_project = True
@@ -57,8 +57,8 @@ def remembered_scope(request, campaign, view_codes):
         request.session["reconciliation_scope"] = current
 
 
-def cascade_filters(rows, campaign, request, codes, code_field="project_code"):
-    remembered_scope(request, campaign, codes)
+def cascade_filters(rows, campaign, request, codes, code_field="project_code", *, project_search=True):
+    remembered_scope(request, campaign, codes, project_search=project_search)
     target = getattr(request, "resolver_match", None)
     remembered = hasattr(request, "session") and (not target or target.url_name == "reviews")
     if remembered:

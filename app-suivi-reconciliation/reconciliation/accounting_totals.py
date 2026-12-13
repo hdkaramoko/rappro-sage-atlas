@@ -5,7 +5,7 @@ from decimal import Decimal, localcontext
 from django.db import connections
 from django.db.models import Aggregate, Count, TextField, Value
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
-from django.db.models.functions import NullIf
+from django.db.models.functions import NullIf, Coalesce
 
 
 class SQLiteDecimalSum:
@@ -72,7 +72,8 @@ def filtered_totals(rows):
         NullIf(KeyTextTransform("initial", KeyTransform("totals", "data")), Value("null")),
         Value(""),
     )
-    fields = {"initial": initial, "atlas": "atlas", "sage": "sage", "gap": "gap"}
+    fields = {"initial": initial, "atlas": "atlas", "sage": "sage", "gap": "gap",
+              "generated_salary": Coalesce(KeyTextTransform.from_lookup('data__totals__generated_salary'), Value('0'))}
     aggregates = {"count": Count("pk")}
     for name, expression in fields.items():
         aggregates[f"sum_{name}"] = DecimalTextSum(expression)

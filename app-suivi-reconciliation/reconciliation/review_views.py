@@ -146,6 +146,9 @@ def review_list(request):
         from .reexamination_views import reexamination_list
         return reexamination_list(request)
     if request.GET.get("view") == "controls":
+        if request.GET.get('channel') == 'salary':
+            from .salary_views import workspace
+            return workspace(request)
         if request.GET.get("channel") == "incomplete":
             from .incomplete_views import project_list
             return project_list(request)

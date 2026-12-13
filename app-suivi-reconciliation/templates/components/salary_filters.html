@@ -1,0 +1,9 @@
+<form method="get" class="filter-bar salary-filters" id="salary-filters">
+{% if not generated_view %}<input type="hidden" name="view" value="controls"><input type="hidden" name="channel" value="salary"><input type="hidden" name="salary_state" value="{{ salary_state }}">{% endif %}
+{% if generated_view %}<input type="hidden" name="counterpart" value="{{ request.GET.counterpart }}"><input type="hidden" name="entry_availability" value="{{ request.GET.entry_availability }}">{% endif %}
+{% for filter in filter_menus %}{% include 'components/multifilter.html' %}{% endfor %}
+<div class="field"><label for="salary-period">Période comptable</label><input id="salary-period" type="month" name="period" value="{{ period }}"></div>
+<div class="field salary-search"><label for="salary-search">Rechercher par code projet, tiers ou n° de pièce</label><input id="salary-search" name="q" type="search" value="{{ search }}"></div>
+<button>Rechercher</button>
+</form>
+{% include 'components/organization_cascade.html' %}

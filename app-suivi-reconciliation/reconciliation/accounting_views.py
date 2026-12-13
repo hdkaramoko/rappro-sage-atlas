@@ -147,7 +147,10 @@ def accounting_detail(request, pk):
         rows = rows.filter(in_scope, atlas__isnull=False, sage__isnull=False, gap__isnull=False)
         rows = rows.filter(state="CADRE", gap=0) if group_state == "balanced" else rows.filter(state="NON_CADRE").exclude(gap=0)
     page = Paginator(rows.order_by("piece_type", "pk"), 25).get_page(request.GET.get("page"))
+    from .models import SalaryContribution
+    salary = list(SalaryContribution.objects.filter(campaign=summary.campaign, project_code=summary.project_code).select_related('line').order_by('pk')[:51])
     return render(request, "reconciliation/accounting_detail.html", {"summary": summary, "page": page,
+        'salary_contributions': salary[:50], 'salary_has_more': len(salary) > 50,
         "kind": kind, "type_rows": shown_types, "type_total": len(types), "type_state": type_state,
         "group_state": group_state, "table_filter_choices": TABLE_FILTERS,
         "type_parameters": filter_parameters(request, {"type_state"}),

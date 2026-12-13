@@ -51,7 +51,7 @@
     const n = count(), suffix = n === 1 ? '' : 's';
     bar.hidden = n === 0 && state.mode !== 'all';
     countLabel.textContent = `${n} écriture${suffix} sélectionnée${suffix}`;
-    generate.textContent = `Générer ces ${n} ligne${suffix}`;
+    generate.textContent = `${config.deletion ? 'Supprimer' : 'Générer'} ces ${n} ligne${suffix}`;
     generate.disabled = !n || busy;
     all.hidden = false;
     all.textContent = `Sélectionner toutes les ${config.eligible_count} lignes`;
@@ -157,6 +157,7 @@
     try {
       // Le champ métier nommé « action » masque form.action dans le DOM.
       const result = await send(confirmation.getAttribute('action'), data);
+      if (result.html) { fillDialog(result.html); return; }
       empty(); window.location.assign(result.redirect);
     } catch (error) {
       const field = content.querySelector('[role=alert]'); field.textContent = error.message; field.hidden = false; field.focus();

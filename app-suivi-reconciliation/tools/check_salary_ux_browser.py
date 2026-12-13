@@ -226,6 +226,29 @@ def main():
             browser.evaluate("[...document.querySelectorAll('.salary-navigation a')].find(a => a.textContent.includes('Lignes générées')).click()")
             browser.wait("document.querySelector('.salary-navigation [aria-current]')?.textContent.includes('Lignes générées')")
             browser.capture(output/'generated-desktop.png',1440)
+            browser.evaluate("document.querySelector('#salary-page-select').click()")
+            assert browser.evaluate("document.querySelector('#salary-selected-count').textContent.startsWith('25 écritures')")
+            browser.evaluate("document.querySelector('#salary-select-all').click()")
+            go_page(2)
+            browser.evaluate("document.querySelector('[data-salary-entry]').click()")
+            assert browser.evaluate("document.querySelector('#salary-generate').textContent === 'Supprimer ces 25 lignes'")
+            browser.evaluate("document.querySelector('#salary-generate').click()")
+            browser.wait("!!document.querySelector('#salary-confirmation[open] [name=action][value=confirm_delete]')")
+            browser.key('Escape','Escape',27)
+            browser.wait("!document.querySelector('#salary-confirmation').open")
+            assert GeneratedSalaryLine.objects.filter(active=True).count() == 26
+            browser.evaluate("document.querySelector('#salary-generate').click()")
+            browser.wait("!!document.querySelector('#salary-confirmation[open] [name=action][value=confirm_delete]')")
+            browser.capture(output/'delete-confirmation-desktop.png',1440)
+            from reconciliation.models import SalaryContribution
+            operation = SalaryPreview.objects.get(pk=browser.evaluate("document.querySelector('[data-salary-confirm] [name=preview]').value"))
+            SalaryContribution.objects.filter(line_id=operation.selection[0]['id']).update(amount='-80')
+            browser.evaluate("document.querySelector('[data-salary-confirm]').requestSubmit()")
+            browser.wait("document.querySelector('#salary-confirmation').textContent.includes('aperçu actualisé')")
+            assert GeneratedSalaryLine.objects.filter(active=True).count() == 26
+            browser.evaluate("document.querySelector('[data-salary-confirm]').requestSubmit()")
+            browser.wait("!document.querySelector('#salary-confirmation')?.open && document.body.innerText.includes('25 ligne(s) supprimée(s).')")
+            assert GeneratedSalaryLine.objects.filter(active=True).count() == 1
             browser.evaluate("[...document.querySelectorAll('.salary-navigation a')].find(a => a.textContent.includes('À vérifier')).click()")
             browser.wait("!!document.querySelector('[data-salary-examine]')")
             assert browser.evaluate("document.querySelectorAll('[data-salary-entry]').length === 0")
@@ -240,7 +263,7 @@ def main():
             browser.capture(output/'review-desktop.png',1440)
             browser.capture(output/'review-mobile.png',390)
             browser.key('Escape','Escape',27)
-            line_id = GeneratedSalaryLine.objects.order_by('pk').first().pk
+            line_id = GeneratedSalaryLine.objects.filter(active=True).order_by('pk').first().pk
             browser.request('Page.navigate',{'url':base+f'/rapprochements/validation/reaffectations/generees/{line_id}/'})
             browser.wait("document.body.innerText.includes('Montant retenu pour le cadrage')")
             assert browser.evaluate("!document.querySelector('input[type=checkbox]') && !document.querySelector('pre')")

@@ -67,6 +67,8 @@ def confirm(user, preview_id):
         raise PermissionDenied
     campaign = lock_current(initial.campaign_id)
     operation = SalaryPreview.objects.select_for_update().get(pk=preview_id)
+    if operation.scope.get('kind') == 'DELETE':
+        raise ValidationError('Cet aperçu concerne une suppression.')
     authorize(user, {row['project'] for row in operation.selection})
     if operation.completed:
         return operation.result
@@ -140,7 +142,10 @@ def change_line(user, line_id, token, action, amount=None):
         raise ValidationError('De nouveaux éléments sont disponibles. Examinez-les avant une nouvelle confirmation.')
     before = str(line.amount)
     if action == 'DELETE':
-        line.active = False
+        delete_line_record(user, campaign, line, a.evidence if a else None)
+        from .accounting import refresh_project
+        refresh_project(campaign, line.project_code)
+        return
     else:
         if not a or a.state not in ('READY', 'REVIEW'):
             raise ValidationError('La source est indisponible, réservée ou déjà couverte par Atlas.')
@@ -157,6 +162,15 @@ def change_line(user, line_id, token, action, amount=None):
         data={'before': before, 'after': str(line.amount), 'evidence': a.evidence if a else None})
     from .accounting import refresh_project
     refresh_project(campaign, line.project_code)
+
+
+def delete_line_record(user, campaign, line, evidence):
+    """Suppression logique et audit communs aux parcours individuel et collectif."""
+    line.active = False
+    line.version += 1
+    line.save(update_fields=['active', 'version'])
+    SalaryEvent.objects.create(line=line, campaign=campaign, actor=user, action='DELETE',
+        data={'before':str(line.amount), 'after':str(line.amount), 'evidence':evidence})
 
 
 @transaction.atomic

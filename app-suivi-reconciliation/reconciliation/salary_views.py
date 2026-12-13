@@ -172,6 +172,8 @@ def workspace(request):
 @require_http_methods(['GET', 'POST'])
 def preview_detail(request, pk):
     operation = get_object_or_404(SalaryPreview.objects.select_related('campaign'), pk=pk, actor=request.user)
+    if operation.scope.get('kind') == 'DELETE':
+        raise Http404
     from .salary_actions import authorize
     authorize(request.user, {r['project'] for r in operation.selection})
     if request.method == 'GET' and request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -205,7 +207,7 @@ def preview_detail(request, pk):
 
 
 @login_required
-@require_http_methods(['GET'])
+@require_http_methods(['GET', 'POST'])
 def generated_list(request):
     campaign = Campaign.objects.filter(is_current=True).first()
     rows = GeneratedSalaryLine.objects.filter(active=True, project_code__in=projects_for(request.user).values('code'))
@@ -220,12 +222,56 @@ def generated_list(request):
     candidates = assessment_filters(candidates, request)
     counts = dict(candidates.filter(generated=False).values_list('state').annotate(n=Count('pk')))
     salary_navigation, _ = navigation(request, counts, 'GENERATED')
+    if request.method == 'POST':
+        from .salary_deletion import preview_deletion, confirm_deletion
+        try:
+            if not campaign:
+                raise ValidationError('Aucune campagne courante disponible.')
+            if request.POST.get('campaign') != str(campaign.pk if campaign else ''):
+                raise ValidationError('La campagne a changé. Actualisez la liste.')
+            if request.POST.get('action') == 'confirm_delete':
+                operation = get_object_or_404(SalaryPreview, pk=request.POST.get('preview'), actor=request.user)
+                operation, changed = confirm_deletion(request.user, operation.pk)
+                if not changed:
+                    messages.success(request, f"{len(operation.result['deleted'])} ligne(s) supprimée(s).")
+                    return JsonResponse({'redirect':request.get_full_path()})
+            else:
+                mode, ids, excluded = posted_selection(request)
+                if mode == 'individual':
+                    raise ValidationError('Sélection de suppression invalide.')
+                selected = rows.exclude(pk__in=excluded) if mode == 'all' else rows.filter(pk__in=ids)
+                if request.POST.get('action') != 'selection_count' and mode != 'all' and selected.count() != len(ids):
+                    raise ValidationError('Une ligne sélectionnée est indisponible ou hors portefeuille.')
+                valid_excluded = list(rows.filter(pk__in=excluded).values_list('pk', flat=True))
+                if request.POST.get('action') == 'selection_count':
+                    selected_ids = list(selected.values_list('pk', flat=True)) if mode != 'all' else []
+                    retained_ids = set(selected_ids)
+                    return JsonResponse({'count':selected.count(), 'eligible_count':rows.count(),
+                        'ids':selected_ids,
+                        'excluded':valid_excluded,
+                        'discarded':[{'id':pk} for pk in ids if pk not in retained_ids] if mode != 'all' else []})
+                operation = preview_deletion(request.user, campaign, selected)
+                changed = False
+            return JsonResponse({'html':render_to_string('reconciliation/salary_delete_confirmation.html',
+                {'operation':operation, 'changed':changed, 'return_url':request.get_full_path()}, request=request),
+                'count':len(operation.selection), 'eligible_count':rows.count(),
+                'ids':[r['id'] for r in operation.selection] if request.POST.get('action') != 'confirm_delete' and mode != 'all' else [],
+                'excluded':valid_excluded if request.POST.get('action') != 'confirm_delete' else []})
+        except ValidationError as exc:
+            return JsonResponse({'error':'; '.join(exc.messages)}, status=422)
     page = Paginator(rows.select_related('actor', 'origin_campaign').order_by('-pk'), 25).get_page(request.GET.get('page'))
     projections = {c.line_id: c for c in SalaryContribution.objects.filter(campaign=campaign, line_id__in=[r.pk for r in page])}
     for r in page:
         r.contribution = projections.get(r.pk)
+    from reconciliation_contract import digest
+    scope = {item['name']:sorted(item['selected']) for item in menus}
+    scope.update(q=search, period=period)
+    selection_config = {'scope':digest(scope), 'storage_key':f'salary-deletion:{request.user.pk}:{campaign.pk if campaign else 0}',
+        'campaign':campaign.pk if campaign else None, 'eligible_count':rows.count() if campaign else 0,
+        'multiple_pages':page.paginator.num_pages > 1, 'url':request.get_full_path(), 'deletion':True}
     return render(request, 'reconciliation/salary_generated.html', dict(page=page, filter_menus=menus,
         salary_navigation=salary_navigation, generated_view=True, search=search, period=period,
+        campaign=campaign, selection_config=selection_config,
         control_channel='salary', **organization, page_range=page.paginator.get_elided_page_range(page.number)))
 
 

@@ -183,3 +183,5 @@ compatibles, avec leurs affectations Sage. Une correction intégrée dans la sou
 cesse de produire un ajustement supplémentaire. Les décisions incompatibles sont
 accessibles depuis **À réexaminer**, y compris après passage à Comptabilisé ; leur
 résolution exige une justification. Voir le [lot 2 intercampagnes](../docs/lot2-conservation-intercampagnes-corrections-validations.md).
+
+L’[aide contextuelle](../docs/aide_contextuelle_equinoxe.md) accompagne les vues de rapprochement, de contrôle et de cadrage avec un panneau Aide et des pastilles explicatives.

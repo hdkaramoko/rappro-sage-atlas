@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load review_ui static %}{% block title %}Lignes générées · Focus réaffectations de salaire{% endblock %}
 {% block content %}<div class="salary-focus">{% include 'components/control_channels.html' %}
-<header class="page-heading"><div><h1>Focus réaffectations de salaire</h1><p>Lignes générées</p></div></header>
+<header class="page-heading"><div><h1>Focus réaffectations de salaire</h1><p>Lignes générées {% include "help/tip.html" with label=_("Ligne générée") text=_("Ligne créée dans Équinoxe à partir d’une écriture SAGE. Son montant est pris en compte dans le cadrage.") %}</p></div></header>
 {% include 'components/salary_navigation.html' %}
 {% include 'components/salary_filters.html' %}
 <p class="notice" id="salary-selection-notice" role="status" hidden></p>

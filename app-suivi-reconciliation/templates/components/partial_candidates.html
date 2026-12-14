@@ -1,7 +1,7 @@
 {% load review_ui l10n %}
 <form method="post" data-partial-selection data-atlas-amount="{{ search_reference|unlocalize }}">
 {% csrf_token %}{% for hidden in operation.hidden_fields %}{{ hidden }}{% endfor %}
-<div class="table-scroll"><table class="work-table"><thead><tr><th>Choix</th><th>Pièce / Type</th><th>N° BAP Sage</th><th>Tiers / Libellé</th><th>Date</th><th>Montant SAGE</th><th>Disponible sur l’écriture</th><th>Montant à affecter (€)</th><th>Disponible sur la pièce</th></tr></thead><tbody>
+<div class="table-scroll"><table class="work-table"><thead><tr><th>Choix</th><th>Pièce / Type</th><th>N° BAP Sage</th><th>Tiers / Libellé</th><th>Date</th><th>Montant SAGE</th><th>Disponible sur l’écriture</th><th>Montant à affecter (€) {% include "help/tip.html" with label=_("Montant affecté") text=_("Part de l’écriture SAGE rattachée à une ligne Atlas. Une écriture peut être répartie entre plusieurs lignes.") %}</th><th>Disponible sur la pièce</th></tr></thead><tbody>
 {% for entry in page %}<tr data-partial-row>
 <td><label class="sage-choice-target"><input class="sage-choice" aria-label="Choisir {{ entry.document }}" type="checkbox" name="entries" value="{{ entry.pk }}" {% if entry.occupied %}disabled{% endif %}{% if entry.reex_selected %} checked{% endif %}></label></td>
 <td>{{ entry.document }}<small class="cell-sub">{{ entry.data.document_type }}</small>{% include "components/validated_assignments.html" %}</td>

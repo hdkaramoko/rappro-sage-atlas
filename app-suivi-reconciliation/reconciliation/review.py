@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from .history import history_batch
 
 from .models import Campaign, LineReview, ReconciliationTransaction, ReviewEvent, ReviewGroup
 from .statuses import BAP_STATUSES
@@ -139,6 +140,7 @@ def effective(line, values=None):
 
 
 @transaction.atomic
+@history_batch
 def decide(
     line_id,
     user,

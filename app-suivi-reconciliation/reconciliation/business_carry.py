@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from .history import historical_batch
 from django.db.models import Q
 from reconciliation_contract import digest
 
@@ -60,7 +61,12 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
     previous = campaign.previous
     if not previous:
         return
-    sources = list(previous.inventory.filter(present=True).filter(
+    from .history_sources import source_rows, old_sage
+    historical = source_rows(previous)
+    sources = [row for row in historical if row.present and (
+        getattr(row, 'adjustment', None) and row.adjustment.active
+        or getattr(row, 'inventory_match', None) and row.inventory_match.active
+        or row._history_pending)] if historical is not None else list(previous.inventory.filter(present=True).filter(
         Q(adjustment__active=True) | Q(inventory_match__active=True) | Q(business_events__kind="CARRY_PENDING")
     ).select_related("adjustment__actor", "inventory_match__actor").distinct())
     if not sources:
@@ -69,7 +75,9 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
         present=True, business_key__in=[old.business_key for old in sources])}
     old_index, new_index = defaultdict(list), defaultdict(list)
     projects = {row.project_code for row in sources if getattr(row, "inventory_match", None)}
-    for entry in previous.sage_inventory.filter(project_code__in=projects).iterator(chunk_size=500):
+    proofs = old_sage([previous]) if historical is not None else None
+    entries = proofs if proofs is not None else previous.sage_inventory.filter(project_code__in=projects).iterator(chunk_size=500)
+    for entry in entries:
         old_index[sage_identity(entry)].append(entry)
     for entry in campaign.sage_inventory.filter(project_code__in=projects).iterator(chunk_size=500):
         new_index[sage_identity(entry)].append(entry)
@@ -110,7 +118,8 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
         if link:
             if link.adjustment_version != adjustment_version(old):
                 reasons.append("La correspondance précédente nécessite déjà une confirmation.")
-            for allocation in link.allocations.filter(active=True).select_related("entry"):
+            selected = [a for a in link._history_allocations if a.active] if hasattr(link, '_history_allocations') else link.allocations.filter(active=True).select_related('entry')
+            for allocation in selected:
                 identity = sage_identity(allocation.entry)
                 matches = new_index[identity]
                 if len(old_index[identity]) != 1 or len(matches) != 1:
@@ -132,7 +141,7 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
     for number, (old, target, correction, link, proposal, reasons, entries) in enumerate(plans, 1):
         if not reasons:
             try:
-                with transaction.atomic():
+                with transaction.atomic(), historical_batch(isolated=True):
                     if any(obj and (obj.actor is None or not obj.actor.is_active) for obj in (correction, link)):
                         raise PermissionDenied
                     if correction:

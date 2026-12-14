@@ -235,10 +235,11 @@ def manual_link_snapshot(link) -> dict | None:
     """
     if link is None:
         return None
+    selected = [a for a in link._history_allocations if a.active] if hasattr(link, '_history_allocations') else link.allocations.filter(active=True).select_related('entry').order_by('pk')
     allocations = [{"ref": a.entry.entry_ref, "record_id": a.entry.record_id,
                     "document": a.entry.document, "date": a.entry.data["entry"]["date"],
                     "amount": str(a.amount)}
-                   for a in link.allocations.filter(active=True).select_related("entry").order_by("pk")]
+                   for a in selected]
     return {"id": link.pk, "active": link.active, "version": link.version,
             "amount": str(link.amount), "comment": link.comment,
             "entries": [a["ref"] for a in allocations], "allocations": allocations}

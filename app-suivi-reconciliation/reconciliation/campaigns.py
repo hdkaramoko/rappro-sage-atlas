@@ -20,6 +20,7 @@ from reconciliation_contract.ods_party import POLICY as ODS_PARTY_POLICY, party_
 
 from imports_app.services import build_business_key
 from imports_app.metrics import measured, phase
+from .history import history_batch
 from imports_app.metrics import count as metric_count
 from projects.models import Project
 
@@ -195,12 +196,8 @@ def insert_inventory(campaign, rows):
     previous = {}
     with phase("inventory_previous_read"):
         if campaign.previous_id:
-            previous = {
-                row.business_key: row
-                for row in CampaignInventory.objects.filter(
-                    campaign_id=campaign.previous_id, business_key__in=keys
-                ).only("business_key", "data", "present")
-            }
+            from .history_sources import previous_observations
+            previous = previous_observations(campaign.previous, keys)
     from .incomplete_accounting import missing_mask
     records = []
     with phase("inventory_compare"):
@@ -391,13 +388,24 @@ def add_absences(campaign, *, progress=None):
     started = time.monotonic()
     progress("Recherche des observations absentes", 0)
     current = campaign.inventory.filter(present=True, business_key=OuterRef("business_key"))
-    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
-        ~Exists(current)
-    ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
+    from .models import HistoryCoverage, HistorySource
+    coverage = HistoryCoverage.objects.filter(campaign=campaign.previous, complete=True).first()
+    historical = HistorySource.objects.filter(campaign=campaign.previous)
+    from .history_sources import valid_projection
+    if (coverage and historical.count() == coverage.inventory_count
+            and all(valid_projection(record) for record in historical.iterator(chunk_size=BATCH_SIZE))):
+        missing_rows = ({k: record['payload']['inventory'][k] for k in (
+            'business_key', 'project_code', 'source_id', 'fiscal_year', 'data')}
+            for record in historical.filter(~Exists(current)).values('payload').iterator(chunk_size=BATCH_SIZE))
+    else:
+        missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
+            ~Exists(current)
+        ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
+        missing_rows = missing.iterator(chunk_size=BATCH_SIZE)
     batch = []
     inserted = 0
     first_batch = True
-    for old in missing.iterator(chunk_size=BATCH_SIZE):
+    for old in missing_rows:
         if first_batch:
             progress("Observations absentes en cours", 0,
                      first_batch_seconds=round(time.monotonic() - started, 3))
@@ -427,6 +435,7 @@ def add_absences(campaign, *, progress=None):
 @party_context()
 @suspend_indexing()
 @measured("campaign_publication")
+@history_batch
 def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     """Importe `header` et l'itérateur JSONL `stream` dans la transaction parente.
 
@@ -946,5 +955,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         with phase("accounting"):
             prepare_campaign(campaign, progress=progress)
     after_campaign_commit(using=campaign._state.db or "default")
+    from .history_sources import capture_campaign
+    capture_campaign(campaign.pk)
     progress("Publication terminée", count)
     return count

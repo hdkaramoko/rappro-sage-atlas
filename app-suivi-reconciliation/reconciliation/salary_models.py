@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from .salary_fields import ExactEuroField
+from .history_base import HistoricalEvent
 
 
 class SalaryAssessment(models.Model):
@@ -54,7 +55,7 @@ class SalaryContribution(models.Model):
         indexes = [models.Index(fields=['campaign', 'project_code', 'included'], name='salary_contribution_scope')]
 
 
-class SalaryEvent(models.Model):
+class SalaryEvent(HistoricalEvent):
     line = models.ForeignKey(GeneratedSalaryLine, on_delete=models.PROTECT, related_name='events')
     campaign = models.ForeignKey('Campaign', on_delete=models.PROTECT)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)

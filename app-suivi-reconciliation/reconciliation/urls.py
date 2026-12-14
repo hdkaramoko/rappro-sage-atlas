@@ -5,9 +5,11 @@ from . import accounting_views, business_views, campaign_views, global_views, mu
 from .database_export import database_export
 from . import incomplete_views
 from . import salary_views
+from .history_views import event_detail
 
 app_name = "reconciliation"
 urlpatterns = [
+    path('historiques/<str:kind>/<int:pk>/', event_detail, name='history-event'),
     path('validation/reaffectations/apercu/<uuid:pk>/', salary_views.preview_detail, name='salary-preview'),
     path('validation/reaffectations/generees/', salary_views.generated_list, name='salary-generated'),
     path('validation/reaffectations/generees/<int:pk>/', salary_views.generated_detail, name='salary-detail'),

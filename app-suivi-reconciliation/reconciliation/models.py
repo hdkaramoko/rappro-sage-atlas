@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from .history_base import HistoricalEvent
+from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
 from .accounting_models import AccountingGroup, AccountingProject
 from .salary_models import GeneratedSalaryLine, SalaryAssessment, SalaryContribution, SalaryEvent, SalaryPreview
 from django.db.models import Q, QuerySet
@@ -268,7 +270,7 @@ class LineReview(models.Model):
     )
 
 
-class ReviewEvent(models.Model):
+class ReviewEvent(HistoricalEvent):
     """Événement append-only des décisions, valeurs, sources et dérogations."""
 
     line = models.ForeignKey(LineReview, on_delete=models.PROTECT, related_name="events")
@@ -673,7 +675,7 @@ class CampaignOdgPlan(models.Model):
         constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_odg_plan_project")]
 
 
-class CampaignAction(models.Model):
+class CampaignAction(HistoricalEvent):
     """Audit append-only d'une action Lot 2 et clé d'idempotence de sa soumission.
 
     Les snapshots avant/après incluent les contrôles concernés ; aucun événement

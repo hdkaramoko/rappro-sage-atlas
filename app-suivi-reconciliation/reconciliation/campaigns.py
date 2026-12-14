@@ -20,6 +20,7 @@ from reconciliation_contract.ods_party import POLICY as ODS_PARTY_POLICY, party_
 
 from imports_app.services import build_business_key
 from imports_app.metrics import measured, phase
+from imports_app.metrics import count as metric_count
 from projects.models import Project
 
 from .models import (
@@ -190,54 +191,59 @@ def insert_inventory(campaign, rows):
     from reconciliation_contract.sage_inventory import ods_scope
 
     keys = [inventory_key(data) for data in rows]
+    metric_count("inventory_rows_seen", len(keys))
     previous = {}
-    if campaign.previous_id:
-        previous = {
-            row.business_key: row
-            for row in CampaignInventory.objects.filter(
-                campaign_id=campaign.previous_id, business_key__in=keys
-            )
-        }
+    with phase("inventory_previous_read"):
+        if campaign.previous_id:
+            previous = {
+                row.business_key: row
+                for row in CampaignInventory.objects.filter(
+                    campaign_id=campaign.previous_id, business_key__in=keys
+                ).only("business_key", "data", "present")
+            }
     from .incomplete_accounting import missing_mask
     records = []
-    for data, key in zip(rows, keys, strict=True):
-        old = previous.get(key)
-        differences = {
-            name: {"before": old.data.get(name), "after": value}
-            for name, value in data.items()
-            if old and old.data.get(name) != value
-        }
-        change = (
-            "NEW"
-            if old is None
-            else "RETURNED"
-            if not old.present
-            else "CHANGED"
-            if differences
-            else "UNCHANGED"
-        )
-        records.append(
-            CampaignInventory(
-                campaign=campaign,
-                business_key=key,
-                project_code=data["project_code"],
-                source_id=data["source_id"],
-                fiscal_year=data["fiscal_year"],
-                data=data,
-                sage_missing_mask=missing_mask(data, data["fiscal_year"]),
-                control_key=control_digest(control_identity(data))
-                if campaign.metadata.get("schema_version") == 3
-                else "",
-                ods_scope=ods_scope(data),
-                change=change,
-                differences=differences,
+    with phase("inventory_compare"):
+        for data, key in zip(rows, keys, strict=True):
+            old = previous.get(key)
+            differences = {
+                name: {"before": old.data.get(name), "after": value}
+                for name, value in data.items()
+                if old and old.data.get(name) != value
+            }
+            change = (
+                "NEW"
+                if old is None
+                else "RETURNED"
+                if not old.present
+                else "CHANGED"
+                if differences
+                else "UNCHANGED"
             )
-        )
+            records.append(
+                CampaignInventory(
+                    campaign=campaign,
+                    business_key=key,
+                    project_code=data["project_code"],
+                    source_id=data["source_id"],
+                    fiscal_year=data["fiscal_year"],
+                    data=data,
+                    sage_missing_mask=missing_mask(data, data["fiscal_year"]),
+                    control_key=control_digest(control_identity(data))
+                    if campaign.metadata.get("schema_version") == 3
+                    else "",
+                    ods_scope=ods_scope(data),
+                    change=change,
+                    differences=differences,
+                )
+            )
     try:
-        with transaction.atomic():
+        with phase("inventory_insert"), transaction.atomic():
             CampaignInventory.objects.bulk_create(records, batch_size=BATCH_SIZE)
     except IntegrityError as exc:
         raise ValidationError("Identifiant Atlas répété dans l'inventaire") from exc
+    metric_count("inventory_rows_inserted", len(records))
+    metric_count("inventory_batches_inserted", int(bool(records)))
 
 
 def group_snapshot(group):
@@ -376,6 +382,7 @@ def archive_legacy(scope):
     return campaign
 
 
+@measured("inventory_absences")
 def add_absences(campaign, *, progress=None):
     """Conserve les lignes absentes comme observations historiques non présentes."""
     if not campaign.previous_id or not campaign.previous.inventory_complete:
@@ -413,6 +420,8 @@ def add_absences(campaign, *, progress=None):
         inserted += len(batch)
     progress("Observations absentes préparées", inserted,
              seconds=round(time.monotonic() - started, 3))
+    metric_count("inventory_absent_rows_written", inserted)
+    metric_count("inventory_absent_batches", (inserted + BATCH_SIZE - 1) // BATCH_SIZE)
 
 
 @party_context()

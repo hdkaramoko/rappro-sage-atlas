@@ -263,6 +263,10 @@ def carry_decisions(campaign, *, progress=None, sources=None):
     sources = _sources(campaign) if sources is None else sources
     if not sources:
         return set()
+    # DISTINCT ne garantit aucun ordre. La capacité est arbitrée en ensemble
+    # ci-dessous ; départager ces pairs par leur clé métier complète stabilise
+    # les nouveaux liens/événements sans changer leur admissibilité ni le SQL.
+    sources = dict(sorted(sources.items()))
     targets = list(
         campaign.inventory.filter(present=True)
         .filter(

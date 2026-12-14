@@ -1,0 +1,93 @@
+.help-panel,.help-popover{box-sizing:border-box}
+.context-help{position:fixed;right:1.25rem;bottom:1.25rem;z-index:90}.help-toggle{border-radius:2rem;padding:.7rem 1.2rem;box-shadow:0 3px 15px #0003}.help-panel{position:fixed;bottom:5rem;right:1rem;width:min(380px,calc(100% - 2rem));max-height:calc(100dvh - 7rem);overflow:auto;background:var(--surface,#fff);color:var(--text,#18283c);border:1px solid #cbd5e1;border-radius:12px;padding:1.25rem;box-shadow:0 8px 32px #0003}.help-panel h2{font-size:1.1rem;padding-right:2rem}.help-panel li{margin-bottom:.65rem}.help-panel [data-help-close]{float:right;background:transparent;color:inherit;padding:.25rem .6rem;font-size:1.4rem}.context-help button:focus-visible{outline:3px solid #2563eb;outline-offset:3px}body:has(.context-help:not([hidden])) .main-content{padding-bottom:6rem}[hidden]{display:none!important}
+
+/* A 24px target with an 18px circle; negative block margins keep the label's
+   normal line box, including small legends and table headings. Fixed bounds
+   isolate this button from generic button sizing and grid stretching. */
+button.help-tip {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  align-self: center;
+  justify-self: start;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  margin: -5px 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--navy, #142238);
+  font: 700 12px/1 system-ui, sans-serif;
+  letter-spacing: normal;
+  vertical-align: middle;
+  cursor: pointer;
+  box-shadow: none;
+  filter: none;
+}
+.help-tip .help-tip-icon {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #9aacc6;
+  border-radius: 50%;
+  background: var(--blue-soft, #eaf0ff);
+  color: inherit;
+  font: inherit;
+  pointer-events: none;
+}
+button.help-tip:hover {filter: none}
+.help-tip:hover .help-tip-icon {border-color: var(--blue, #2563eb);background: #dce8ff}
+.help-tip[aria-expanded="true"] .help-tip-icon {border-color: var(--blue, #2563eb);background: var(--blue, #2563eb);color: #fff}
+button.help-tip:focus-visible {outline: 2px solid var(--blue, #2563eb);outline-offset: 2px}
+/* The manual popover joins the browser's top layer, above sticky headers and
+   scroll containers. JS keeps the fallback body overlay inside the viewport. */
+.help-popover {
+  position: fixed;
+  z-index: 100;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line, #e4e8ef);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--text, #1d2939);
+  box-shadow: 0 6px 24px #14223826;
+  font: 400 13px/1.6 system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.help-popover-heading {display: flex;align-items: center;justify-content: space-between;gap: 12px;margin-bottom: 6px}
+.help-popover-heading strong {font-size: 13px;font-weight: 700;color: var(--navy, #142238)}
+.help-popover p {margin: 0}
+.help-popover .help-popover-close {
+  appearance: none;
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #667085);
+  font: 400 20px/1 system-ui, sans-serif;
+}
+.help-popover-close:hover {background: var(--blue-soft, #eaf0ff);color: var(--navy, #142238)}
+.help-popover-close:focus-visible {outline: 2px solid var(--blue, #2563eb);outline-offset: 2px}

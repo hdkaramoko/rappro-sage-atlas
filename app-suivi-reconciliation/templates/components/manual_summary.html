@@ -8,7 +8,7 @@
 <dl class="summary-grid">
 <div><dt>Montant retenu avant correction</dt><dd>{{ preview.original_reference|euros }}</dd></div>
 <div><dt>Montant de la sélection SAGE</dt><dd>{{ preview.sage_reference|euros }}</dd></div>
-<div><dt>Total à affecter</dt><dd>{{ preview.sage_total|euros }}</dd></div>
+<div><dt>Total à affecter {% include "help/tip.html" with label=_("Montant affecté") text=_("Part de l’écriture SAGE rattachée à une ligne Atlas. Une écriture peut être répartie entre plusieurs lignes.") %}</dt><dd>{{ preview.sage_total|euros }}</dd></div>
 <div><dt>Montant proposé après correction</dt><dd>{{ preview.proposed_amount|euros }}</dd></div>
 <div><dt>Écart Atlas − affectation</dt><dd data-manual-gap data-initial-gap="{{ preview.adjustment_gap|unlocalize }}">{{ preview.gap|signed_euros }}</dd></div>
 </dl>

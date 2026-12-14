@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% load review_ui static %}{% block title %}Cadrage comptable{% endblock %}{% block content %}
 <header class="page-heading"><div><h1>Cadrage comptable</h1><p>Comparez les montants Atlas retenus au Sage rattaché au même périmètre.</p></div></header>
-<div class="accounting-kpis">{% for item in statistics %}<div class="card"><strong>{{ item.count }}</strong><span>{{ item.state|accounting_label }}</span></div>{% endfor %}</div>
+<div class="accounting-kpis">{% for item in statistics %}<div class="card"><strong>{{ item.count }}</strong><span>{{ item.state|accounting_label }}</span>{% if item.state == "INSUFFISANT" %}{% include "help/tip.html" with label=_("Données insuffisantes") text=_("Il manque des montants nécessaires pour établir le cadrage du projet.") %}{% endif %}</div>{% endfor %}</div>
 {% if availability %}<p class="notice" role="status">{{ availability }}</p>{% endif %}
 {% if legacy_campaign %}<p class="notice">La campagne est choisie automatiquement parmi les campagnes publiées, préparées et accessibles. L'ancien paramètre de campagne est ignoré.</p>{% endif %}
 <form method="get" class="filter-bar accounting-filters">

@@ -1,1 +1,1 @@
-{% load i18n %}<button type="button" class="help-tip" data-help-tip="{{ text }}" aria-label="{% blocktranslate %}Aide : {{ label }}{% endblocktranslate %}" aria-expanded="false">ⓘ</button>
+{% load i18n %}<button type="button" class="help-tip" data-help-tip="{{ text }}" data-help-title="{{ label }}" aria-label="{% blocktranslate %}Aide : {{ label }}{% endblocktranslate %}" aria-expanded="false"><span class="help-tip-icon" aria-hidden="true">i</span></button>

@@ -49,6 +49,8 @@ def refresh_project(campaign, project):
     avec la même décision métier que le badge du détail de la ligne.
     """
     from .business import source_amount, retained_amount
+    if campaign.inventory_state != "FULL":
+        raise ValueError("Inventaire réduit : recalcul historique interdit ; synthèse conservée.")
     from .accounting_scope import ensure_controls, sage_scope, restore_unprojected
     from .accounting_oda import oda_diagnostic
     Campaign.all_objects.select_for_update().get(pk=campaign.pk)

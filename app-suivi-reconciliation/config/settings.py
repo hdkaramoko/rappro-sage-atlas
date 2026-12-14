@@ -91,6 +91,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "reconciliation.retention_gate.RetentionGateMiddleware",
     "maintenance.middleware.MaintenanceSafeSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -208,6 +209,9 @@ MATCHING_S3_BUCKET = os.getenv("MATCHING_S3_BUCKET", "")
 CELLAR_ADDON_HOST = os.getenv("CELLAR_ADDON_HOST", "")
 CELLAR_ADDON_KEY_ID = os.getenv("CELLAR_ADDON_KEY_ID", "")
 CELLAR_ADDON_KEY_SECRET = os.getenv("CELLAR_ADDON_KEY_SECRET", "")
+CAMPAIGN_RETENTION_REDUCTION_ENABLED = os.getenv("CAMPAIGN_RETENTION_REDUCTION_ENABLED", "0") == "1"
+CAMPAIGN_RETENTION_ENVIRONMENT_ID = os.getenv("CAMPAIGN_RETENTION_ENVIRONMENT_ID", "")
+CAMPAIGN_RETENTION_RECEIPT_KEY_FILE = os.getenv("CAMPAIGN_RETENTION_RECEIPT_KEY_FILE", "")
 if MATCHING_STORAGE_BACKEND not in {"filesystem", "s3"}:
     raise ImproperlyConfigured("MATCHING_STORAGE_BACKEND doit être filesystem ou s3")
 if MATCHING_STORAGE_BACKEND == "s3":

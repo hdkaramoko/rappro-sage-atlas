@@ -64,3 +64,4 @@ class HistoryCoverage(models.Model):
     source_counts = models.JSONField(default=dict)
     complete = models.BooleanField(default=False)
     inventory_count = models.PositiveIntegerField(default=0)
+    observation_manifest = models.JSONField(default=dict, editable=False)

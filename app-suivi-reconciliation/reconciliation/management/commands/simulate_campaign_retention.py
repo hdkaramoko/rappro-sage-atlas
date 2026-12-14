@@ -3,9 +3,10 @@
 import json
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, connection
 
 from reconciliation.retention import simulate
+from reconciliation.retention_service import read_report
 
 
 class Command(BaseCommand):
@@ -17,6 +18,7 @@ class Command(BaseCommand):
         parser.add_argument("--campaign", type=int)
         parser.add_argument("--format", choices=("text", "json"), default="text")
         parser.add_argument("--timeout-ms", type=int, default=10000)
+        parser.add_argument("--max-seconds", type=int, default=60)
 
     def handle(self, *args, **options):
         if connection.vendor != "postgresql":
@@ -29,23 +31,20 @@ class Command(BaseCommand):
         if not 100 <= timeout <= 60000:
             raise CommandError("Le délai doit être compris entre 100 et 60000 ms.")
         try:
-            with transaction.atomic():
-                with connection.cursor() as cursor:
-                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                    cursor.execute(
-                        "SELECT set_config('statement_timeout', %s, true)", [str(timeout)]
-                    )
-                    cursor.execute("SELECT set_config('lock_timeout', '2000', true)")
-                    cursor.execute(
-                        "SELECT txid_current_snapshot()::text, "
-                        "current_setting('transaction_read_only')"
-                    )
-                    revision, read_only = cursor.fetchone()
-                    if read_only != "on":
-                        raise CommandError("Lecture seule non établie : diagnostic indéterminé.")
-                result = simulate(selected=options["campaign"])
-                result["snapshot_revision"] = revision
-        except (DatabaseError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            result = read_report(
+                selected=options["campaign"],
+                timeout_ms=timeout,
+                max_seconds=options["max_seconds"],
+                report_factory=simulate,
+            )
+        except (
+            DatabaseError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            TimeoutError,
+        ) as exc:
             raise CommandError(
                 "Diagnostic interrompu ou incohérent : indéterminé ; aucun verdict positif."
             ) from exc
@@ -53,6 +52,24 @@ class Command(BaseCommand):
             self.stdout.write(json.dumps(result, ensure_ascii=False))
         else:
             self.stdout.write("Simulation en lecture seule — aucune autorisation de suppression")
+            self.stdout.write(f"Cible : {result['plan']['target']['identity_sha256']}")
+            self.stdout.write(f"Révision : {result['plan']['data_revision_sha256']}")
+            self.stdout.write(f"Plan : {result['plan']['plan_sha256']}")
+            self.stdout.write(
+                "Candidats partiels identifiés ; "
+                "application manuelle et sauvegarde authentifiée requises."
+                if result["plan"]["writer_ready"]
+                else "Écriture bloquée ; consulter les motifs du plan."
+            )
+            for item in result["plan"]["campaigns"]:
+                for family in item["families"]:
+                    self.stdout.write(
+                        f"  {item['campaign_id']} / {family['table']} : "
+                        f"retenues={family['retained_rows']}, "
+                        f"candidates={family['candidate_rows']}, "
+                        f"bloquées={family['blocked_rows']}, "
+                        f"indéterminées={family['indeterminate_rows']}"
+                    )
             for campaign in result["campaigns"]:
                 self.stdout.write(f"Campagne {campaign['campaign_id']} : {campaign['status']}")
                 if campaign["selected_detail"]:
@@ -68,6 +85,6 @@ class Command(BaseCommand):
                 "preuves partagées comptées une fois."
             )
             self.stdout.write(
-                "Lecteurs historiques et consommateurs non observables : "
-                "blocages à traiter au lot 3B."
+                "Les interventions, preuves et relations restent conservées ; "
+                "seules les lignes du périmètre positif peuvent être retirées manuellement."
             )

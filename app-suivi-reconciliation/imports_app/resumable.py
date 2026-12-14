@@ -297,6 +297,8 @@ def publication_lock(*, business_write=False):
             cursor.execute("SET LOCAL lock_timeout = '10s'")
             lock = "pg_advisory_xact_lock_shared" if business_write else "pg_advisory_xact_lock"
             cursor.execute(f"SELECT {lock}(%s)", [734129827])
+            from reconciliation.retention_gate import assert_no_reduction
+            assert_no_reduction()
             if not business_write:
                 cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
                                + " IN SHARE ROW EXCLUSIVE MODE")

@@ -11,6 +11,7 @@ from imports_app.metrics import measured
 from projects.models import Project
 
 from .models import Campaign, LineReview, ReconciliationTransaction, ReviewGroup
+from .retention_gate import consumer
 
 
 @measured("projection_writes")
@@ -89,6 +90,7 @@ def upsert_group(payload, number, seen, *, projects=None, batch=None):
     return group, lines
 
 
+@consumer()
 @transaction.atomic
 def import_bundle(path, *, job=None, progress=None):
     """Valide et importe atomiquement ; le worker SQLite appelle ce service sur sa copie privée."""

@@ -157,6 +157,9 @@ def global_control_detail(request, pk):
     Les défauts source sont détaillés sur la page Atlas bornée, avec lien de recherche.
     """
     control = get_object_or_404(with_piece_type(global_controls_for(request.user)).select_related("accounting"), pk=pk)
+    if control.campaign.inventory_state != "FULL":
+        from .reduced_views import unavailable
+        return unavailable(control.campaign)
     assigned = ManualAllocation.objects.filter(entry__campaign=control.campaign, entry__control_key=control.key,
         active=True, link__active=True).values("link__inventory_id")
     related = ReviewControlContext.objects.filter(campaign=control.campaign, project_code=control.project_code,

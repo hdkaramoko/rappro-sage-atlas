@@ -1,6 +1,7 @@
 """Projection bornée des dépendances de reprise ; aucun nouveau moteur de décision."""
 
 import copy
+import hashlib
 from collections import defaultdict
 from itertools import islice
 
@@ -101,6 +102,7 @@ def capture_campaign(campaign_id, keys=None):
     coverage, _ = HistoryCoverage.objects.get_or_create(campaign=campaign)
     counts = dict(coverage.source_counts)
     complete = True
+    observation_hash, observation_count = hashlib.sha256(), 0
     while batch := list(islice(stream, 500)):
         business_keys = [row.business_key for row in batch]
         action_ids = {
@@ -166,6 +168,9 @@ def capture_campaign(campaign_id, keys=None):
         atlas_contents = {row.pk: inventory_content(pack(row)) for row in batch}
         store_evidence_batch(atlas_contents.values())
         for row in batch:
+            from .historical_observations import observation_digest
+            observation_hash.update(bytes.fromhex(observation_digest(pack(row))))
+            observation_count += 1
             adjustment, link = (
                 getattr(row, "adjustment", None),
                 getattr(row, "inventory_match", None),
@@ -240,6 +245,18 @@ def capture_campaign(campaign_id, keys=None):
     if keys is None:
         coverage.complete = complete
         coverage.inventory_count = campaign.inventory.count()
+        if (
+            campaign.inventory_complete and complete
+            and observation_count == coverage.inventory_count
+            and HistorySource.objects.filter(campaign=campaign).count() == observation_count
+        ):
+            from .historical_observations import finish_manifest
+
+            coverage.observation_manifest = finish_manifest(
+                campaign.pk, observation_count, observation_hash
+            )
+        else:
+            coverage.observation_manifest = {}
     elif not complete:
         coverage.complete = False
     if keys is not None:

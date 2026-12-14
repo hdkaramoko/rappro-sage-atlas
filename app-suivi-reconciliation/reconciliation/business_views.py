@@ -37,6 +37,10 @@ def inventory_detail(request, pk):
     Les incomplets affichent référence, écarts exacts et indices sur 25 candidats,
     sans remplacer le montant source absent ni créer de décision lors d'un GET.
     """
+    from .reduced_views import removed_inventory_response
+    removed = removed_inventory_response(request.user, pk)
+    if removed is not None:
+        return removed
     inventory = get_object_or_404(inventory_for(request.user).select_related(
         "campaign", "adjustment", "inventory_match__actor", "adjustment__actor"), pk=pk)
     initial = {"version": inventory.business_version}

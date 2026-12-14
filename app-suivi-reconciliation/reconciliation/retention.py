@@ -33,10 +33,10 @@ TERMINAL_JOBS = ("SUCCESS", "DUPLICATE", "ABANDONED")
 # Ces lecteurs acceptent explicitement les campagnes historiques. Leur retrait
 # ou adaptation nécessite une décision produit, pas une supposition de purge.
 INVENTORY_READERS = (
-    "campaign_export",
     "inventory_detail",
-    "campaign_review",
-    "historical_accounting",
+    "global_control_detail",
+    "accounting_legacy_refresh",
+    "database_export_full_inventory",
 )
 
 

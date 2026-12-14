@@ -32,6 +32,8 @@ def duplicate_witnesses(inventory):
     doivent coïncider. Sans témoin conservé, l'exclusion exige confirmation.
     L'ajout du champ d'affichage ne modifie pas la définition historique du doublon.
     """
+    if hasattr(inventory, "_history_duplicate_witnesses"):
+        return list(inventory._history_duplicate_witnesses)
     content = {k: v for k, v in inventory.data.items() if k not in ("source_id", "display_bap")}
     return sorted(row.business_key for row in inventory.campaign.inventory.filter(
         project_code=inventory.project_code, fiscal_year=inventory.fiscal_year, present=True

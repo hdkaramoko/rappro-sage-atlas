@@ -1,0 +1,241 @@
+{
+  "unit": "octets, Mo=10^6, Go=10^9",
+  "paired_phases": [
+    {
+      "phase": "empty",
+      "before_total": 1400832,
+      "after_total": 1482752,
+      "added_total": 81920,
+      "history_tables_total": 81920,
+      "event_tables_delta": 0,
+      "other_tables_delta": 0,
+      "proof_rows": 0,
+      "source_rows": 0,
+      "review_events": 0,
+      "actions": 0,
+      "auto_current": 0,
+      "atlas_distinct": 0
+    },
+    {
+      "phase": "automatic_1",
+      "before_total": 4292608,
+      "after_total": 5218304,
+      "added_total": 925696,
+      "history_tables_total": 573440,
+      "event_tables_delta": 352256,
+      "other_tables_delta": 0,
+      "proof_rows": 192,
+      "source_rows": 96,
+      "review_events": 96,
+      "actions": 0,
+      "auto_current": 96,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "automatic_2",
+      "before_total": 5627904,
+      "after_total": 6848512,
+      "added_total": 1220608,
+      "history_tables_total": 868352,
+      "event_tables_delta": 352256,
+      "other_tables_delta": 0,
+      "proof_rows": 288,
+      "source_rows": 192,
+      "review_events": 96,
+      "actions": 0,
+      "auto_current": 96,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "automatic_3",
+      "before_total": 7061504,
+      "after_total": 8560640,
+      "added_total": 1499136,
+      "history_tables_total": 1146880,
+      "event_tables_delta": 352256,
+      "other_tables_delta": 0,
+      "proof_rows": 384,
+      "source_rows": 288,
+      "review_events": 96,
+      "actions": 0,
+      "auto_current": 96,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "automatic_4",
+      "before_total": 8404992,
+      "after_total": 10215424,
+      "added_total": 1810432,
+      "history_tables_total": 1458176,
+      "event_tables_delta": 352256,
+      "other_tables_delta": 0,
+      "proof_rows": 480,
+      "source_rows": 384,
+      "review_events": 96,
+      "actions": 0,
+      "auto_current": 96,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "human_action",
+      "before_total": 8617984,
+      "after_total": 10493952,
+      "added_total": 1875968,
+      "history_tables_total": 1507328,
+      "event_tables_delta": 368640,
+      "other_tables_delta": 0,
+      "proof_rows": 481,
+      "source_rows": 384,
+      "review_events": 96,
+      "actions": 1,
+      "auto_current": 96,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "human_carry",
+      "before_total": 10223616,
+      "after_total": 12394496,
+      "added_total": 2170880,
+      "history_tables_total": 1818624,
+      "event_tables_delta": 352256,
+      "other_tables_delta": 0,
+      "proof_rows": 576,
+      "source_rows": 480,
+      "review_events": 96,
+      "actions": 2,
+      "auto_current": 95,
+      "atlas_distinct": 96
+    },
+    {
+      "phase": "collective",
+      "before_total": 10665984,
+      "after_total": 13049856,
+      "added_total": 2383872,
+      "history_tables_total": 1974272,
+      "event_tables_delta": 409600,
+      "other_tables_delta": 0,
+      "proof_rows": 608,
+      "source_rows": 592,
+      "review_events": 112,
+      "actions": 2,
+      "auto_current": 111,
+      "atlas_distinct": 112
+    }
+  ],
+  "final_shared_proofs": {
+    "distinct_proofs": 608,
+    "references": 608,
+    "distinct_referenced": 608,
+    "shared_reference_savings": 0,
+    "maximum_references_per_proof": 1,
+    "unreferenced_from_contexts_and_sources": 0
+  },
+  "measurement_business_parity_differences": [],
+  "measurement_raw_inventory_order_difference_count": 384,
+  "initial_schema_added_bytes": 81920,
+  "unchanged_automatic_increment_per_campaign_bytes": 294912.0,
+  "unchanged_automatic_increment_per_tracked_key_bytes": 3072.0,
+  "inventory_allocated_share_per_campaign_bytes": 272384.0,
+  "conditional_net_gain_vs_prehistory_per_campaign_bytes": -22528.0,
+  "human_and_collective_increments": [
+    {
+      "phase": "human_action",
+      "incremental_history_bytes": 65536,
+      "additional_review_events": 0,
+      "additional_actions": 1
+    },
+    {
+      "phase": "human_carry",
+      "incremental_history_bytes": 294912,
+      "additional_review_events": 0,
+      "additional_actions": 1
+    },
+    {
+      "phase": "collective",
+      "incremental_history_bytes": 212992,
+      "additional_review_events": 16,
+      "additional_actions": 0
+    }
+  ],
+  "sample_scenarios": [
+    {
+      "campaigns": 1,
+      "current_retention_bytes": 5218304,
+      "future_hypothesis_bytes": 5218304,
+      "future_with_one_consumer_bytes": 5490688,
+      "publication_peak_bytes": 6901760,
+      "publication_peak_with_one_consumer_bytes": 7174144,
+      "future_jdd_B_current_retention_Mo": 283,
+      "future_jdd_B_reduced_steady_Mo": 283,
+      "future_jdd_B_peak_Mo": 566,
+      "future_jdd_B_peak_with_consumer_Mo": 849
+    },
+    {
+      "campaigns": 4,
+      "current_retention_bytes": 10268672,
+      "future_hypothesis_bytes": 9451520,
+      "future_with_one_consumer_bytes": 9723904,
+      "publication_peak_bytes": 11134976,
+      "publication_peak_with_one_consumer_bytes": 11407360,
+      "future_jdd_B_current_retention_Mo": 1132,
+      "future_jdd_B_reduced_steady_Mo": 283,
+      "future_jdd_B_peak_Mo": 566,
+      "future_jdd_B_peak_with_consumer_Mo": 849
+    },
+    {
+      "campaigns": 12,
+      "current_retention_bytes": 23736320,
+      "future_hypothesis_bytes": 20740096,
+      "future_with_one_consumer_bytes": 21012480,
+      "publication_peak_bytes": 22423552,
+      "publication_peak_with_one_consumer_bytes": 22695936,
+      "future_jdd_B_current_retention_Mo": 3396,
+      "future_jdd_B_reduced_steady_Mo": 283,
+      "future_jdd_B_peak_Mo": 566,
+      "future_jdd_B_peak_with_consumer_Mo": 849
+    }
+  ],
+  "conditional_full_scale": [
+    {
+      "campaigns": 1,
+      "hypothesis": "densité AUTO 100 %, mêmes largeurs et allocation par ligne que 96 sources synthétiques",
+      "current_retention_Go": 16.062123818666667,
+      "reduced_Go": 16.062123818666667,
+      "peak_Go": 23.458259797333334,
+      "peak_with_consumer_Go": 24.896467626666663,
+      "peak_with_JDD_B_Go": 24.024259797333333,
+      "peak_with_consumer_and_JDD_B_Go": 25.745467626666663
+    },
+    {
+      "campaigns": 4,
+      "hypothesis": "densité AUTO 100 %, mêmes largeurs et allocation par ligne que 96 sources synthétiques",
+      "current_retention_Go": 38.25053175466667,
+      "reduced_Go": 33.935908266666665,
+      "peak_Go": 41.332044245333336,
+      "peak_with_consumer_Go": 42.77025207466667,
+      "peak_with_JDD_B_Go": 41.89804424533334,
+      "peak_with_consumer_and_JDD_B_Go": 43.61925207466667
+    },
+    {
+      "campaigns": 12,
+      "hypothesis": "densité AUTO 100 %, mêmes largeurs et allocation par ligne que 96 sources synthétiques",
+      "current_retention_Go": 97.419619584,
+      "reduced_Go": 81.59933346133333,
+      "peak_Go": 88.99546943999998,
+      "peak_with_consumer_Go": 90.43367726933332,
+      "peak_with_JDD_B_Go": 89.56146943999998,
+      "peak_with_consumer_and_JDD_B_Go": 91.28267726933332
+    }
+  ],
+  "method": "tailles physiques réelles appariées, attribution des inventaires au prorata des lignes ; projection linéaire conditionnelle",
+  "uncertainty": "échantillon petit ; granularité pages/index, bloat et largeurs variables ; ni WAL, ni autres apps/cluster, ni occupation cible",
+  "no_deletion": true,
+  "physical_disk_release": "non mesuré ; pages réutilisables possibles après futur nettoyage, restitution disque non garantie",
+  "budget": {
+    "limit_seconds": 900,
+    "spent_seconds": 167.125,
+    "container_preparation_allowance_seconds": 60,
+    "extra_preparation_allowance_seconds": 0,
+    "bounded_total_seconds": 167.125
+  }
+}

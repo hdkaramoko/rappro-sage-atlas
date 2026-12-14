@@ -9,6 +9,18 @@ from django.db.models import Count, Max, Q
 from reconciliation_contract import digest
 
 from .history import plain, store_evidence_batch
+from .history_content import (
+    InvalidHistory,
+    fetch_proofs,
+    inventory_content,
+    inventory_row,
+    logical_payload,
+    projection_keys,
+    resolved_batches,
+    sage_content,
+    sage_row,
+    valid_header,
+)
 
 
 def pack(row):
@@ -33,14 +45,7 @@ def restore(model, values):
 
 
 def valid_projection(record):
-    payload = record.payload
-    return (
-        payload.get("version") == 1
-        and payload.get("complete")
-        and digest({k: v for k, v in payload.items() if k != "sha256"}) == payload.get("sha256")
-        and payload.get("inventory", {}).get("business_key") == record.business_key
-        and payload.get("inventory", {}).get("campaign_id") == record.campaign_id
-    )
+    return valid_header(record)
 
 
 @transaction.atomic
@@ -61,6 +66,14 @@ def capture_campaign(campaign_id, keys=None):
     campaign = Campaign.all_objects.get(pk=campaign_id)
     reviews = CampaignReview.objects.filter(campaign=campaign, decision__state="VALIDATED")
     pending = CampaignAction.objects.filter(inventory__campaign=campaign, kind="CARRY_PENDING")
+    # Les témoins font partie des dépendances de retour, même sans action propre.
+    witness_keys = set()
+    from .history_duplicates import capture_duplicate
+
+    for duplicate in campaign.inventory.filter(adjustment__reason="DUPLICATE").iterator(
+        chunk_size=250
+    ):
+        witness_keys.update(w["business_key"] for w in capture_duplicate(duplicate)["witnesses"])
     relevant = (
         Q(business_version__gt=0)
         | Q(adjustment__active=True)
@@ -73,10 +86,13 @@ def capture_campaign(campaign_id, keys=None):
     )
     existing = HistorySource.objects.filter(campaign=campaign).values("inventory_id")
     query = CampaignInventory.objects.filter(campaign=campaign).filter(
-        Q(present=True) & relevant | Q(business_key__in=inherited) | Q(pk__in=existing)
+        Q(present=True) & relevant
+        | Q(business_key__in=inherited)
+        | Q(pk__in=existing)
+        | Q(business_key__in=witness_keys)
     )
     if keys is not None:
-        query = query.filter(business_key__in=keys)
+        query = query.filter(business_key__in=set(keys) | witness_keys)
     stream = (
         query.select_related("adjustment", "inventory_match")
         .order_by("pk")
@@ -141,18 +157,26 @@ def capture_campaign(campaign_id, keys=None):
             .iterator(chunk_size=500)
         )
         while entries := list(islice(selected_entries, 500)):
-            payloads = {entry.pk: {"sage": pack(entry)} for entry in entries}
+            payloads = {entry.pk: sage_content(pack(entry)) for entry in entries}
             store_evidence_batch(payloads.values())
             for entry in entries:
                 sage[str(entry.pk)] = digest(payloads[entry.pk])
                 entry_refs[entry.pk] = entry.entry_ref
         records = []
+        atlas_contents = {row.pk: inventory_content(pack(row)) for row in batch}
+        store_evidence_batch(atlas_contents.values())
         for row in batch:
             adjustment, link = (
                 getattr(row, "adjustment", None),
                 getattr(row, "inventory_match", None),
             )
-            supported = not (adjustment and adjustment.active and adjustment.reason == "DUPLICATE")
+            duplicate_key = None
+            if adjustment and adjustment.reason == "DUPLICATE":
+                from .history_duplicates import capture_duplicate
+
+                duplicate_payload = capture_duplicate(row)
+                duplicate_key = store_evidence_batch([duplicate_payload])[0]
+            supported = True
             complete &= supported
             needed = (
                 contribution_refs[row.business_key]
@@ -172,9 +196,12 @@ def capture_campaign(campaign_id, keys=None):
                     project_code=row.project_code,
                     source_id=row.source_id,
                     payload={
-                        "version": 1,
+                        "version": 2,
                         "complete": supported,
-                        "inventory": pack(row),
+                        "inventory": {
+                            **{k: v for k, v in pack(row).items() if k != "data"},
+                            "data_ref": digest(atlas_contents[row.pk]),
+                        },
                         "adjustment": pack(adjustment) if adjustment else None,
                         "link": pack(link) if link else None,
                         "allocations": allocations[link.pk] if link else [],
@@ -183,6 +210,7 @@ def capture_campaign(campaign_id, keys=None):
                         },
                         "source_count": counts.get(row.source_id, 0),
                         "carry_pending": row.pk in pending_ids,
+                        **({"duplicate_evidence": duplicate_key} if duplicate_key else {}),
                         "events": (
                             [{"kind": "action", "id": action_ids[row.pk]}]
                             if row.pk in action_ids
@@ -238,7 +266,6 @@ def source_rows(campaign, keys=None):
         CampaignInventory,
         CampaignSageEntry,
         HistoryCoverage,
-        HistoryEvidence,
         HistorySource,
         ManualAllocation,
         ManualReconciliation,
@@ -253,11 +280,9 @@ def source_rows(campaign, keys=None):
     records = list(query.order_by("inventory_id"))
     if any(not valid_projection(record) for record in records):
         return None
-    proof_keys = {key for record in records for key in record.payload["sage"].values()}
-    proofs = HistoryEvidence.objects.in_bulk(proof_keys)
+    proof_keys = {key for record in records for key in projection_keys(record.payload)} - {None, ""}
+    proofs = fetch_proofs(proof_keys)
     if set(proofs) != proof_keys:
-        return None
-    if any(digest(proof.payload) != key for key, proof in proofs.items()):
         return None
     actor_ids = {
         record.payload[k]["actor_id"]
@@ -269,16 +294,30 @@ def source_rows(campaign, keys=None):
     result = []
     entries = {}
     for record in records:
-        value = record.payload
+        try:
+            value = logical_payload(record, proofs)
+        except (InvalidHistory, KeyError, TypeError, ValueError):
+            return None
         row = restore(CampaignInventory, value["inventory"])
         row.campaign = campaign
-        for key in value["sage"].values():
-            if key not in entries:
-                entries[key] = restore(CampaignSageEntry, proofs[key].payload["sage"])
-        row._history_sage = {int(pk): entries[key] for pk, key in value["sage"].items()}
+        for pk, key in value["sage"].items():
+            occurrence = (int(pk), key)
+            if occurrence not in entries:
+                entries[occurrence] = restore(
+                    CampaignSageEntry, sage_row(proofs[key], int(pk), campaign.pk)
+                )
+        row._history_sage = {int(pk): entries[int(pk), key] for pk, key in value["sage"].items()}
         row._history_allocations = []
         row._history_source_count = value["source_count"]
         row._history_pending = value.get("carry_pending", False)
+        adjustment = value.get("adjustment")
+        if adjustment and adjustment.get("reason") == "DUPLICATE":
+            from .history_duplicates import valid_duplicate
+
+            duplicate = proofs.get(value.get("duplicate_evidence"))
+            if duplicate is None or not valid_duplicate(duplicate, row):
+                return None
+            row._history_duplicate_witnesses = [w["business_key"] for w in duplicate["witnesses"]]
         for field, model in (
             ("adjustment", AtlasAdjustment),
             ("inventory_match", ManualReconciliation),
@@ -304,11 +343,16 @@ def source_rows(campaign, keys=None):
 def previous_observations(campaign, keys):
     from .models import CampaignInventory, HistorySource
 
-    found = {
-        record.business_key: restore(CampaignInventory, record.payload["inventory"])
-        for record in HistorySource.objects.filter(campaign=campaign, business_key__in=keys)
-        if valid_projection(record)
-    }
+    found = {}
+    query = HistorySource.objects.filter(campaign=campaign, business_key__in=keys)
+    for records, proofs in resolved_batches(query):
+        for record in records:
+            try:
+                found[record.business_key] = restore(
+                    CampaignInventory, inventory_row(record, proofs)
+                )
+            except (InvalidHistory, KeyError, TypeError, ValueError):
+                continue
     missing = set(keys) - set(found)
     if missing:
         found.update(

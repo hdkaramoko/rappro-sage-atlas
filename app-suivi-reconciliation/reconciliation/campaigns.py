@@ -391,12 +391,24 @@ def add_absences(campaign, *, progress=None):
     from .models import HistoryCoverage, HistorySource
     coverage = HistoryCoverage.objects.filter(campaign=campaign.previous, complete=True).first()
     historical = HistorySource.objects.filter(campaign=campaign.previous)
-    from .history_sources import valid_projection
+    from .history_content import InvalidHistory, inventory_row, resolved_batches
+    def valid_observations():
+        try:
+            for records, proofs in resolved_batches(historical):
+                for record in records:
+                    inventory_row(record, proofs)
+            return True
+        except (InvalidHistory, KeyError, ValueError, TypeError):
+            return False
     if (coverage and historical.count() == coverage.inventory_count
-            and all(valid_projection(record) for record in historical.iterator(chunk_size=BATCH_SIZE))):
-        missing_rows = ({k: record['payload']['inventory'][k] for k in (
-            'business_key', 'project_code', 'source_id', 'fiscal_year', 'data')}
-            for record in historical.filter(~Exists(current)).values('payload').iterator(chunk_size=BATCH_SIZE))
+            and valid_observations()):
+        def missing_observations():
+            for records, proofs in resolved_batches(historical.filter(~Exists(current))):
+                for record in records:
+                    old = inventory_row(record, proofs)
+                    yield {k: old[k] for k in (
+                        'business_key', 'project_code', 'source_id', 'fiscal_year', 'data')}
+        missing_rows = missing_observations()
     else:
         missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
             ~Exists(current)

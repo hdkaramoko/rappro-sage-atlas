@@ -50,6 +50,58 @@ def action_key(campaign, inventory):
 
 @measured("carry_identification")
 def _sources(campaign):
+    from .history_sources import source_rows
+    from .models import HistorySource
+    from reconciliation_contract import is_ods
+    previous = campaign.previous
+    cached = source_rows(previous)
+    if cached is None:
+        return _legacy_sources(campaign)
+    nonstandard = set(ControlContribution.objects.filter(control__campaign=previous)
+        .exclude(control__strategy=STANDARD).values_list('line__transaction__business_key', flat=True))
+    review_keys = set(previous.reviews.filter(decision__state="VALIDATED").filter(
+        Q(decision__validation_source="MANUAL") | Q(
+            line__transaction__business_key__in=campaign.inventory.filter(present=True)
+            .exclude(data__bap_status="Envoyé SAGE").values("business_key"))
+    ).values_list("line__transaction__business_key", flat=True))
+    result = {row.business_key: row for row in cached
+              if (row.business_version > 0 or row.business_key in review_keys or row._history_pending)
+              and row.data.get('bap_status') == 'Envoyé SAGE'
+              and not is_ods(row.data.get('sage_document_number', ''))
+              and row.business_key not in nonstandard
+              and not (getattr(row, 'adjustment', None) and row.adjustment.active and row.adjustment.reason == 'DUPLICATE')}
+    wanted = set(campaign.inventory.filter(present=True, change='RETURNED').values_list('business_key', flat=True))
+    origins = HistorySource.objects.filter(campaign__scope=campaign.scope,
+        campaign__fiscal_year=campaign.fiscal_year, campaign__published=True, campaign_id__lt=campaign.pk,
+        business_key__in=wanted, payload__inventory__present=True).select_related('campaign').order_by('-campaign_id')
+    selected = defaultdict(list)
+    for origin in origins.iterator(chunk_size=500):
+        if origin.business_key not in wanted:
+            continue
+        selected[origin.campaign].append(origin.business_key)
+        wanted.remove(origin.business_key)
+        if not wanted:
+            break
+    if selected:
+        from .models import HistoryCoverage
+        first_origin = min(origin.pk for origin in selected)
+        uncovered = Campaign.objects.filter(scope=campaign.scope, fiscal_year=campaign.fiscal_year,
+            pk__gt=first_origin, pk__lt=campaign.pk).exclude(
+                pk__in=HistoryCoverage.objects.filter(complete=True).values('campaign_id'))
+        if uncovered.exists():
+            return _legacy_sources(campaign)
+    if wanted:
+        # Une origine héritée non projetée exige encore sa source exacte.
+        return _legacy_sources(campaign)
+    for origin, keys in selected.items():
+        rows = source_rows(origin, keys)
+        if rows is None:
+            return _legacy_sources(campaign)
+        result.update({row.business_key: row for row in rows})
+    return result
+
+
+def _legacy_sources(campaign):
     previous = campaign.previous
     reviews = list(
         previous.reviews.filter(decision__state="VALIDATED")
@@ -137,13 +189,19 @@ def _rights(actor_id, project, actors, portfolios):
 
 
 @measured("carry_sage_search")
-def _sage_records(campaign, old_campaigns, references, projects):
+def _sage_records(campaign, old_campaigns, references, projects, sources=()):
     from .business_carry import sage_identity
 
     old_entries, new_entries = defaultdict(list), defaultdict(list)
-    for entry in CampaignSageEntry.objects.filter(
-        campaign_id__in=old_campaigns, entry_ref__in=references
-    ).iterator(chunk_size=500):
+    from .history_sources import old_sage
+    if sources and all(hasattr(row, '_history_sage') for row in sources):
+        historical = list({entry.pk: entry for row in sources for entry in row._history_sage.values()
+                           if entry.entry_ref in references}.values())
+    else:
+        historical = old_sage(Campaign.all_objects.filter(pk__in=old_campaigns), references)
+    rows = historical if historical is not None else CampaignSageEntry.objects.filter(
+        campaign_id__in=old_campaigns, entry_ref__in=references).iterator(chunk_size=500)
+    for entry in rows:
         old_entries[entry.campaign_id, entry.entry_ref].append(entry)
     pieces = {e.document for entries in old_entries.values() for e in entries}
     for entry in campaign.sage_inventory.filter(
@@ -263,6 +321,10 @@ def carry_decisions(campaign, *, progress=None, sources=None):
     sources = _sources(campaign) if sources is None else sources
     if not sources:
         return set()
+    # DISTINCT ne garantit aucun ordre. La capacité est arbitrée en ensemble
+    # ci-dessous ; départager ces pairs par leur clé métier complète stabilise
+    # les nouveaux liens/événements sans changer leur admissibilité ni le SQL.
+    sources = dict(sorted(sources.items()))
     targets = list(
         campaign.inventory.filter(present=True)
         .filter(
@@ -276,7 +338,9 @@ def carry_decisions(campaign, *, progress=None, sources=None):
     for row in targets:
         row.campaign = campaign
         by_id[row.source_id].append(row)
-    old_counts = {
+    from .models import HistoryCoverage
+    coverage = HistoryCoverage.objects.filter(campaign=campaign.previous, complete=True).first()
+    old_counts = coverage.source_counts if coverage else {
         row["source_id"]: row["n"]
         for row in campaign.previous.inventory.filter(
             present=True, source_id__in={old.source_id for old in sources.values()}
@@ -346,9 +410,10 @@ def carry_decisions(campaign, *, progress=None, sources=None):
         )
     links = {old.pk: getattr(old, "inventory_match", None) for old in sources.values()}
     allocations = defaultdict(list)
-    for allocation in ManualAllocation.objects.filter(
-        active=True, link_id__in=[link.pk for link in links.values() if link and link.active]
-    ).select_related("entry"):
+    frozen = [a for old in sources.values() for a in getattr(old, '_history_allocations', []) if a.active]
+    live_ids = [link.pk for link in links.values() if link and link.active and not hasattr(link, '_history_allocations')]
+    for allocation in [*frozen, *ManualAllocation.objects.filter(
+        active=True, link_id__in=live_ids).select_related('entry')]:
         allocations[allocation.link_id].append(allocation)
     plans, handled, refs = [], set(), set()
     for old in sources.values():
@@ -503,7 +568,7 @@ def carry_decisions(campaign, *, progress=None, sources=None):
     from .business_carry import sage_identity
 
     old_entries, new_entries, controls = _sage_records(
-        campaign, old_campaigns, refs, {p["old"].project_code for p in plans}
+        campaign, old_campaigns, refs, {p["old"].project_code for p in plans}, sources=list(sources.values())
     )
     plan_lines = {
         lines[p["target"].business_key].pk for p in plans if p["target"].business_key in lines

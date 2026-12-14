@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% load review_ui %}
+{% block content %}
+<header class="page-heading"><h1>Action historique</h1><p>Valeurs à la date de l’action · {{ event.created_at|date:'d/m/Y H:i:s' }} · {{ frozen.actor.label }}</p></header>
+{% if not frozen.complete %}<p class="notice">Contexte ancien incomplet. Les informations inconnues ne sont pas remplacées par les valeurs courantes.</p>{% endif %}
+<section class="card"><h2>Source de l’action</h2><dl class="summary-grid">{% for label,value in source_fields %}<div><dt>{{ label }}</dt><dd>{{ value|default_if_none:'Information historique indisponible' }}</dd></div>{% endfor %}</dl></section>
+{% if comment %}<section class="card"><h2>Justification</h2><p>{{ comment }}</p></section>{% endif %}
+<section class="card"><h2>Décision conservée</h2>{% if body.kind %}<p>{{ body.kind|business_action_label }}</p>{% endif %}{% if body.state %}<p>{{ body.state|business_decision_label }}</p>{% endif %}
+{% for change in changes %}<p>{{ change.label }} : {{ change.before }} → {{ change.after }}</p>{% endfor %}
+{% if body.before.retained != None %}<p>Montant retenu avant : {{ body.before.retained }}</p>{% endif %}
+{% if body.after.retained != None %}<p>Montant retenu après : {{ body.after.retained }}</p>{% endif %}
+{% if body.after.adjustment.comment %}<p>{{ body.after.adjustment.comment }}</p>{% endif %}
+{% if body.after.link.comment %}<p>{{ body.after.link.comment }}</p>{% endif %}
+{% for part in body.after.link.allocations %}<p>Affectation : {{ part.document }} · {{ part.date }} · {{ part.amount }}</p>{% endfor %}
+{% if body.data.before != None %}<p>Avant : {{ body.data.before }}</p>{% endif %}{% if body.data.after != None %}<p>Après : {{ body.data.after }}</p>{% endif %}
+</section>
+{% if sage %}<section class="card"><h2>Écritures SAGE à la date de l’action</h2>{% for entry in sage %}<p>{{ entry.project_code }} · {{ entry.fiscal_year }} · {{ entry.document }} · {{ entry.date }} · Journal {{ entry.journal }} · Ligne {{ entry.line }} / {{ entry.analytic_line }} · Tiers {{ entry.third_party }} · Montant source {{ entry.amount }} {{ entry.currency }}</p>{% endfor %}</section>{% endif %}
+{% for key,available in capacities %}<p>Disponible historique de la pièce après l’action : {{ available|default_if_none:'Information indisponible' }}</p>{% endfor %}
+{% if frozen.origin.events %}<section class="card"><h2>Chaîne de reprise</h2>{% for origin in frozen.origin.events %}<p><a href="{% url 'reconciliation:history-event' origin.kind origin.id %}">Action d’origine</a></p>{% endfor %}</section>{% endif %}
+{% endblock %}

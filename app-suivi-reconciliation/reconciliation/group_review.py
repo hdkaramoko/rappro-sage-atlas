@@ -20,6 +20,7 @@ from .models import (
     ReviewEvent,
     ReviewGroup,
 )
+from .history import history_batch
 from .multiple_review import allocation_plan, candidates_for, diagnose_plan, selected_entries
 from .review import FIELDS, decide, effective, is_current, locked_group_current_checks, signature
 
@@ -334,6 +335,7 @@ def locked_group_request(line_id, user, token):
 
 
 @transaction.atomic
+@history_batch
 def confirm_group(line_id, user, *, token, assignments, comment=""):
     """Tout ou rien, verrou commun à decide/import/révision, rejeu sans nouvel écrit."""
     anchor, campaign, group, lines, claim = locked_group_request(line_id, user, token)

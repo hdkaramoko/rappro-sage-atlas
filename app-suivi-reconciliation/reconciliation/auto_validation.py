@@ -1,6 +1,7 @@
 """Applique une proposition automatique via les contraintes de la décision manuelle."""
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from .history import historical_batch
 from reconciliation_contract.auto_validation import AUTO_VALIDATION_RULES
 from reconciliation_contract import compare, control_identity, digest, entry_from_sage
 from reconciliation_contract.fuzzy_safety import STRUCTURED_RULES, INDIVIDUAL_RULES, FuzzySafety
@@ -227,7 +228,7 @@ def apply_automatic_validations(campaign, *, progress=None):
             if line.validation_source == "AUTO" and is_current(line):
                 continue
             # Savepoint : un contrôle refus? ne laisse aucune contribution partielle.
-            with transaction.atomic():
+            with transaction.atomic(), historical_batch(isolated=True):
                 decide(line.pk, None, state="VALIDATED", values=values,
                        comment=f"Validation automatique — type de match : {line.group.rule}",
                        expected_version=line.version, expected_group_version=line.group.version,

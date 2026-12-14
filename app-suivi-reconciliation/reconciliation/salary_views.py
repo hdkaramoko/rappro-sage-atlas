@@ -296,6 +296,8 @@ def generated_detail(request, pk):
         return redirect(request.path)
     events = line.events.filter(campaign__published=True, line__project_code__in=projects_for(request.user).values('code')).select_related('actor', 'campaign').order_by('-pk')
     page = Paginator(events, 20).get_page(request.GET.get('page'))
+    from .history import decorate_events
+    decorate_events(page)
     for event in page:
         event.readable_action = {'GENERATE':'Création de la ligne', 'DELETE':'Suppression de la ligne',
             'EDIT':'Modification du montant', 'KEEP':'Montant confirmé', 'UPDATE':'Actualisation au montant SAGE'}.get(event.action, 'Décision enregistrée')

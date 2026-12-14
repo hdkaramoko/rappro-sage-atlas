@@ -225,6 +225,8 @@ def inventory_detail(request, pk):
                      not line and link and link.active and link.adjustment_version == (adjustment.version if adjustment else 0))
     original, retained = source_amount(inventory), retained_amount(inventory)
     events_page = Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page"))
+    from .history import decorate_events
+    decorate_events(events_page)
     origin_projects = {event.after.get("source", {}).get("project_code") for event in events_page}
     allowed_origins = {inventory.project_code} | set(projects_for(request.user).filter(
         code__in=origin_projects - {None, inventory.project_code}).values_list("code", flat=True))

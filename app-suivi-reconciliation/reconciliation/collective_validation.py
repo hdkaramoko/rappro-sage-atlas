@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from .history import historical_batch
 from reconciliation_contract import STANDARD, digest, money
 from reconciliation_contract.piece_coherence import identifier, validate_check
 
@@ -167,7 +168,7 @@ def apply_collective_validations(campaign, *, progress=None):
         ))
         handled.update(r.line_id for r in members)
         try:
-            with transaction.atomic():
+            with transaction.atomic(), historical_batch(isolated=True):
                 validate_piece(campaign, members, owners[key])
         except (ValidationError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
             messages = exc.messages if isinstance(exc, ValidationError) else [f"Contrôle collectif invalide : {exc}"]

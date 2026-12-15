@@ -27,6 +27,7 @@ from .jdd_export import (
     reference_date,
 )
 from .models import Campaign, CampaignDepartment
+from .matrix import CHOICES, UNAVAILABLE, apply_filter, available
 
 logger = logging.getLogger(__name__)
 SALT = "corrected-jdd-selection-v1"
@@ -42,10 +43,19 @@ class SelectionForm(forms.Form):
     )
     departments = forms.MultipleChoiceField(label="Départements", required=False)
     projects = forms.MultipleChoiceField(label="Projets", required=False)
+    matrix = forms.ChoiceField(label="Matrice", required=False, choices=CHOICES)
 
     def __init__(self, *args, user, campaign, **kwargs):
         super().__init__(*args, **kwargs)
+        if not available(campaign):
+            self.fields["matrix"].disabled = True
+            self.fields["matrix"].help_text = UNAVAILABLE
+        value = self.data.get("matrix", "") if available(campaign) else ""
         self.portfolio = list(projects_for(user).order_by("code").values_list("code", "label"))
+        self.matrix_codes = (
+            set(apply_filter(projects_for(user), campaign, value, "code").values_list("code", flat=True))
+            if value in ("yes", "no") else {code for code, _ in self.portfolio}
+        )
         self.department_rows = list(
             CampaignDepartment.objects.filter(
                 campaign=campaign, project_code__in=[code for code, _ in self.portfolio]
@@ -67,17 +77,17 @@ class SelectionForm(forms.Form):
                 raise ExportUnavailable(
                     "Choisissez un périmètre unique : portefeuille ou sélection."
                 )
-            return tuple(code for code, _ in self.portfolio)
+            return tuple(code for code, _ in self.portfolio if code in self.matrix_codes)
         by_department = {
             code for code, department in self.department_rows if department in departments
         }
         return tuple(
             sorted(
-                chosen & by_department
+                (chosen & by_department) & self.matrix_codes
                 if departments and chosen
-                else by_department
+                else by_department & self.matrix_codes
                 if departments
-                else chosen
+                else chosen & self.matrix_codes
             )
         )
 
@@ -169,7 +179,7 @@ def exports(request):
             context["project_options"] = [
                 (code, label)
                 for code, label in form.portfolio
-                if not selected_departments or code in by_department
+                if (not selected_departments or code in by_department) and code in form.matrix_codes
             ]
             context["selected_projects"] = request.GET.getlist("projects")
             if request.GET:

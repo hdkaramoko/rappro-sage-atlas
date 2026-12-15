@@ -45,6 +45,7 @@ def generate(folder):
         }
     ]
     pd.DataFrame(atlas).to_excel(root / "atlas.xlsx", index=False)
+    pd.DataFrame({"Code projet": sorted({row["Code projet"] for row in atlas})}).to_excel(root / "matrix.xlsx", index=False)
     pd.DataFrame(sage).to_csv(root / "sage.csv", index=False, sep=";")
     return main(
         [
@@ -56,6 +57,7 @@ def generate(folder):
             "2026",
             "--review-output",
             str(root / "campaign.jsonl"),
+            "--matrix-projects", str(root / "matrix.xlsx"),
         ]
     )
 

@@ -33,9 +33,10 @@ def generate(folder):
             "Libellé pièce": atlas_label if sent or identifier == "M" else sage_label,
             "Référence": "BAP-S" if sent else "", "Charges (Dépenses)": amount, "Devise": "EUR"})
     pd.DataFrame(atlas).to_excel(root / "atlas.xlsx", index=False)
+    pd.DataFrame({"Code projet": sorted({row["Code projet"] for row in atlas})}).to_excel(root / "matrix.xlsx", index=False)
     pd.DataFrame(sage).to_csv(root / "sage.csv", index=False, sep=";")
     return main(["--atlas", str(root / "atlas.xlsx"), "--sage", str(root / "sage.csv"), "--year", "2026",
-                 "--campaign-name", "Recette libellés ODS", "--review-output", str(root / "campaign.jsonl")])
+                 "--campaign-name", "Recette libellés ODS", "--matrix-projects", str(root / "matrix.xlsx"), "--review-output", str(root / "campaign.jsonl")])
 
 
 if __name__ == "__main__":

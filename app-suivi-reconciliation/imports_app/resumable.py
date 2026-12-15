@@ -121,9 +121,12 @@ def verify_source(path, job, stop=None):
             raw_hash.update(raw)
             size += len(raw)
             metric_count("verification_bytes", len(raw))
-            payload = json.loads(raw.decode("utf-8"))
+            from reconciliation.matrix import parse_header, check_record
+            payload = parse_header(raw.decode("utf-8")) if header is None else json.loads(raw.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValidationError(f"Objet JSON attendu à la ligne {number}.")
+            if header is not None:
+                check_record(payload)
             if ending is not None:
                 raise ValidationError("Données après la fin du fichier")
             if header is None:
@@ -151,6 +154,8 @@ def create_staging(job, header):
     from reconciliation_contract.bap_history import POLICY as BAP_POLICY
     from reconciliation.multiple_import import validate_header
     from reconciliation.sage_import import validate_capabilities
+    from reconciliation.matrix import validate_header as validate_matrix_header, store_matrix
+    matrix_codes = validate_matrix_header(header)
 
     if header.get("schema_version") not in (2, 3):
         raise ValidationError("Version de campagne non prise en charge")
@@ -188,6 +193,7 @@ def create_staging(job, header):
                            pole_source=row.get("pole_source", ""))
         for code, row in departments.items()
     ], batch_size=500)
+    store_matrix(campaign, matrix_codes)
     return campaign
 
 

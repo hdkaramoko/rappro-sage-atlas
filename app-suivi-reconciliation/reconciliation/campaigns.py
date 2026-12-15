@@ -50,16 +50,17 @@ LABELS = {**{value: key for key, value in {**INVENTORY, **ATLAS_CONTEXT}.items()
 BATCH_SIZE = 500
 
 
-def synchronize_inventory_projects(campaign, *, cache_limit=None):
+def synchronize_inventory_projects(campaign, *, cache_limit=None, sage=False):
     """Complète Project depuis l'inventaire chargé et retourne le cache par code.
 
-    Lit uniquement les codes Atlas normalisés distincts, par lots bornés, puis
+    Lit les codes Atlas normalisés distincts (ou Sage avec sage=True), par lots bornés, puis
     crée les absents avec le libellé de repli existant. Ne modifie ni projets
     existants ni portefeuilles. L'appel appartient à la transaction d'import :
     toute erreur ultérieure annule aussi ces créations. Une violation d'unicité
     est propagée, sans ignorer d'autres erreurs SQLite ou PostgreSQL.
     """
-    codes = campaign.inventory.filter(present=True).order_by("project_code").values_list(
+    source = campaign.sage_inventory.exclude(project_code="") if sage else campaign.inventory.filter(present=True)
+    codes = source.order_by("project_code").values_list(
         "project_code", flat=True
     ).distinct().iterator(chunk_size=BATCH_SIZE)
     projects = {}
@@ -507,6 +508,8 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         raise ValidationError("Politique d'historique BAP non prise en charge")
     from reconciliation_contract.departments import validate_departments
     from .models import CampaignDepartment
+    from .matrix import validate_header as validate_matrix_header, store_matrix
+    matrix_codes = validate_matrix_header(header)
     try:
         departments = validate_departments(header)
     except ValueError as exc:
@@ -575,6 +578,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         elif campaign.previous_id != (previous.pk if previous else None):
             raise ValidationError("La campagne précédente a changé ; abandonnez cet import et recréez-le.")
     else:
+        store_matrix(campaign, matrix_codes)
         CampaignDepartment.objects.bulk_create([
         CampaignDepartment(campaign=campaign, project_code=code, source=row["source"], consolidated=row["consolidated"],
                            pole=row.get("pole", "Hors DP"), pole_source=row.get("pole_source", ""))
@@ -906,6 +910,10 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         group_keys.flush()
     if not complete:
         raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    if matrix_codes is not None:
+        # A real Sage-only project must be selectable without inventing projects
+        # from unused priority codes. Portfolios and existing labels stay intact.
+        synchronize_inventory_projects(campaign, cache_limit=1000, sage=True)
     from .odg_import import validate_campaign_plans
     with phase("odg_plan_validation"):
         validate_campaign_plans(campaign, progress=progress)

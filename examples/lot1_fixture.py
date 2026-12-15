@@ -41,9 +41,10 @@ def generate(folder: str) -> int:
                      "Charges (Dépenses)": amount, "Code Tiers - Tiers doc Orig": party,
                      "Libellé pièce": label, "Référence": bap, "Devise": "EUR"})
     pd.DataFrame(atlas).to_excel(root / "atlas.xlsx", index=False)
+    pd.DataFrame({"Code projet": sorted({row["Code projet"] for row in atlas})}).to_excel(root / "matrix.xlsx", index=False)
     pd.DataFrame(sage).to_csv(root / "sage.csv", index=False, sep=";")
     return main(["--atlas", str(root / "atlas.xlsx"), "--sage", str(root / "sage.csv"),
-                 "--year", "2026", "--review-output", str(root / "campaign.jsonl")])
+                 "--year", "2026", "--matrix-projects", str(root / "matrix.xlsx"), "--review-output", str(root / "campaign.jsonl")])
 
 
 if __name__ == "__main__":

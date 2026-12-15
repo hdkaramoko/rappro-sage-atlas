@@ -23,7 +23,8 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                         scope="atlas-complet", source_paths=None, year=None,
                         controls=None, amount_field="total_sage_charges", tolerance="0.01",
                         include_sage_inventory=False, excluded_prefixes=None, project_departments=None,
-                        department_summary=None, pole_configuration=None, bap_history=None, bap_history_summary=None):
+                        department_summary=None, pole_configuration=None, bap_history=None, bap_history_summary=None,
+                        matrix_projects=None):
     """Publie atomiquement un JSONL v2/v3 à partir des DataFrames et du résultat.
 
     Les nouveaux v3 déclarent ods_party_policy ; seuls les tiers absents des
@@ -82,6 +83,9 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
         "department_summary": {key: value for key, value in (department_summary or {}).items() if key != "pole_configuration"},
         **({"pole_policy": POLE_POLICY, "pole_configuration": pole_configuration} if pole_configuration is not None else {})}
     validate_departments({"schema_version": 3 if controls is not None else 2, **department_header})
+    from reconciliation_contract.matrix import POLICY as MATRIX_POLICY, validate_matrix
+    matrix_header = {} if matrix_projects is None else {"matrix_policy": MATRIX_POLICY, "matrix_projects": matrix_projects}
+    validate_matrix({"schema_version": 3 if controls is not None else 2, **matrix_header})
     from reconciliation.piece_coherence import build_piece_checks
     from reconciliation_contract.piece_coherence import identifier
     piece_checks = build_piece_checks(atlas, sage)
@@ -155,6 +159,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             emit({"type": "campaign", "schema_version": version,
                   **({JDD_FIELD: jdd_manifest} if jdd_manifest is not None else {}),
                   **department_header,
+                  **matrix_header,
                   **({"bap_history_policy": BAP_HISTORY_POLICY, "bap_history_summary": bap_history_summary or {}}
                      if bap_history is not None else {}),
                   **({"validation_policy": "confirmed-exact-v2", "ods_label_policy": ODS_LABEL_POLICY,

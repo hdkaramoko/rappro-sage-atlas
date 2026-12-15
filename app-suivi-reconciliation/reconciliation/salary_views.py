@@ -104,6 +104,9 @@ def workspace(request):
             if expected_campaign is not None and expected_campaign != str(campaign.pk if campaign else ''):
                 raise ValidationError('La campagne a changé. Actualisez la page avant de sélectionner des écritures.')
             if request.POST.get('action') == 'reconcile':
+                from .matrix import check_selection
+                operation = get_object_or_404(SalaryPreview, pk=request.POST.get('preview'), actor=request.user)
+                check_selection(rows, operation)
                 reconcile(request.user, request.POST.get('preview'), request.POST.get('candidate'))
                 messages.success(request, 'Rapprochement confirmé avec la ligne Atlas existante.')
                 if ajax:
@@ -113,6 +116,8 @@ def workspace(request):
                 if request.POST.get('confirmation') != 'yes':
                     raise ValidationError('Confirmez votre sélection avant de générer.')
                 operation = get_object_or_404(SalaryPreview, pk=request.POST.get('preview'), actor=request.user)
+                from .matrix import check_selection
+                check_selection(rows, operation)
                 result = confirm(request.user, operation.pk)
                 messages.success(request, f"{len(result['created'])} ligne(s) créée(s). {len(result['rejected'])} ligne(s) écartée(s).")
                 documents = {r['ref']:r.get('document', r['ref']) for r in operation.selection}
@@ -231,6 +236,8 @@ def generated_list(request):
                 raise ValidationError('La campagne a changé. Actualisez la liste.')
             if request.POST.get('action') == 'confirm_delete':
                 operation = get_object_or_404(SalaryPreview, pk=request.POST.get('preview'), actor=request.user)
+                from .matrix import check_selection
+                check_selection(rows, operation)
                 operation, changed = confirm_deletion(request.user, operation.pk)
                 if not changed:
                     messages.success(request, f"{len(operation.result['deleted'])} ligne(s) supprimée(s).")
@@ -278,6 +285,8 @@ def generated_list(request):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def generated_detail(request, pk):
+    from .journey import safe_return
+    return_url = safe_return(request.GET.get('return', ''), reverse('reconciliation:salary-generated'))
     line = get_object_or_404(GeneratedSalaryLine.objects.select_related('actor', 'origin_campaign').filter(
         project_code__in=projects_for(request.user).values('code')), pk=pk)
     campaign = Campaign.objects.filter(is_current=True).first()
@@ -292,8 +301,8 @@ def generated_detail(request, pk):
         else:
             messages.success(request, 'Décision enregistrée ; cadrage du projet actualisé.')
             if request.POST.get('action') == 'DELETE':
-                return redirect('reconciliation:salary-generated')
-        return redirect(request.path)
+                return redirect(return_url)
+        return redirect(request.get_full_path())
     events = line.events.filter(campaign__published=True, line__project_code__in=projects_for(request.user).values('code')).select_related('actor', 'campaign').order_by('-pk')
     page = Paginator(events, 20).get_page(request.GET.get('page'))
     from .history import decorate_events
@@ -302,7 +311,7 @@ def generated_detail(request, pk):
         event.readable_action = {'GENERATE':'Création de la ligne', 'DELETE':'Suppression de la ligne',
             'EDIT':'Modification du montant', 'KEEP':'Montant confirmé', 'UPDATE':'Actualisation au montant SAGE'}.get(event.action, 'Décision enregistrée')
     assessment = SalaryAssessment.objects.filter(campaign=campaign, entry__entry_ref=line.entry_ref).first()
-    return render(request, 'reconciliation/salary_detail.html', dict(line=line, contribution=contribution,
+    return render(request, 'reconciliation/salary_detail.html', dict(line=line, contribution=contribution, return_url=return_url,
         assessment=assessment, campaign=campaign, token=line_token(line, campaign, contribution) if campaign else '',
         source_amount_differs=line.amount != Decimal(str(line.source['entry']['amount'])),
         source_date=date.fromisoformat(line.source['entry']['date']) if line.source['entry'].get('date') else None,

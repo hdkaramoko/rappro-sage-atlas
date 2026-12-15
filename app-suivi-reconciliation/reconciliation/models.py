@@ -324,6 +324,16 @@ class Campaign(models.Model):
         return self.name
 
 
+class CampaignMatrixProject(models.Model):
+    """Complete campaign priority snapshot; no relationship to decision history."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="matrix_projects", db_index=False)
+    project_code = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_matrix_project")]
+
+
 class CampaignDepartment(models.Model):
     """Rattachement organisationnel immuable d'un projet dans une campagne.
 

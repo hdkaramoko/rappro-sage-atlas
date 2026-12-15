@@ -224,6 +224,17 @@ if MATCHING_JOB_RUNNER not in {"local", "supervised"}:
 MATCHING_IMPORT_BATCH_SIZE = int(os.getenv("MATCHING_IMPORT_BATCH_SIZE", "500"))
 MATCHING_MAX_ATTEMPTS = int(os.getenv("MATCHING_MAX_ATTEMPTS", "3"))
 MATCHING_HEARTBEAT_TIMEOUT = int(os.getenv("MATCHING_HEARTBEAT_TIMEOUT", "120"))
+
+# Export synchrone privé ; augmenter le volume exige une validation de la cible.
+try:
+    JDD_EXPORT_MAX_ROWS = int(os.getenv("JDD_EXPORT_MAX_ROWS", "1000"))
+    JDD_EXPORT_MAX_SECONDS = float(os.getenv("JDD_EXPORT_MAX_SECONDS", "20"))
+    JDD_EXPORT_MAX_BYTES = int(os.getenv("JDD_EXPORT_MAX_BYTES", "33554432"))
+    if not (1 <= JDD_EXPORT_MAX_ROWS <= 1_048_575 and 0 < JDD_EXPORT_MAX_SECONDS <= 20
+            and JDD_EXPORT_MAX_BYTES > 0):
+        raise ValueError
+except ValueError as exc:
+    raise ImproperlyConfigured("Limites d'export JDD invalides") from exc
 MATCHING_RETENTION_DAYS = int(os.getenv("MATCHING_RETENTION_DAYS", "30"))
 FILE_UPLOAD_TEMP_DIR = os.getenv("FILE_UPLOAD_TEMP_DIR") or None
 MATCHING_MAX_FILE_BYTES = 5 * 1024**3

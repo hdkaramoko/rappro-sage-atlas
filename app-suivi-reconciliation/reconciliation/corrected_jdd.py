@@ -38,9 +38,11 @@ ZERO = Decimal(0)
 class ReconstructionBlocked(ValueError):
     """Code stable pour 4C ; contexte limité au périmètre explicitement demandé."""
 
-    def __init__(self, code, message, *, project=None, observation=None):
+    def __init__(self, code, message, *, project=None, observation=None,
+                 source_id=None, retained=None, assigned=None):
         super().__init__(message)
         self.code, self.project, self.observation = code, project, observation
+        self.source_id, self.retained, self.assigned = source_id, retained, assigned
 
 
 @dataclass(frozen=True)
@@ -573,12 +575,14 @@ class DecisionBatch:
         link = current_manual_link(observation)
         if link:
             parts = [self._part(a.entry, a.amount, observation) for a in self.manual[link.pk]]
-            if not parts or sum((p["amount"] for p in parts), ZERO) != link.amount:
+            assigned = sum((p["amount"] for p in parts), ZERO)
+            if not parts or assigned != link.amount:
                 raise ReconstructionBlocked(
                     "individual_distribution",
                     "Les parts individuelles ne totalisent pas le montant retenu.",
                     project=observation.project_code,
                     observation=observation.pk,
+                    source_id=observation.source_id, retained=link.amount, assigned=assigned,
                 )
             if observation.data.get("bap_status") == "Envoyé SAGE":
                 confirmed = self.confirmed.get(f"inventory:{observation.pk}", [])
@@ -644,12 +648,14 @@ class DecisionBatch:
             parts.extend(
                 self._part(e, a, observation) for e, a in zip(entries, amounts, strict=True)
             )
-        if sum((p["amount"] for p in parts), ZERO) != decision["amount"]:
+        assigned = sum((p["amount"] for p in parts), ZERO)
+        if assigned != decision["amount"]:
             raise ReconstructionBlocked(
                 "individual_distribution",
                 "Validation sans montant individuellement attribuable au cadrage.",
                 project=observation.project_code,
                 observation=observation.pk,
+                source_id=observation.source_id, retained=decision["amount"], assigned=assigned,
             )
         return parts, decision, line.comment
 

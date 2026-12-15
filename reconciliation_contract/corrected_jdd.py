@@ -8,21 +8,51 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 HEADERS = (
-    "Code projet", "Année", "Date début", "Date fin", "Code ligne budgétaire",
-    "Libellé ligne budgetaire", "Nom du tiers", "Libellé SAGE", "Code tiers SAGE",
-    "Nature de dépense (SAGE)", "Nature de dépense (ATLAS)", "N° BAP (SAGE)",
-    "Statut BAP", "Date comptable", "N° pièce SAGE", "Pièce comptable justificative",
-    "Total charges projet (€)", "Total charges SAGE (€)", "Ecart comptable",
-    "Ecart vérifié", "Commentaires sur écart", "Montant refacturable (€)",
-    "Marge (€)", "MBO", "Nb unités prévues", "Prix unitaire prévu", "Commentaires",
-    "Date d'import", "Modifié par", "Modifié le", "Id",
+    "Code projet",
+    "Année",
+    "Date début",
+    "Date fin",
+    "Code ligne budgétaire",
+    "Libellé ligne budgetaire",
+    "Nom du tiers",
+    "Libellé SAGE",
+    "Code tiers SAGE",
+    "Nature de dépense (SAGE)",
+    "Nature de dépense (ATLAS)",
+    "N° BAP (SAGE)",
+    "Statut BAP",
+    "Date comptable",
+    "N° pièce SAGE",
+    "Pièce comptable justificative",
+    "Total charges projet (€)",
+    "Total charges SAGE (€)",
+    "Ecart comptable",
+    "Ecart vérifié",
+    "Commentaires sur écart",
+    "Montant refacturable (€)",
+    "Marge (€)",
+    "MBO",
+    "Nb unités prévues",
+    "Prix unitaire prévu",
+    "Commentaires",
+    "Date d'import",
+    "Modifié par",
+    "Modifié le",
+    "Id",
 )
 DATE_COLUMNS = frozenset(("Date début", "Date fin", "Date comptable"))
 DATETIME_COLUMNS = frozenset(("Date d'import", "Modifié le"))
-NUMBER_COLUMNS = frozenset((
-    "Total charges projet (€)", "Total charges SAGE (€)", "Ecart comptable",
-    "Montant refacturable (€)", "Marge (€)", "Nb unités prévues", "Prix unitaire prévu",
-))
+NUMBER_COLUMNS = frozenset(
+    (
+        "Total charges projet (€)",
+        "Total charges SAGE (€)",
+        "Ecart comptable",
+        "Montant refacturable (€)",
+        "Marge (€)",
+        "Nb unités prévues",
+        "Prix unitaire prévu",
+    )
+)
 MAX_DATA_ROWS = 1_048_575
 SHEET_NAME = "JDD Retraité"
 
@@ -61,7 +91,11 @@ def typed_row(source):
                     value = datetime.fromisoformat(str(value))
                 if isinstance(value, datetime) and value.tzinfo is not None:
                     raise ValueError("date source avec fuseau à arbitrer")
-                if header in DATE_COLUMNS and isinstance(value, datetime):
+                if (
+                    header in DATE_COLUMNS
+                    and isinstance(value, datetime)
+                    and value.time() == datetime.min.time()
+                ):
                     value = value.date()
             else:
                 value = str(value)

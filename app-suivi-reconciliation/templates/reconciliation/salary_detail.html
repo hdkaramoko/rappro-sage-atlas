@@ -1,6 +1,6 @@
 ﻿{% extends 'base.html' %}{% load review_ui %}
 {% block content %}<div class="salary-focus">{% include 'components/control_channels.html' %}
-<a class="back-link" href="{% url 'reconciliation:salary-generated' %}">← Lignes générées</a>
+<a class="back-link" href="{{ return_url }}">← Lignes générées</a>
 <section class="card"><h1>Réaffectation générée</h1><dl>
 <dt>Origine de l’écriture</dt><dd>SAGE X3 · {{ line.source.entry.document }}</dd>
 <dt>Code projet</dt><dd>{{ line.project_code }}</dd>

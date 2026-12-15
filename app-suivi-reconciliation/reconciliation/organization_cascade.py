@@ -99,5 +99,8 @@ def cascade_filters(rows, campaign, request, codes, code_field="project_code", *
     menus = [filter_menu("department", "Département", [(value, "Non renseigné" if value == MISSING else value) for value in departments], chosen_departments),
              filter_menu("pole", "Pôle", [(value, value) for value in poles], chosen_poles),
              filter_menu("project", "Projet", [(value, value) for value in compatible], chosen_projects)]
+    from .matrix import matrix_filter
+    rows, matrix_menu = matrix_filter(rows, campaign, request, code_field)
+    menus.append(matrix_menu)
     return rows, menus, {"organization_cascade": {"references": references, "missing": MISSING},
         "organization_notice": "Des sélections incompatibles avec le périmètre ont été retirées." if removed else ""}

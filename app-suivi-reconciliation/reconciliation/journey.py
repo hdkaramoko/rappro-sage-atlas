@@ -58,7 +58,7 @@ def safe_return(value, fallback=None):
     except Resolver404:
         return fallback
     return value if target.namespace == "reconciliation" and target.url_name in (
-        "reviews", "review-detail", "global-control-detail", "accounting-list", "accounting-detail", "incomplete-project") else fallback
+        "reviews", "review-detail", "global-control-detail", "accounting-list", "accounting-detail", "incomplete-project", "salary-generated", "salary-detail") else fallback
 
 
 def line_actions(line, inventory):

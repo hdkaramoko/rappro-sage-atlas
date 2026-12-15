@@ -178,6 +178,19 @@ def inventory_key(data):
     return build_business_key(data["project_code"], data["source_id"], data["fiscal_year"])
 
 
+def descriptive_inventory(payload, data, header):
+    """Valide le complément hors données métier ; transit jusqu'à insert_inventory."""
+    from reconciliation_contract.jdd_source import FIELD, validate_manifest, validate_complement
+    try:
+        availability = validate_manifest(header)
+        value = validate_complement(payload.get(FIELD), data, availability)
+        if FIELD in payload and availability is None:
+            raise ValueError("Complément JDD sans manifeste")
+    except (ValueError, TypeError) as exc:
+        raise ValidationError(str(exc)) from exc
+    return {**data, "_jdd_source": value}
+
+
 def insert_inventory(campaign, rows):
     """Insère `rows`, lot de dictionnaires Atlas normalisés, dans `campaign`.
 
@@ -202,6 +215,8 @@ def insert_inventory(campaign, rows):
     records = []
     with phase("inventory_compare"):
         for data, key in zip(rows, keys, strict=True):
+            stored = data.get("_jdd_source", {})
+            data = {name: value for name, value in data.items() if name != "_jdd_source"}
             old = previous.get(key)
             differences = {
                 name: {"before": old.data.get(name), "after": value}
@@ -225,6 +240,7 @@ def insert_inventory(campaign, rows):
                     source_id=data["source_id"],
                     fiscal_year=data["fiscal_year"],
                     data=data,
+                    jdd_source=stored,
                     sage_missing_mask=missing_mask(data, data["fiscal_year"]),
                     control_key=control_digest(control_identity(data))
                     if campaign.metadata.get("schema_version") == 3
@@ -686,6 +702,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
                 progress("Inventaire Sage préparé", sage_count)
         elif payload.get("type") == "inventory" and not proposals_started and not sage_started and not bap_started and not odg_started:
             data = normalize_inventory(payload.get("atlas"), extended=v3, ods_label_policy=ods_label_policy)
+            data = descriptive_inventory(payload, data, header)
             if year is not None and data["fiscal_year"] != year:
                 raise ValidationError("L'inventaire contient une ligne hors de l'année de campagne")
             batch.append(data)

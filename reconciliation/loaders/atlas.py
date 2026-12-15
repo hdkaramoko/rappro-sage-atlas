@@ -1,6 +1,7 @@
 """Chargement multi-feuilles du JDD Atlas."""
 
 import logging
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -48,9 +49,34 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
                     continue
                 logger.info("Lecture de la feuille Atlas '%s'", sheet)
                 frame = pd.read_excel(
-                    workbook, sheet_name=sheet, dtype="string", keep_default_na=False,
+                    workbook, sheet_name=sheet, dtype=object, keep_default_na=False,
                     na_values=[""],
                 ).dropna(how="all")
+                # Avant coercition texte, arrondis et déduplication : uniquement
+                # en mémoire ; le JSONL ne recevra que le complément B optimisé.
+                from reconciliation_contract.jdd_source import RAW_COLUMN, encode
+                from reconciliation_contract.corrected_jdd import HEADERS
+                source_origins = {column: column for column in HEADERS if column in frame}
+                if "Montant refacturables" in frame and "Montant refacturable (€)" not in frame:
+                    source_origins["Montant refacturable (€)"] = "Montant refacturables"
+                source_columns = list(source_origins)
+                def capture(column, value):
+                    if pd.isna(value):
+                        return None
+                    try:
+                        from reconciliation_contract.corrected_jdd import DATE_COLUMNS, DATETIME_COLUMNS
+                        if column in DATE_COLUMNS | DATETIME_COLUMNS:
+                            value = pd.to_datetime(value, format="mixed", dayfirst=True).to_pydatetime()
+                        return encode(column, value)
+                    except (ValueError, ArithmeticError):
+                        # Le loader historique compte/coerce ces erreurs. Le
+                        # contrat enrichi les refusera sans changer le moteur.
+                        return {"type": "text", "value": str(value)}
+                raw_values = [json.dumps({column: capture(column, value)
+                             for column, value in zip(source_columns, values)}, ensure_ascii=False)
+                              for values in frame[list(source_origins.values())].itertuples(index=False, name=None)]
+                frame = frame.astype("string")
+                frame[RAW_COLUMN] = raw_values
                 source_rows += len(frame)
                 if year is not None:
                     if "Année" not in frame:
@@ -76,6 +102,10 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
             raise AtlasLoaderError("La colonne 'Id' contient des identifiants vides.")
         rows_read = len(result)
         repeated = result.loc[result.duplicated('Id', keep=False)]
+        # La capture native ne doit pas modifier les diagnostics utilisés par
+        # le moteur. Ses conflits supplémentaires ne concernent que l'export.
+        jdd_conflicting_ids = int(repeated.drop_duplicates().groupby('Id').size().gt(1).sum())
+        repeated = repeated.drop(columns=[RAW_COLUMN])
         conflicting = repeated.drop_duplicates().groupby('Id').size().gt(1)
         conflicting_ids = int(conflicting.sum())
         if conflicting_ids:
@@ -107,6 +137,7 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
         )
         result = result.drop_duplicates(subset=["Id"], keep="first", ignore_index=True)
         record_summary(result, "Atlas", rows_read, valid_sheets)
+        result.attrs['jdd_identity_conflicts'] = jdd_conflicting_ids
         result.attrs['load_summary']['conflicting_ids'] = conflicting_ids
         result.attrs['load_summary']['technical_duplicates_removed'] = rows_read - len(result) - int((repeated.drop_duplicates().groupby('Id').size() - 1).clip(lower=0).sum())
         if year is not None:

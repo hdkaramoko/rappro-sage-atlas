@@ -379,6 +379,7 @@ class CampaignInventory(models.Model):
     source_id = models.CharField(max_length=120)
     fiscal_year = models.PositiveSmallIntegerField()
     data = models.JSONField(default=dict)
+    jdd_source = models.JSONField(default=dict, editable=False)
     control_key = models.CharField(max_length=64, blank=True, db_index=True)
     ods_scope = models.CharField(max_length=64, blank=True, default="")
     present = models.BooleanField(default=True)

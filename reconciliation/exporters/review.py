@@ -95,6 +95,23 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     target.parent.mkdir(parents=True, exist_ok=True)
     from reconciliation_contract.atlas_context import ATLAS_CONTEXT, context_number
     canonical = canonical_atlas(atlas)
+    from reconciliation_contract.jdd_source import (
+        FIELD as JDD_FIELD, RAW_COLUMN, manifest, complement, inventory_projection, validate_complement,
+    )
+    jdd_manifest = None
+    if controls is not None and RAW_COLUMN in atlas:
+        from reconciliation_contract.corrected_jdd import HEADERS
+        available = set(HEADERS)
+        previous_columns = None
+        for raw in atlas[RAW_COLUMN]:
+            columns = set(json.loads(raw))
+            if previous_columns is not None and columns != previous_columns:
+                raise ValueError("Schémas JDD différents entre feuilles : disponibilité non univoque")
+            previous_columns = columns
+            available.intersection_update(columns)
+        jdd_manifest = manifest(available, conflicting_ids=max(
+            atlas.attrs.get("jdd_identity_conflicts", 0),
+            atlas.attrs.get("load_summary", {}).get("conflicting_ids", 0)))
     for column in ATLAS_CONTEXT:
         canonical[column] = [context_number(json_value(value)) for value in atlas[column]] if column in atlas else None
     if controls is not None:
@@ -136,6 +153,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             now = datetime.now(timezone.utc).isoformat()
             version = 3 if controls is not None else 2
             emit({"type": "campaign", "schema_version": version,
+                  **({JDD_FIELD: jdd_manifest} if jdd_manifest is not None else {}),
                   **department_header,
                   **({"bap_history_policy": BAP_HISTORY_POLICY, "bap_history_summary": bap_history_summary or {}}
                      if bap_history is not None else {}),
@@ -155,10 +173,16 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             if version == 3:
                 from reconciliation.multiples import INVENTORY, inventory_rows
                 context_rows = canonical[list(ATLAS_CONTEXT)].itertuples(index=False, name=None)
-                for row, values, bap in zip(inventory_rows(atlas), context_rows, canonical["N° BAP (SAGE)"], strict=True):
+                for position, (row, values, bap) in enumerate(zip(inventory_rows(atlas), context_rows, canonical["N° BAP (SAGE)"], strict=True)):
                     context = dict(zip(ATLAS_CONTEXT, values))
-                    emit({"type": "inventory", "atlas": {**{column: row[field] for column, field in INVENTORY.items()},
-                        "N° BAP (SAGE)": json_value(bap), **context}})
+                    raw = {**{column: row[field] for column, field in INVENTORY.items()},
+                           "N° BAP (SAGE)": json_value(bap), **context}
+                    extra = {}
+                    if jdd_manifest is not None:
+                        extra[JDD_FIELD] = complement(json.loads(atlas[RAW_COLUMN].iloc[position]),
+                                                      inventory_projection(raw), jdd_manifest)
+                        validate_complement(extra[JDD_FIELD], inventory_projection(raw), jdd_manifest)
+                    emit({"type": "inventory", "atlas": raw, **extra})
             else:
                 columns = (*INVENTORY_COLUMNS, *ATLAS_CONTEXT)
                 for values in canonical[list(columns)].itertuples(index=False, name=None):

@@ -26,7 +26,8 @@ from .history_content import (
 
 def pack(row):
     return plain(
-        {field.attname: getattr(row, field.attname) for field in row._meta.concrete_fields}
+        {field.attname: getattr(row, field.attname) for field in row._meta.concrete_fields
+         if not (row._meta.model_name == "campaigninventory" and field.name == "jdd_source")}
     )
 
 

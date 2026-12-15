@@ -6,6 +6,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 from openpyxl import load_workbook
+
 from reconciliation_contract.corrected_jdd import (
     HEADERS,
     MAX_DATA_ROWS,
@@ -32,12 +33,24 @@ def example_row():
         "Total charges SAGE (€)": "0",
         "Prix unitaire prévu": "1.123456",
         "Nb unités prévues": "2.5",
-        "Commentaires sur écart": "=HYPERLINK(\"https://example.org\",\"x\")",
+        "Commentaires sur écart": '=HYPERLINK("https://example.org","x")',
         "Commentaires": "+source préservée",
     }
 
 
 class CorrectedJddExcelTests(SimpleTestCase):
+    def test_source_time_in_date_column_is_preserved_without_rounding(self):
+        source = example_row()
+        source["Date début"] = datetime(2026, 1, 2, 12, 34, 56, 123000)
+        with write_corrected_jdd([source], row_count=1) as output:
+            workbook = load_workbook(output)
+            self.assertEqual(workbook.active["C2"].value, source["Date début"])
+            self.assertIn("hh:mm:ss", workbook.active["C2"].number_format)
+            workbook.close()
+        source["Date début"] = datetime(2026, 1, 2, 12, 34, 56, 123456)
+        with self.assertRaisesMessage(IncompleteJdd, "Précision temporelle"):
+            write_corrected_jdd([source], row_count=1)
+
     def test_roundtrip_exact_contract_types_and_literal_text(self):
         source = example_row()
         before = source.copy()
@@ -84,8 +97,12 @@ class CorrectedJddExcelTests(SimpleTestCase):
         self.assertEqual(row[-1], "0")
         self.assertEqual(row[2], date(2026, 1, 1))
         self.assertIsInstance(row[17], Decimal)
-        for column, value in (("Marge (€)", "NaN"), ("Année", "2026.1"),
-                              ("Date fin", "invalid"), ("Commentaires", "x" * 32768)):
+        for column, value in (
+            ("Marge (€)", "NaN"),
+            ("Année", "2026.1"),
+            ("Date fin", "invalid"),
+            ("Commentaires", "x" * 32768),
+        ):
             with self.subTest(column=column), self.assertRaises(IncompleteJdd):
                 typed_row({**source, column: value})
 

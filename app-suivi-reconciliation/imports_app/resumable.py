@@ -194,7 +194,7 @@ def create_staging(job, header):
 @party_context()
 @measured("preparation_batches")
 def _stage_batch(campaign, job, rows, state):
-    from reconciliation.campaigns import normalize_inventory, insert_inventory, inventory_key
+    from reconciliation.campaigns import normalize_inventory, insert_inventory, inventory_key, descriptive_inventory
     from reconciliation.sage_import import insert_sage_batch
     from reconciliation.bap_history import insert_batch
     from reconciliation_contract.bap_history import bap_key
@@ -215,6 +215,7 @@ def _stage_batch(campaign, job, rows, state):
         if section == "inventory":
             data = normalize_inventory(payload.get("atlas"), extended=metadata["schema_version"] == 3,
                                        ods_label_policy=metadata.get("ods_label_policy"))
+            data = descriptive_inventory(payload, data, metadata)
             if campaign.fiscal_year is not None and data["fiscal_year"] != campaign.fiscal_year:
                 raise ValidationError("Inventaire hors de l'année de campagne")
             inventory.append(data)
@@ -297,6 +298,8 @@ def publication_lock(*, business_write=False):
             cursor.execute("SET LOCAL lock_timeout = '10s'")
             lock = "pg_advisory_xact_lock_shared" if business_write else "pg_advisory_xact_lock"
             cursor.execute(f"SELECT {lock}(%s)", [734129827])
+            from reconciliation.retention_gate import assert_no_reduction
+            assert_no_reduction()
             if not business_write:
                 cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
                                + " IN SHARE ROW EXCLUSIVE MODE")

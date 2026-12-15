@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from .history_base import HistoricalEvent
 from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
+from .reduction_models import CampaignReduction, ReductionBatch
 from .accounting_models import AccountingGroup, AccountingProject
 from .salary_models import GeneratedSalaryLine, SalaryAssessment, SalaryContribution, SalaryEvent, SalaryPreview
 from django.db.models import Q, QuerySet
@@ -302,6 +303,7 @@ class Campaign(models.Model):
     previous = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
     is_current = models.BooleanField(default=False)
     published = models.BooleanField(default=True)
+    inventory_state = models.CharField(max_length=16, default="FULL", editable=False)
     objects = PublishedCampaignManager()
     all_objects = models.Manager()
     inventory_complete = models.BooleanField(default=True)
@@ -377,6 +379,7 @@ class CampaignInventory(models.Model):
     source_id = models.CharField(max_length=120)
     fiscal_year = models.PositiveSmallIntegerField()
     data = models.JSONField(default=dict)
+    jdd_source = models.JSONField(default=dict, editable=False)
     control_key = models.CharField(max_length=64, blank=True, db_index=True)
     ods_scope = models.CharField(max_length=64, blank=True, default="")
     present = models.BooleanField(default=True)

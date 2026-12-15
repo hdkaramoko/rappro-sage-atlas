@@ -164,6 +164,9 @@ def _locked_inventory(pk: int, user) -> CampaignInventory:
     source absente. L'appelant doit être dans transaction.atomic.
     """
     from .campaign_views import projects_for
+    from imports_app.resumable import publication_lock
+    with publication_lock(business_write=True):
+        pass  # Le verrou transactionnel demeure acquis jusqu'au commit métier.
     entry = CampaignInventory.objects.select_related("campaign").get(pk=pk)
     if not user.is_authenticated or not user.is_active or not projects_for(user).filter(code=entry.project_code).exists():
         raise PermissionDenied

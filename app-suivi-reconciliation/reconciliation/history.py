@@ -55,6 +55,13 @@ def plain(value):
     return json.loads(json.dumps(value, cls=ExactHistoryEncoder, ensure_ascii=False))
 
 
+def same_payload(left, right):
+    # L'égalité Python confond True et 1, ou 1 et 1.0 ; le contenu JSON exact non.
+    return json.dumps(left, sort_keys=True, ensure_ascii=False, allow_nan=False) == json.dumps(
+        right, sort_keys=True, ensure_ascii=False, allow_nan=False
+    )
+
+
 def event_body(event):
     if hasattr(event, "snapshot"):
         body = copy.deepcopy(event.snapshot)
@@ -100,7 +107,7 @@ def evidence(payload, using="default"):
     stored, _ = HistoryEvidence.objects.using(using).get_or_create(
         key=key, defaults={"payload": payload}
     )
-    if stored.payload != payload:
+    if not same_payload(stored.payload, payload):
         raise ValidationError("Conflit de contenu sur une preuve historique.")
     if cache is not None:
         if len(cache["proofs"]) >= 500:
@@ -114,23 +121,24 @@ def store_evidence_batch(payloads, using="default"):
     from .models import HistoryEvidence
 
     values = {digest(plain(payload)): plain(payload) for payload in payloads}
-    existing = HistoryEvidence.objects.using(using).in_bulk(values)
-    if any(existing[key].payload != values[key] for key in existing):
-        raise ValidationError("Conflit de preuve historique.")
-    additions = [
-        HistoryEvidence(key=key, payload=value)
-        for key, value in values.items()
-        if key not in existing
-    ]
-    try:
-        with transaction.atomic(using=using):
-            HistoryEvidence.objects.using(using).bulk_create(additions, batch_size=500)
-    except IntegrityError:
+    for attempt in range(3):
         existing = HistoryEvidence.objects.using(using).in_bulk(values)
-        if set(existing) != set(values) or any(
-            existing[key].payload != values[key] for key in values
-        ):
-            raise
+        if any(not same_payload(existing[key].payload, values[key]) for key in existing):
+            raise ValidationError("Conflit de preuve historique.")
+        additions = [
+            HistoryEvidence(key=key, payload=value)
+            for key, value in values.items()
+            if key not in existing
+        ]
+        if not additions:
+            break
+        try:
+            with transaction.atomic(using=using):
+                HistoryEvidence.objects.using(using).bulk_create(additions, batch_size=500)
+            break
+        except IntegrityError:
+            if attempt == 2:
+                raise
     if _batch.get() is not None:
         if len(_batch.get()["proofs"]) + len(values) > 1000:
             _batch.get()["proofs"].clear()
@@ -236,6 +244,7 @@ def attach_contexts(events, *, using="default"):
         actor = event.actor
         source, proof = {}, None
         provenance = None
+        duplicate_key = None
         if hasattr(event, "inventory"):
             inventory = event.inventory
             source = {k: inventory.data.get(k) for k in ATLAS_FIELDS}
@@ -251,11 +260,14 @@ def attach_contexts(events, *, using="default"):
             from .models import (
                 CampaignSageEntry,
                 ControlContribution,
-                HistoryEvidence,
                 HistorySource,
             )
 
             body = event_body(event)
+            from .history_duplicates import capture_duplicate, concerns_duplicate
+
+            if concerns_duplicate(body):
+                duplicate_key = evidence(capture_duplicate(inventory), using)
             parts = [
                 part
                 for state in ("before", "after")
@@ -286,9 +298,13 @@ def attach_contexts(events, *, using="default"):
                         "campaign_id": body.get("after", {}).get("origin_campaign"),
                         "events": prior.payload.get("events", []),
                     }
-                    proofs = HistoryEvidence.objects.in_bulk(prior.payload.get("sage", {}).values())
-                    for stored in proofs.values():
-                        row = stored.payload.get("sage")
+                    from .history_content import fetch_proofs, sage_row
+
+                    proofs = fetch_proofs(prior.payload.get("sage", {}).values())
+                    for pk, proof_key in prior.payload.get("sage", {}).items():
+                        if proof_key not in proofs:
+                            continue
+                        row = sage_row(proofs[proof_key], int(pk), prior.campaign_id)
                         if (
                             row
                             and row not in sage
@@ -348,16 +364,10 @@ def attach_contexts(events, *, using="default"):
                 )
             department = departments[pair]
         missing_sage = hasattr(event, "inventory") and bool(parts or references) and not proof
-        duplicate_dependency = (
-            hasattr(event, "after")
-            and (event.after.get("adjustment") or {}).get("reason") == "DUPLICATE"
-        )
         payload = plain(
             {
                 "version": 1,
-                "complete": bool(
-                    campaign and project and not missing_sage and not duplicate_dependency
-                ),
+                "complete": bool(campaign and project and not missing_sage),
                 "event_sha256": digest(plain(event_body(event))),
                 "identity": {"type": event._meta.label, "id": event.pk, "at": event.created_at},
                 "campaign": {
@@ -372,15 +382,11 @@ def attach_contexts(events, *, using="default"):
                 "actor": {"id": event.actor_id, "label": str(actor) if actor else "Automatique"},
                 "source": source,
                 "evidence": proof,
+                **({"duplicate_evidence": duplicate_key} if duplicate_key else {}),
                 "department": department,
                 "origin": provenance,
                 "policies": {k: campaign.metadata.get(k) for k in POLICIES} if campaign else {},
                 "unavailable": (["Preuve SAGE historique indisponible"] if missing_sage else [])
-                + (
-                    ["Témoins du doublon : source historique exacte encore requise"]
-                    if duplicate_dependency
-                    else []
-                )
                 + ([] if campaign else ["Campagne d’origine non documentée"]),
             }
         )
@@ -424,6 +430,31 @@ def read_context(event, proofs=None):
                 context["unavailable"] = ["Preuve mutualisée absente ou incohérente"]
             else:
                 context["evidence_payload"] = copy.deepcopy(proof.payload)
+        duplicate_key = context.get("duplicate_evidence")
+        from .history_duplicates import concerns_duplicate, valid_event_duplicate
+
+        if hasattr(event, "after") and concerns_duplicate(event_body(event)) and not duplicate_key:
+            context["complete"] = False
+            context.setdefault("unavailable", []).append("Témoins historiques non documentés")
+        if duplicate_key:
+            from .models import HistoryEvidence
+
+            proof = (
+                proofs.get(duplicate_key)
+                if proofs is not None
+                else HistoryEvidence.objects.filter(pk=duplicate_key).first()
+            )
+            if (
+                proof is None
+                or digest(proof.payload) != duplicate_key
+                or not valid_event_duplicate(proof.payload, context)
+            ):
+                context["complete"] = False
+                context.setdefault("unavailable", []).append(
+                    "Preuve de doublon absente ou incohérente"
+                )
+            else:
+                context["duplicate_payload"] = copy.deepcopy(proof.payload)
         return context
     return {
         "version": 0,
@@ -442,7 +473,10 @@ def decorate_events(events):
     from .models import HistoryEvidence
 
     keys = {
-        event.historical_context.get("evidence") for event in events if event.historical_context
+        event.historical_context.get(field)
+        for event in events
+        if event.historical_context
+        for field in ("evidence", "duplicate_evidence")
     }
     proofs = HistoryEvidence.objects.in_bulk(keys - {None})
     for event in events:

@@ -17,4 +17,8 @@
 {% if sage %}<section class="card"><h2>Écritures SAGE à la date de l’action</h2>{% for entry in sage %}<p>{{ entry.project_code }} · {{ entry.fiscal_year }} · {{ entry.document }} · {{ entry.date }} · Journal {{ entry.journal }} · Ligne {{ entry.line }} / {{ entry.analytic_line }} · Tiers {{ entry.third_party }} · Montant source {{ entry.amount }} {{ entry.currency }}</p>{% endfor %}</section>{% endif %}
 {% for key,available in capacities %}<p>Disponible historique de la pièce après l’action : {{ available|default_if_none:'Information indisponible' }}</p>{% endfor %}
 {% if frozen.origin.events %}<section class="card"><h2>Chaîne de reprise</h2>{% for origin in frozen.origin.events %}<p><a href="{% url 'reconciliation:history-event' origin.kind origin.id %}">Action d’origine</a></p>{% endfor %}</section>{% endif %}
+{% if frozen.duplicate_payload %}<section class="card"><h2>Témoins historiques du doublon</h2>
+<p>Projet {{ frozen.duplicate_payload.project_code }} · Exercice {{ frozen.duplicate_payload.fiscal_year }} · Pièce {{ frozen.duplicate_payload.content.sage_document_number }} · Montant source {{ frozen.duplicate_payload.content.total_sage_charges }}</p>
+{% for witness in frozen.duplicate_payload.witnesses %}<p>{{ witness.business_key }} · Id Atlas {{ witness.source_id }}</p>{% empty %}<p>Aucun témoin identique à la date de cette action. Une reprise automatique reste soumise aux contrôles métier.</p>{% endfor %}
+<p>Ces témoins décrivent le passé et ne réservent aucune écriture SAGE courante.</p></section>{% endif %}
 {% endblock %}

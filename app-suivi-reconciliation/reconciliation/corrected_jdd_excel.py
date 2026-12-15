@@ -1,5 +1,6 @@
 """Écriture du contrat JDD complet ; aucune dépendance aux modèles ou à HTTP."""
 
+from datetime import datetime
 from decimal import Decimal
 from tempfile import TemporaryFile
 
@@ -7,6 +8,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
+
 from reconciliation_contract.corrected_jdd import (
     DATE_COLUMNS,
     DATETIME_COLUMNS,
@@ -49,6 +51,10 @@ def write_corrected_jdd(rows, *, row_count):
                 raise IncompleteJdd("Le volume a changé pendant la génération ; relancer l'export.")
             cells = []
             for header, value in zip(HEADERS, typed_row(source), strict=True):
+                if isinstance(value, datetime) and value.microsecond % 1000:
+                    raise IncompleteJdd(
+                        "Précision temporelle incompatible avec Excel : millisecondes requises."
+                    )
                 if isinstance(value, Decimal):
                     # Excel garantit quinze chiffres significatifs. Refuser une
                     # perte de précision au lieu de changer un montant en texte.
@@ -63,7 +69,9 @@ def write_corrected_jdd(rows, *, row_count):
                     cell.data_type = "s"
                     cell.number_format = "@"
                 elif header in DATE_COLUMNS:
-                    cell.number_format = "dd/mm/yyyy"
+                    cell.number_format = (
+                        "dd/mm/yyyy hh:mm:ss.000" if isinstance(value, datetime) else "dd/mm/yyyy"
+                    )
                 elif header in DATETIME_COLUMNS:
                     cell.number_format = "dd/mm/yyyy hh:mm:ss"
                 elif header in NUMBER_COLUMNS:

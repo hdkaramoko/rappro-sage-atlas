@@ -91,6 +91,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "reconciliation.retention_gate.RetentionGateMiddleware",
     "maintenance.middleware.MaintenanceSafeSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -208,6 +209,9 @@ MATCHING_S3_BUCKET = os.getenv("MATCHING_S3_BUCKET", "")
 CELLAR_ADDON_HOST = os.getenv("CELLAR_ADDON_HOST", "")
 CELLAR_ADDON_KEY_ID = os.getenv("CELLAR_ADDON_KEY_ID", "")
 CELLAR_ADDON_KEY_SECRET = os.getenv("CELLAR_ADDON_KEY_SECRET", "")
+CAMPAIGN_RETENTION_REDUCTION_ENABLED = os.getenv("CAMPAIGN_RETENTION_REDUCTION_ENABLED", "0") == "1"
+CAMPAIGN_RETENTION_ENVIRONMENT_ID = os.getenv("CAMPAIGN_RETENTION_ENVIRONMENT_ID", "")
+CAMPAIGN_RETENTION_RECEIPT_KEY_FILE = os.getenv("CAMPAIGN_RETENTION_RECEIPT_KEY_FILE", "")
 if MATCHING_STORAGE_BACKEND not in {"filesystem", "s3"}:
     raise ImproperlyConfigured("MATCHING_STORAGE_BACKEND doit être filesystem ou s3")
 if MATCHING_STORAGE_BACKEND == "s3":
@@ -220,6 +224,17 @@ if MATCHING_JOB_RUNNER not in {"local", "supervised"}:
 MATCHING_IMPORT_BATCH_SIZE = int(os.getenv("MATCHING_IMPORT_BATCH_SIZE", "500"))
 MATCHING_MAX_ATTEMPTS = int(os.getenv("MATCHING_MAX_ATTEMPTS", "3"))
 MATCHING_HEARTBEAT_TIMEOUT = int(os.getenv("MATCHING_HEARTBEAT_TIMEOUT", "120"))
+
+# Export synchrone privé ; augmenter le volume exige une validation de la cible.
+try:
+    JDD_EXPORT_MAX_ROWS = int(os.getenv("JDD_EXPORT_MAX_ROWS", "1000"))
+    JDD_EXPORT_MAX_SECONDS = float(os.getenv("JDD_EXPORT_MAX_SECONDS", "20"))
+    JDD_EXPORT_MAX_BYTES = int(os.getenv("JDD_EXPORT_MAX_BYTES", "33554432"))
+    if not (1 <= JDD_EXPORT_MAX_ROWS <= 1_048_575 and 0 < JDD_EXPORT_MAX_SECONDS <= 20
+            and JDD_EXPORT_MAX_BYTES > 0):
+        raise ValueError
+except ValueError as exc:
+    raise ImproperlyConfigured("Limites d'export JDD invalides") from exc
 MATCHING_RETENTION_DAYS = int(os.getenv("MATCHING_RETENTION_DAYS", "30"))
 FILE_UPLOAD_TEMP_DIR = os.getenv("FILE_UPLOAD_TEMP_DIR") or None
 MATCHING_MAX_FILE_BYTES = 5 * 1024**3

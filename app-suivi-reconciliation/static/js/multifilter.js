@@ -37,6 +37,11 @@ function initializeMultiFilters() {
   for (const menu of document.querySelectorAll('[data-multi-filter]')) {
     /** Synchronise un changement local sans accès réseau ni altération des filtres voisins. */
     function synchronizeFilter(event) {
+      const radio = menu.querySelector('input[type=radio]:checked');
+      if (radio) {
+        menu.querySelector('[data-filter-summary]').textContent = radio.closest('label').textContent.trim();
+        return;
+      }
       const all = menu.querySelector('[data-filter-all]');
       const choices = Array.from(menu.querySelectorAll('input[type=checkbox]')).filter(input => input !== all);
       const summary = menu.querySelector('[data-filter-summary]');

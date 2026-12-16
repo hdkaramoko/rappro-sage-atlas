@@ -211,7 +211,7 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .multi-filter summary span {display:block;font-size:12px;color:var(--muted)}
 .multi-filter fieldset {position:absolute;top:100%;left:0;z-index:12;background:white;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:240px;max-height:300px;overflow:auto;box-shadow:0 6px 18px #0002}
 .multi-filter label {display:flex;gap:8px;align-items:center;padding:7px 4px;font-weight:400}
-.multi-filter input[type=checkbox] {width:auto;margin:0}
+.multi-filter input[type=checkbox],.multi-filter input[type=radio] {width:auto;min-height:0;margin:0}
 .multi-filter summary:focus-visible,.revision-panel>summary:focus-visible {outline:3px solid #93b4ff;outline-offset:2px}
 .revision-panel {margin:18px 0}.revision-panel>summary {font-weight:600}.revision-panel>form {padding:16px 0}
 .review-filter-layout {container-type:inline-size}
@@ -228,7 +228,7 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 .workspace-filter-footer {display:flex;align-items:end;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;border-top:1px solid #edf0f5;margin-top:12px;padding-top:12px}
 .workspace-filter-footer>.page-size-filter {width:auto;flex:0 1 6rem;min-width:0;margin-right:auto}
 .workspace-filters .workspace-filter-footer>.filter-actions {border:0;padding:0;align-items:center;gap:18px;flex-wrap:wrap;min-width:0}
-/* Six menus de même proportion ; la recherche conserve trois parts sur desktop. */
+/* Les vues définissent explicitement le nombre de critères avant la recherche. */
 @container (min-width:1000px) {
   .workspace-filter-fields {grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,3fr)}
   .workspace-filter-fields>.search-field {grid-column:auto}
@@ -365,6 +365,48 @@ input[type=file]::file-selector-button {border:1px solid #cfdaee;background:#fff
 @media(min-width:1200px){.incomplete-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,2fr)}.incomplete-workspace-filters .workspace-filter-fields>.search-field {grid-column:auto}}
 @media(max-width:900px){.control-workspace-filters .workspace-filter-fields {grid-template-columns:repeat(2,minmax(0,1fr))}.control-workspace-filters .workspace-filter-fields>.search-field {grid-column:1/-1}}
 @media(max-width:540px){.control-workspace-filters .workspace-filter-fields {grid-template-columns:minmax(0,1fr)}.control-workspace-filters .workspace-filter-footer,.control-workspace-filters .filter-actions {justify-content:flex-start}.incomplete-projects-table {min-width:520px}}
+
+/* Matrice partage le déclencheur Projet ; son aide reste indépendante du champ désactivé. */
+.single-filter {position:relative;min-width:140px}
+.single-filter-help {position:absolute;top:8px;right:24px;z-index:1;line-height:1}
+.single-filter:has(.single-filter-help) summary {padding-right:48px}
+.single-filter .multi-filter {min-width:0}
+.multi-filter fieldset:disabled {color:var(--muted)}
+.multi-filter fieldset:disabled label {cursor:default}
+
+.filter-bar.workspace-filters {container-type:inline-size}
+.review-filters {--criteria-count:7}
+.financial-workspace-filters {--criteria-count:7;--criteria-columns:repeat(4,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,2fr)}
+.incomplete-workspace-filters,.salary-filters,.reexamination-filters {--criteria-count:5}
+.workspace-filters .workspace-filter-fields {grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.workspace-filters .workspace-filter-fields>.search-field {grid-column:1/-1}
+.workspace-filter-fields>.single-filter {min-width:0}
+.workspace-filter-fields .multi-filter>summary {height:68px;padding:10px 8px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-filter-fields .single-filter:has(.single-filter-help) summary {padding-right:44px}
+.workspace-filter-fields .multi-filter>summary [data-filter-summary] {overflow:hidden;text-overflow:ellipsis}
+.workspace-filter-fields>.field {height:68px;display:flex;flex-direction:column;justify-content:space-between}
+.workspace-filter-fields>.field>label {margin:0}
+.workspace-filter-fields>.field>input {height:42px}
+.workspace-filter-fields .multi-filter fieldset {left:0;right:auto;width:280px;max-width:calc(100cqi - 32px)}
+.workspace-filter-fields .multi-filter input[type=radio] {flex:0 0 auto}
+@container (min-width:950px) {
+  .workspace-filters .workspace-filter-fields {grid-template-columns:var(--criteria-columns,repeat(var(--criteria-count),minmax(0,1fr)) minmax(0,2fr))}
+  .workspace-filters .workspace-filter-fields>.search-field {grid-column:auto}
+}
+@container (max-width:700px) {
+  .workspace-filters .workspace-filter-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .workspace-filter-fields>.multi-filter:nth-child(2n)>fieldset,
+  .workspace-filter-fields>:nth-child(2n) .multi-filter>fieldset {left:auto;right:0}
+}
+@container (min-width:701px) and (max-width:949px) {
+  .workspace-filter-fields>.multi-filter:nth-child(3n)>fieldset,
+  .workspace-filter-fields>:nth-child(3n) .multi-filter>fieldset {left:auto;right:0}
+}
+@container (max-width:400px) {
+  .workspace-filters .workspace-filter-fields {grid-template-columns:minmax(0,1fr)}
+  .workspace-filter-fields>.multi-filter:nth-child(n)>fieldset,
+  .workspace-filter-fields>:nth-child(n) .multi-filter>fieldset {left:0;right:auto}
+}
 .sage-choice-target input.sage-choice{width:18px;height:18px;min-width:18px;min-height:18px;margin:0;padding:0;accent-color:var(--color-primary);cursor:pointer}
 .sage-choice-target input.sage-choice:focus-visible{outline:3px solid #2553e8;outline-offset:3px}
 .sage-choice-target input.sage-choice:disabled{opacity:.5;cursor:not-allowed}

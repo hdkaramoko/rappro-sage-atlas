@@ -3,6 +3,7 @@
 {% if partial_response %}{% for message in messages %}<p class="notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}{% endif %}
 
 <a class="back-link" href="{{ return_url }}">← Retour</a>
+{% if incomplete_workflow %}{% include "components/control_channels.html" with control_channel="incomplete" %}{% endif %}
 {% if not sent_detail %}{% include "components/next_review.html" %}{% endif %}
 <div class="control-detail-stack inventory-page">
 <header id="inventory-heading" tabindex="-1" {% if sent_detail and confirmed and request.method == 'GET' and request.GET.outcome == 'validated' %}data-validation-complete{% endif %} class="page-heading{% if sent_detail %} sent-heading{% endif %}"><div><p class="eyebrow">{{ inventory.project_code }} · {{ inventory.fiscal_year }}</p>

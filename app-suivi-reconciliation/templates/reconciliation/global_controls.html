@@ -10,7 +10,7 @@
 {% if request.GET.piece_type_exact == '1' %}<input type="hidden" name="piece_type_exact" value="1">{% endif %}
 <div class="workspace-filter-fields">
 {% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
-<div class="field search-field"><label for="global-search">Projet, pièce ou tiers ODS/ODG</label><input id="global-search" name="q" value="{{ search }}"></div>
+<div class="field search-field"><label for="global-search">Recherche</label><input id="global-search" placeholder="Projet, pièce ou tiers ODS/ODG" aria-label="Recherche : projet, pièce ou tiers ODS/ODG" name="q" value="{{ search }}"></div>
 </div>
 <div class="workspace-filter-footer"><div class="filter-actions"><button type="submit">Appliquer</button><a class="reset-link" href="{% url 'reconciliation:reviews' %}?view=controls&amp;department=&amp;project=">Réinitialiser</a></div></div>
 </form>{% include "components/organization_cascade.html" %}</div>

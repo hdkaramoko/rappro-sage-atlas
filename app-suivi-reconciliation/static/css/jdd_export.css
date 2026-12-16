@@ -1,0 +1,9 @@
+.jdd-export-card{padding:1.5rem;margin-bottom:1rem}
+.jdd-export-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem}
+.jdd-export-page label{display:block;font-weight:650;margin-bottom:.4rem}
+.jdd-export-page select{width:100%;min-width:0}
+.jdd-export-page select[multiple]{min-height:12rem}
+.jdd-export-page .notice.danger{background:#fff0ed;color:var(--danger);border:1px solid #fecdca}
+.jdd-export-page .notice.warning{background:#fff8df;color:#805b00;border:1px solid #f4d57c}
+.jdd-export-page button:disabled{opacity:.65;cursor:progress}
+@media(max-width:700px){.jdd-export-options{grid-template-columns:1fr}.jdd-export-card{padding:1rem}}

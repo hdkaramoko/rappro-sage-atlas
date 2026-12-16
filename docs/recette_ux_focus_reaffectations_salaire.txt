@@ -1,0 +1,100 @@
+Focus réaffectations de salaire — simplification UX du 12 décembre 2026
+
+Résultat
+--------
+Le tableau suit directement les filtres. La navigation secondaire regroupe
+À générer, À vérifier, Lignes générées et Toutes. Les compteurs des candidates
+portent sur le portefeuille et les filtres appliqués, avant pagination.
+Le pavé de sélection, les boutons radio et les doubles cases ont été retirés.
+
+Une case coche une écriture ; la case d'en-tête coche la page et expose son
+état partiel. La barre d'actions permet de sélectionner tous les résultats
+générables du périmètre. La même case retire une écriture de cette sélection.
+La sélection et les exclusions sont conservées entre les pages dans la session
+du navigateur, séparément par utilisateur et campagne. Un changement effectif
+de recherche, de filtres ou de vue réinitialise la sélection et le signale.
+
+Générer N lignes ouvre une seule fenêtre réunissant le nombre, le total signé,
+les références figées et l'effet sur Atlas retenu. Les références de l'aperçu
+sont paginées dans cette fenêtre. Fermer ou Échap annule sans génération.
+Les cas À vérifier passent par Examiner, avec les contreparties Atlas possibles
+et la confirmation individuelle. Ils ne sont jamais sélectionnés en masse.
+
+Le serveur résout et recontrôle la sélection, la campagne affichée, les droits,
+la disponibilité et les doublons. Les écritures écartées sont signalées ; aucune
+nouvelle référence apparue après l'aperçu ne rejoint sa génération. Le résultat
+de l'action reste affiché après le retour sur la liste, avec accès aux lignes
+générées. La recherche et les filtres sont conservés dans les liens de retour.
+
+La recherche couvre code projet entier ou partiel, tiers et numéro de pièce,
+combinés par OU, puis intersectés avec les filtres et le portefeuille autorisé.
+Un code projet saisi n'écrase plus le filtre Projet dans ce volet. Les autres
+pages gardent leur comportement de recherche existant.
+
+Fichiers modifiés
+-----------------
+app-suivi-reconciliation/reconciliation/salary_views.py
+app-suivi-reconciliation/reconciliation/organization_cascade.py
+app-suivi-reconciliation/reconciliation/salary_ux.py (nouveau)
+app-suivi-reconciliation/reconciliation/test_salary_ux.py (nouveau)
+app-suivi-reconciliation/static/js/salary_selection.js (nouveau)
+app-suivi-reconciliation/static/css/salary_focus.css
+app-suivi-reconciliation/templates/reconciliation/salary_workspace.html
+app-suivi-reconciliation/templates/reconciliation/salary_generated.html
+app-suivi-reconciliation/templates/reconciliation/salary_confirmation.html (nouveau)
+app-suivi-reconciliation/templates/components/salary_filters.html (nouveau)
+app-suivi-reconciliation/templates/components/salary_navigation.html (nouveau)
+app-suivi-reconciliation/tools/check_salary_ux_browser.py (nouveau)
+docs/recette_ux_focus_reaffectations_salaire.txt
+
+Recette serveur
+---------------
+Depuis la racine du dépôt :
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py test reconciliation.test_salary_ux reconciliation.test_salary_focus reconciliation.test_accounting reconciliation.test_accounting_totals reconciliation.test_cascade_filters.CascadeFilterTests --noinput
+
+40 tests ciblés réussis. Les quatre nouveaux scénarios vérifient :
+- recherche projet partielle et entière, tiers et pièce, avec filtre actif,
+  compteurs et sélection globale sur le même résultat ;
+- deux pages, exclusion, aperçu figé, total signé et références effectivement
+  générées, en excluant une écriture apparue après l'aperçu ;
+- absence des cas À vérifier dans la génération en masse, examen individuel
+  disponible, et refus de références hors portefeuille ;
+- écritures retirées de la sélection, preuve modifiée entre aperçu et action,
+  campagne affichée devenue périmée et bilan des rejets.
+Les tests existants de génération, cadrage, totaux et filtres restent réussis.
+
+Vérifications Django :
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py check
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/manage.py makemigrations --check --dry-run
+
+Aucune migration n'est nécessaire pour cette évolution UX.
+
+Recette navigateur reproductible
+--------------------------------
+app-suivi-reconciliation/.venv/Scripts/python.exe app-suivi-reconciliation/tools/check_salary_ux_browser.py
+
+Le script lance un serveur local, une base SQLite temporaire et Edge sans
+fenêtre. Il crée 27 écritures générables et un cas À vérifier, sur deux pages.
+Il teste les vraies requêtes HTTP, les cases, les filtres et la confirmation :
+- une ligne, case d'en-tête au clavier, sélection globale, exclusion sur la
+  seconde page et aller-retour entre pages avec conservation du compteur ;
+- recherche sans résultat, message de réinitialisation, puis recherche projet,
+  tiers et pièce ; aucune sélection implicite dans le nouveau périmètre ;
+- nouvelle sélection globale, exclusion de ODS-DEMO-26 : 26 sélectionnées ;
+- confirmation accessible au clavier, fermeture par Échap sans création ;
+- aperçu de 26 lignes, ajout d'une nouvelle source après aperçu, confirmation ;
+- exactement les 26 références figées créées, exclusion conservée, nouvelle
+  source non ajoutée ; retour vers Lignes générées ;
+- accès au parcours Examiner, preuve Atlas visible et absence de case de
+  génération en masse sur cette écriture.
+
+Résultat navigateur : OK. Captures vérifiées à 1440 px et 390 px :
+.work_app/salary-ux-browser/selection-desktop.png
+.work_app/salary-ux-browser/confirmation-mobile.png
+.work_app/salary-ux-browser/generated-desktop.png
+La page ne déborde pas horizontalement ; les tableaux restent défilants.
+La fenêtre conserve le focus au clavier et le restitue à sa fermeture.
+
+La recette utilise uniquement ses données synthétiques et détruit sa base.
+Elle n'exécute aucune génération sur la campagne réelle de l'application.
+La logique comptable et les modèles existants ne sont pas modifiés.

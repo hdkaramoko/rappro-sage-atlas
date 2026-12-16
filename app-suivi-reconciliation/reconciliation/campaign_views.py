@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from time import monotonic
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -63,7 +64,28 @@ def campaigns_for(user):
         return Campaign.objects.all()
     ids = inventory_for(user).values("campaign_id")
     reviewed = reviews_for(user).values("campaign_id")
-    return Campaign.objects.filter(Q(pk__in=ids) | Q(pk__in=reviewed))
+    from .models import CampaignReduction
+    reduced = CampaignReduction.objects.filter(projects__in=projects_for(user)).values("campaign_id")
+    return Campaign.objects.filter(Q(pk__in=ids) | Q(pk__in=reviewed) | Q(pk__in=reduced))
+
+
+def snapshot_campaign_for(user, pk):
+    """Privilégie l'habilitation de la photographie ; conserve le repli exact hérité."""
+    if user.is_global_admin or reviews_for(user).filter(campaign_id=pk).exists():
+        return get_object_or_404(Campaign.objects.all(), pk=pk)
+    from .historical_observations import certification
+    from .models import HistorySource
+
+    candidate = Campaign.objects.filter(pk=pk).first()
+    if candidate and HistorySource.objects.filter(
+        campaign=candidate, project_code__in=projects_for(user).values("code")
+    ).exists():
+        try:
+            if certification(candidate, deadline=monotonic() + 2)["certified"]:
+                return candidate
+        except TimeoutError:
+            pass
+    return get_object_or_404(campaigns_for(user), pk=pk)
 
 
 @login_required
@@ -82,16 +104,38 @@ def campaign_list(request):
 @require_GET
 def campaign_detail(request, pk):
     """Expose les différences d’inventaire et décisions de cette photographie."""
-    campaign = get_object_or_404(campaigns_for(request.user), pk=pk)
-    inventory = inventory_for(request.user).filter(campaign=campaign)
+    campaign = snapshot_campaign_for(request.user, pk)
+    reduced = campaign.inventory_state != "FULL"
+    if reduced and request.GET.get("tab") == "inventory":
+        from .reduced_views import unavailable
+        return unavailable(campaign)
+    from .historical_observations import certification
+
+    try:
+        certified = (
+            certification(campaign, deadline=monotonic() + 2)
+            if not campaign.is_current and not reduced else {"certified": False}
+        )
+    except TimeoutError:
+        certified = {"certified": False, "reason": "certification_bornee_non_achevee"}
+    projected = certified["certified"]
+    if projected:
+        from .models import HistorySource
+        inventory = HistorySource.objects.filter(campaign=campaign)
+        if not request.user.is_global_admin:
+            inventory = inventory.filter(project_code__in=projects_for(request.user).values("code"))
+    else:
+        inventory = (inventory_for(request.user).filter(campaign=campaign)
+                     if not reduced else CampaignInventory.objects.none())
     reviews = reviews_for(request.user).filter(campaign=campaign)
     project = request.GET.get("project", "").strip()
     if project:
         inventory = inventory.filter(project_code=project)
         reviews = reviews.filter(project__code=project)
+    change_field = "payload__inventory__change" if projected else "change"
     counts = [
-        {"label": CHANGES.get(row["change"], row["change"]), "value": row["n"]}
-        for row in inventory.values("change").annotate(n=Count("pk"))
+        {"label": CHANGES.get(row[change_field], row[change_field]), "value": row["n"]}
+        for row in inventory.values(change_field).annotate(n=Count("pk"))
     ]
     tab = request.GET.get("tab", "reviews")
     query = request.GET.get("q", "").strip()
@@ -99,7 +143,7 @@ def campaign_detail(request, pk):
     rows = inventory if tab == "inventory" else reviews
     if tab == "inventory":
         if change in CHANGES:
-            rows = rows.filter(change=change)
+            rows = rows.filter(**{change_field: change})
         if query:
             rows = rows.filter(Q(source_id__icontains=query) | Q(project_code__icontains=query))
     else:
@@ -107,8 +151,17 @@ def campaign_detail(request, pk):
         if change in COMPARISONS:
             rows = rows.filter(comparison=change)
         if query:
-            rows = rows.filter(Q(source__source_id__icontains=query) | Q(project__code__icontains=query))
-    page = Paginator(rows.order_by("pk"), 50).get_page(request.GET.get("page"))
+            rows = rows.filter(
+                Q(source__source_id__icontains=query) | Q(project__code__icontains=query)
+            )
+    order = "inventory_id" if projected and tab == "inventory" else "pk"
+    page = Paginator(rows.order_by(order), 50).get_page(request.GET.get("page"))
+    if projected and tab == "inventory":
+        from .history_content import logical_payload, resolved_batches
+        from .history_sources import restore
+        page.object_list = [restore(CampaignInventory, logical_payload(record, proofs)["inventory"])
+                            for records, proofs in resolved_batches(page.object_list)
+                            for record in records]
     for row in page:
         if tab == "inventory":
             row.change_label = CHANGES[row.change]
@@ -127,6 +180,9 @@ def campaign_detail(request, pk):
         "reconciliation/campaign.html",
         {
             "campaign": campaign,
+            "inventory_reduced": reduced,
+            "historical_observations": projected,
+            "historical_source_uncertified": not campaign.is_current and not projected and not reduced,
             "counts": counts,
             "page": page,
             "tab": tab,
@@ -206,7 +262,7 @@ def campaign_export(request, pk):
     sans devenir des preuves moteur. Montants EUR en Decimal, lecture par lots,
     aucun recalcul ni modification des sources/décisions. Retourne HttpResponse.
     """
-    campaign = get_object_or_404(campaigns_for(request.user), pk=pk)
+    campaign = snapshot_campaign_for(request.user, pk)
     rows = reviews_for(request.user).filter(
         campaign=campaign, decision__state="VALIDATED", decision__current=True
     )

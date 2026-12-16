@@ -109,7 +109,15 @@ class ProposalBatch:
 
 def publication_records(stream, limit):
     """One look-ahead record; no buffering of the inventory or entire file."""
-    rows = ((number, json.loads(text)) for number, text in enumerate(stream, 2))
+    from .matrix import check_record
+
+    def records():
+        for number, text in enumerate(stream, 2):
+            payload = json.loads(text)
+            check_record(payload)
+            yield number, payload
+
+    rows = records()
     pending = None
     while True:
         row = pending if pending is not None else next(rows, None)

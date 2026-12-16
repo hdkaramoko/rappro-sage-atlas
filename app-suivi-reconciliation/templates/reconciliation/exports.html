@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Export du JDD corrigé{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/jdd_export.css' %}">
+<div class="jdd-export-page">
+<header class="page-heading"><div><p class="eyebrow">Exports</p><h1>Export du JDD corrigé</h1><p>Téléchargez les données Atlas avec les corrections effectives de votre périmètre.</p></div></header>
+{% if error %}<div class="notice danger" role="alert">{{ error }}</div>{% endif %}
+{% if campaign %}
+<section class="data-table-card jdd-export-card">
+  <h2>{{ campaign.name }}</h2><p>Date de référence : <strong>{{ reference|date:"d/m/Y" }}</strong></p>
+  {% if portfolio %}
+  <form method="get" action="{% url 'reconciliation:exports' %}" data-jdd-selection>
+    <p><label for="id_mode">Périmètre</label>{{ form.mode }}</p>
+    <div class="jdd-export-options">
+    <p><label for="id_matrix">Matrice</label>{{ form.matrix }}{% if form.matrix.help_text %}<small>{{ form.matrix.help_text }}</small>{% endif %}</p>
+    <p><label for="id_departments">Départements</label>{{ form.departments }}</p>
+    <p><label for="id_projects">Projets</label><select name="projects" id="id_projects" multiple size="8" aria-describedby="selection-help">
+      {% for code,label in project_options %}<option value="{{ code }}" {% if code in selected_projects %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}
+    </select></p>
+    </div>
+    <p id="selection-help">Les départements sélectionnent leurs projets autorisés. Si vous choisissez aussi des projets, seule l’intersection est exportée. Actualisez le périmètre après un changement de département.</p>
+    <button class="button" type="submit">Actualiser le périmètre</button>
+  </form>
+  {% else %}<p role="status">Aucun projet n’est disponible dans votre portefeuille.</p>{% endif %}
+</section>
+{% if counts %}
+<section class="data-table-card jdd-export-card" aria-label="Récapitulatif du périmètre">
+  <h2>Périmètre sélectionné</h2><p>{{ selected_codes|length }} projet{{ selected_codes|length|pluralize }} : {{ selected_codes|join:", " }}.</p>
+  <p>{{ counts.atlas }} ligne{{ counts.atlas|pluralize }} Atlas présente{{ counts.atlas|pluralize }}, {{ counts.generated }} ligne{{ counts.generated|pluralize }} générée{{ counts.generated|pluralize }}. Total exportable : <strong>{{ counts.total }}</strong>.</p>
+  <p>Les corrections effectives sont appliquées pendant la génération ; cet aperçu compte les lignes présentes et générées.</p>
+  {% if partial %}<div class="notice warning" role="status">Certaines données du JDD d’origine sont indisponibles pour cette campagne{% if missing_exact %} ({{ missing_count }} colonnes source){% endif %}. Les cellules correspondantes resteront vides lorsque la valeur ne peut pas être établie. Les corrections validées sont prises en compte.</div>{% endif %}
+  {% if selection %}<form method="post" action="{% url 'reconciliation:exports' %}" data-jdd-download>
+    {% csrf_token %}<input type="hidden" name="selection" value="{{ selection }}"><input type="hidden" name="campaign" value="{{ campaign.pk }}">
+    {% for code in selected_codes %}<input type="hidden" name="projects" value="{{ code }}">{% endfor %}
+    <button class="button" type="submit">Télécharger le JDD corrigé</button><p role="status" data-jdd-status aria-live="polite"></p>
+  </form>{% endif %}
+</section>
+{% endif %}
+<p>Jusqu’à {{ limit }} lignes par téléchargement. Pour un périmètre plus volumineux, sélectionnez moins de projets.</p>
+{% else %}<section class="data-table-card jdd-export-card"><p role="status">Aucune campagne courante, publiée et intégrale n’est disponible pour l’export.</p></section>{% endif %}
+</div>
+<script src="{% static 'js/jdd_export.js' %}" defer></script>
+{% endblock %}

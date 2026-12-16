@@ -11,6 +11,7 @@ from imports_app.metrics import measured
 from projects.models import Project
 
 from .models import Campaign, LineReview, ReconciliationTransaction, ReviewGroup
+from .retention_gate import consumer
 
 
 @measured("projection_writes")
@@ -89,6 +90,7 @@ def upsert_group(payload, number, seen, *, projects=None, batch=None):
     return group, lines
 
 
+@consumer()
 @transaction.atomic
 def import_bundle(path, *, job=None, progress=None):
     """Valide et importe atomiquement ; le worker SQLite appelle ce service sur sa copie privée."""
@@ -99,7 +101,8 @@ def import_bundle(path, *, job=None, progress=None):
         first = source.readline()
         if not first:
             raise ValidationError("Fichier vide")
-        header = json.loads(first)
+        from .matrix import parse_header
+        header = parse_header(first)
         from .sage_import import validate_capabilities
         validate_capabilities(header)
     with path.open("rb") as source:
@@ -108,7 +111,7 @@ def import_bundle(path, *, job=None, progress=None):
     if existing:
         return existing.reviews.count()
     with path.open(encoding="utf-8") as stream:
-        header = json.loads(stream.readline())
+        header = parse_header(stream.readline())
         from .campaigns import import_campaign
         count = import_campaign(header, stream, job=job, progress=progress)
         Campaign.objects.filter(is_current=True).update(file_hash=file_hash)

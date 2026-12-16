@@ -83,6 +83,11 @@ La commande ci-dessous reste disponible pour un fichier de propositions déjà g
 
 Générer le fichier JSONL avec l’option `--review-output` du moteur, puis :
 
+La génération standard exige désormais le classeur de projets à matrice
+(`--matrix-projects`, par défaut `data/inputs/Projets_matrice.xlsx` depuis la racine).
+Le JSONL embarque la liste complète de la campagne ; l’import ne lit aucun Excel.
+Voir [la recette Matrice](../docs/recette_matrice_campagnes.md) pour le format et les commandes.
+
 ```powershell
 uv run python manage.py import_review_bundle "../output/propositions.jsonl"
 ```
@@ -183,3 +188,5 @@ compatibles, avec leurs affectations Sage. Une correction intégrée dans la sou
 cesse de produire un ajustement supplémentaire. Les décisions incompatibles sont
 accessibles depuis **À réexaminer**, y compris après passage à Comptabilisé ; leur
 résolution exige une justification. Voir le [lot 2 intercampagnes](../docs/lot2-conservation-intercampagnes-corrections-validations.md).
+
+L’[aide contextuelle](../docs/aide_contextuelle_equinoxe.md) accompagne les vues de rapprochement, de contrôle et de cadrage avec un panneau Aide et des pastilles explicatives.

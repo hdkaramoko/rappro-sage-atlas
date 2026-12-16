@@ -10,6 +10,7 @@ from django.db import transaction
 from reconciliation_contract import STANDARD, control_identity, digest, is_ods, money
 
 from imports_app.resumable import publication_lock
+from .history import history_batch
 
 from .business import (
     collective_review_changes,
@@ -287,6 +288,7 @@ def confirm_individual(
 
 @transaction.atomic
 @publication_lock(business_write=True)
+@history_batch
 def confirm_group_corrections(
     line_id, user, *, token, assignments, proposed_amounts, justification="", comment="", request_id
 ):

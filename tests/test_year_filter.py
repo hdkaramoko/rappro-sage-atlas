@@ -61,8 +61,10 @@ def test_empty_year_fails_before_publishing_outputs(tmp_path):
 
 def test_cli_publishes_only_requested_year_and_records_it(tmp_path):
     atlas, sage = files(tmp_path)
+    matrix = tmp_path / "matrix.xlsx"
+    pd.DataFrame({"Code projet": ["P"]}).to_excel(matrix, index=False)
     output = tmp_path / "campaign.jsonl"
-    assert main(["--atlas", str(atlas), "--sage", str(sage), "--year", "2026", "--review-output", str(output)]) == 0
+    assert main(["--atlas", str(atlas), "--sage", str(sage), "--year", "2026", "--review-output", str(output), "--matrix-projects", str(matrix)]) == 0
     records = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert records[0]["year"] == 2026
     assert records[-1]["inventory_count"] == 2

@@ -45,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--atlas-projects", help="Référentiel projets Atlas .xlsx (Sheet1)")
     parser.add_argument("--department-mapping", help="Transcodification des départements .xlsx (Feuil1)")
     parser.add_argument("--bap-extract", help="Historique BAP Atlas facultatif .xlsx (Sheet1)")
+    parser.add_argument("--matrix-projects", default="data/inputs/Projets_matrice.xlsx", help="Référentiel Matrice obligatoire pour --review-output")
+    parser.add_argument("--matrix-sheet", help="Feuille Matrice (première feuille par défaut)")
+    parser.add_argument("--matrix-column", default="Code projet", help="En-tête exact de la colonne Matrice")
     parser.add_argument("--accounted-amount-field", choices=("total_sage_charges", "total_project_charges"),
                         default="total_sage_charges",
                         help="Montant individuel des Comptabilisé (défaut : total_sage_charges, confirmé métier)")
@@ -85,6 +88,10 @@ def run(args, stack):
     du référentiel de projets ; son bilan ne contient aucun nom d'auteur.
     """
     validate_output_paths(args)
+    matrix_projects = None
+    if args.review_output:
+        from reconciliation.matrix import read_matrix
+        matrix_projects = read_matrix(args.matrix_projects, sheet=args.matrix_sheet, column=args.matrix_column)
     frames = {}
     for name, loader, transform, path in (
         ("Atlas", load_atlas, transform_atlas, args.atlas),
@@ -107,6 +114,9 @@ def run(args, stack):
         print(f"- {transformed['rows_transformed']} lignes transformées")
         print(f"- {transformed['missing_project_codes']} codes projet manquants")
         frames[name] = frame
+    if matrix_projects is not None:
+        from reconciliation.matrix import report_matrix
+        report_matrix(matrix_projects, frames["Atlas"], frames["Sage"])
     bap_history, bap_summary = None, None
     if args.bap_extract:
         from reconciliation.bap_history import history_context
@@ -151,7 +161,9 @@ def run(args, stack):
                                        tolerance=args.multiple_tolerance,
                                        project_departments=departments, department_summary=department_summary,
                                        bap_history=bap_history, bap_history_summary=bap_summary,
+                                       matrix_projects=matrix_projects,
                                        source_paths={"Atlas": args.atlas, "SAGE": args.sage,
+                                           "Projets Matrice": args.matrix_projects,
                                            **({"Projets Atlas": args.atlas_projects, "Transcodification": args.department_mapping}
                                               if args.atlas_projects else {}),
                                            **({"Historique BAP": args.bap_extract} if args.bap_extract else {})})
@@ -189,7 +201,7 @@ def validate_output_paths(args):
     Inclut les référentiels, l'extraction BAP, le journal implicite et les deux inventaires
     organisationnels. Lève ExportError ; ne crée aucun fichier ou dossier.
     """
-    sources = {Path(p).resolve() for p in (args.atlas, args.sage, args.atlas_projects, args.department_mapping, args.bap_extract) if p}
+    sources = {Path(p).resolve() for p in (args.atlas, args.sage, args.atlas_projects, args.department_mapping, args.bap_extract, args.matrix_projects) if p}
     trace = args.trace or (str(Path(args.output).with_suffix(".tentatives.jsonl")) if args.output else None)
     outputs = [Path(p).resolve() for p in (args.output, args.review_output, trace) if p]
     if args.atlas_projects:

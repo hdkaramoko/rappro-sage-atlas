@@ -7,7 +7,7 @@
 {% include "components/column_filter_hidden.html" %}
 <div class="workspace-filter-fields">
 {% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
-<div class="field search-field"><label for="filter-search">Recherche</label><input name="q" id="filter-search" value="{{ search }}" placeholder="Code projet, libellé, ID Atlas, BAP, tiers…"></div>
+<div class="field search-field"><label for="filter-search">Recherche</label><input name="q" id="filter-search" aria-label="Recherche par code projet, libellé, ID Atlas, BAP ou tiers" value="{{ search }}" placeholder="Code projet, libellé, ID Atlas, BAP, tiers…"></div>
 </div>
 {% if match_status %}<input type="hidden" name="match_status" value="{{ match_status }}"><p class="muted">Filtre de correspondance d'une ancienne URL actif. Réinitialisez pour le retirer.</p>{% endif %}
 <div class="workspace-filter-footer">

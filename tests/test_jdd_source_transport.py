@@ -4,8 +4,42 @@ import json
 
 import pytest
 
-from reconciliation_contract.jdd_source import FIELD, inventory_projection, read_source
+from reconciliation_contract.jdd_source import (
+    FIELD,
+    POLICY,
+    inventory_projection,
+    manifest,
+    read_source,
+    validate_complement,
+)
 from tools.lot4a_fixtures import generate
+
+
+def test_complement_accepts_legacy_date_text_without_changing_jsonl():
+    data = {"project_code": "SYNTH", "fiscal_year": 2026, "source_id": "synthetic"}
+    value = {
+        "version": POLICY,
+        "identity": ["SYNTH", 2026, "synthetic"],
+        "values": {"Date fin": {"type": "text", "value": "2263-01-01"}},
+    }
+    before = json.dumps(value, ensure_ascii=False)
+    availability = manifest(["Code projet", "Année", "Id", "Date fin"])
+
+    assert validate_complement(value, data, availability) is value
+    assert json.dumps(value, ensure_ascii=False) == before
+
+
+def test_complement_rejects_text_reinterpreted_as_number():
+    data = {"project_code": "SYNTH", "fiscal_year": 2026, "source_id": "synthetic"}
+    value = {
+        "version": POLICY,
+        "identity": ["SYNTH", 2026, "synthetic"],
+        "values": {"Nb unités prévues": {"type": "text", "value": "2"}},
+    }
+    availability = manifest(["Code projet", "Année", "Id", "Nb unités prévues"])
+
+    with pytest.raises(ValueError, match="Type descriptif incohérent.*type reçu='text'.*type réencodé='number'"):
+        validate_complement(value, data, availability)
 
 
 def test_unavailable_column_is_not_a_known_blank(tmp_path):

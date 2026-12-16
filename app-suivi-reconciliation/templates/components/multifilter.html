@@ -1,15 +1,18 @@
 {% if filter.single %}
-<div class="field"><label for="filter-{{ filter.name }}">{{ filter.label }}</label>
-  <select id="filter-{{ filter.name }}" name="{{ filter.name }}" {% if filter.disabled %}disabled aria-describedby="filter-{{ filter.name }}-help"{% endif %}>
-    {% for choice in filter.choices %}<option value="{{ choice.value }}" {% if choice.checked %}selected{% endif %}>{{ choice.label }}</option>{% endfor %}
-  </select>
-  {% if filter.help %}<small id="filter-{{ filter.name }}-help">{{ filter.help }}</small>{% endif %}
+<div class="single-filter">
+  <details class="multi-filter" data-multi-filter name="atlas-multi-filters">
+    <summary>{{ filter.label }} <span data-filter-summary>{% for choice in filter.choices %}{% if choice.checked %}{{ choice.label }}{% endif %}{% endfor %}</span></summary>
+    <fieldset {% if filter.disabled %}disabled{% endif %}><legend class="sr-only">{{ filter.label }}</legend>
+      {% for choice in filter.choices %}<label><input type="radio" name="{{ filter.name }}" value="{{ choice.value }}" {% if choice.checked %}checked{% endif %}> {{ choice.label }}</label>{% endfor %}
+    </fieldset>
+  </details>
+  {% if filter.help %}<span class="single-filter-help">{% include "help/tip.html" with label=filter.label text=filter.help %}</span>{% endif %}
 </div>
 {% else %}
 <details class="multi-filter" data-multi-filter name="atlas-multi-filters">
   <summary>{{ filter.label }} {% if filter.label == 'Traitement' %}{% include "help/tip.html" with label=_("Traitement") text=_("Utilisez ce filtre pour retrouver les lignes à examiner ou les corrections déjà enregistrées.") %}{% elif filter.label == 'Origine' %}{% include "help/tip.html" with label=_("Origine") text=_("Le filtre Origine indique dans quel système la pièce a été retrouvée. Choisissez « Pièces dans Atlas uniquement » pour cibler les cas à examiner côté Atlas. Selon votre vérification, corrigez le montant Atlas ou recherchez l’écriture SAGE à rapprocher.") %}{% endif %} <span data-filter-summary>{{ filter.summary }}</span></summary>
-  {% if filter.name == 'control_state' %}<small class="filter-hint">Plusieurs choix possibles</small>{% endif %}
   <fieldset><legend class="sr-only">{{ filter.label }}</legend>
+    {% if filter.name == 'control_state' %}<small class="filter-hint">Plusieurs choix possibles</small>{% endif %}
     <label><input type="checkbox" name="{{ filter.name }}" value="" data-filter-all {% if not filter.selected %}checked{% endif %}> Toutes</label>
     {% for choice in filter.choices %}<label><input type="checkbox" name="{{ filter.name }}" value="{{ choice.value }}" {% if choice.checked %}checked{% endif %}> {{ choice.label }}</label>{% endfor %}
   </fieldset>

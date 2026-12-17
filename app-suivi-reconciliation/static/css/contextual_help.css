@@ -73,7 +73,7 @@ button.help-tip:focus-visible {outline: 2px solid var(--blue, #2563eb);outline-o
 }
 .help-popover-heading {display: flex;align-items: center;justify-content: space-between;gap: 12px;margin-bottom: 6px}
 .help-popover-heading strong {font-size: 13px;font-weight: 700;color: var(--navy, #142238)}
-.help-popover p {margin: 0}
+.help-popover p {margin: 0;white-space: pre-line}
 .help-popover .help-popover-close {
   appearance: none;
   flex: 0 0 28px;
@@ -91,3 +91,16 @@ button.help-tip:focus-visible {outline: 2px solid var(--blue, #2563eb);outline-o
 }
 .help-popover-close:hover {background: var(--blue-soft, #eaf0ff);color: var(--navy, #142238)}
 .help-popover-close:focus-visible {outline: 2px solid var(--blue, #2563eb);outline-offset: 2px}
+
+/* Keep the existing filter grid and summary height; only align label/help pairs
+   in Envoyé SAGE. The selected value retains its own line below. */
+.review-filters .multi-filter > summary > .filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+  vertical-align: middle;
+}
+.review-filters .filter-label > .help-tip {margin: -5px 0}

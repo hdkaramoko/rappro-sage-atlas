@@ -13,7 +13,11 @@
   <p>Décision précédente : {{ carry_pending.after.decision.actor|default:"—" }} · {{ carry_pending.after.decision.updated_at|bap_datetime_fr }}.</p>
   <p>{{ carry_pending.after.adjustment.comment }} {{ carry_pending.after.decision.comment }}</p>
   {% for entry in carry_pending.after.decision.manual_assignment %}<p>Écriture précédente : {{ entry.document }} · {{ entry.date|date_fr }} · {{ entry.amount|euros }}.</p>{% endfor %}
+  {% if carry_pending.after.archive_record %}
+  <a href="{% url 'reconciliation:migration-history' carry_pending.after.archive_record %}">Consulter l'historique autorisé</a>
+  {% else %}
   <a href="{% url 'reconciliation:inventory-detail' carry_pending.after.origin_inventory %}">Consulter l'historique autorisé</a>
+  {% endif %}
   {% else %}<p>Les détails historiques appartiennent à un périmètre auquel vous n'avez pas accès.</p>{% endif %}
   {% if not readonly %}
   <form method="post" data-prevent-double-submit>{% csrf_token %}

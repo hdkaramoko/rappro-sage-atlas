@@ -12,7 +12,6 @@ from django.shortcuts import render
 from django.utils.formats import number_format
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
-
 from reconciliation_contract.corrected_jdd import IncompleteJdd
 
 from .campaign_views import projects_for
@@ -26,8 +25,8 @@ from .jdd_export import (
     generate,
     reference_date,
 )
-from .models import Campaign, CampaignDepartment
 from .matrix import CHOICES, UNAVAILABLE, apply_filter, available
+from .models import Campaign, CampaignDepartment
 
 logger = logging.getLogger(__name__)
 SALT = "corrected-jdd-selection-v1"
@@ -53,7 +52,10 @@ class SelectionForm(forms.Form):
         value = self.data.get("matrix", "") if available(campaign) else ""
         self.portfolio = list(projects_for(user).order_by("code").values_list("code", "label"))
         self.matrix_codes = (
-            set(apply_filter(projects_for(user), campaign, value, "code").values_list("code", flat=True))
+            set(
+                apply_filter(projects_for(user), campaign, value, "code")
+                .values_list("code", flat=True)
+            )
             if value in ("yes", "no") else {code for code, _ in self.portfolio}
         )
         self.department_rows = list(
@@ -125,7 +127,7 @@ def block_message(error):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def exports(request):
-    if not request.user.is_active:
+    if not request.user.is_active or not request.user.is_superuser:
         raise PermissionDenied
     campaign = Campaign.objects.filter(
         is_current=True, inventory_complete=True, inventory_state="FULL"

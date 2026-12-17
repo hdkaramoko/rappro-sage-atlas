@@ -1,7 +1,7 @@
 """Recette HTTP 4C, exclusivement sur des bases et fichiers synthétiques isolés."""
 
 import copy
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -12,9 +12,9 @@ from django.db import connection, connections
 from django.test import Client, TransactionTestCase, override_settings
 from django.urls import reverse
 from openpyxl import load_workbook
-from projects.models import Project, ProjectPortfolio
-
 from reconciliation_contract.corrected_jdd import HEADERS, MAX_DATA_ROWS, SHEET_NAME
+
+from projects.models import Project, ProjectPortfolio
 
 from . import test_campaigns as fixtures
 from . import test_group_review as groups
@@ -43,6 +43,8 @@ class ExportHTTPTests(TransactionTestCase):
 
     def setUp(self):
         fixtures.CampaignTests.setUp(self)
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_superuser"])
         root = Path(__file__).resolve().parents[2]
         import_bundle(root / "examples/lot4a/mini_jdd.jsonl")
         self.campaign = Campaign.objects.get(is_current=True)
@@ -56,6 +58,82 @@ class ExportHTTPTests(TransactionTestCase):
             "campaign": self.campaign.pk,
             "projects": list(response.context["selected_codes"]),
         }
+
+    def test_only_superusers_can_preview_download_and_see_menu(self):
+        selection = self.selection()
+        for staff, superuser in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(staff=staff, superuser=superuser):
+                type(self.user).objects.filter(pk=self.user.pk).update(
+                    is_staff=staff, is_superuser=superuser
+                )
+                page = self.client.get(reverse("reconciliation:accounting-list"))
+                self.assertEqual(page.status_code, 200)
+                if superuser:
+                    self.assertContains(page, f'href="{self.url}"')
+                    self.assertEqual(self.client.get(self.url).status_code, 200)
+                    response = self.download(selection)
+                    self.assertEqual(response.status_code, 200)
+                    response.close()
+                else:
+                    self.assertNotContains(page, f'href="{self.url}"')
+                    with patch("reconciliation.export_views.generate") as generate:
+                        self.assertEqual(self.client.get(self.url).status_code, 403)
+                        response = self.download(selection)
+                        self.assertEqual(response.status_code, 403)
+                        self.assertNotIn("Content-Disposition", response)
+                        generate.assert_not_called()
+
+    def test_service_guards_reload_active_superuser_from_database(self):
+        from django.core.exceptions import PermissionDenied
+
+        from .jdd_export import authorize, generate
+
+        for active, staff in ((True, False), (True, True), (False, True)):
+            with self.subTest(active=active, staff=staff):
+                type(self.user).objects.filter(pk=self.user.pk).update(
+                    is_active=active, is_staff=staff, is_superuser=False
+                )
+                with self.assertRaises(PermissionDenied):
+                    authorize(self.user.pk, ("P",))
+                with self.assertRaises(PermissionDenied):
+                    final_authorization(self.user.pk, self.campaign.pk, ("P",))
+                with patch("reconciliation.jdd_export.write_corrected_jdd") as writer:
+                    with self.assertRaises(PermissionDenied):
+                        generate(self.user.pk, self.campaign.pk, ("P",))
+                    writer.assert_not_called()
+        type(self.user).objects.filter(pk=self.user.pk).update(is_superuser=True)
+        with self.assertRaises(PermissionDenied):
+            final_authorization(self.user.pk, self.campaign.pk, ("P",))
+
+    def test_revocation_after_generation_closes_file_before_delivery(self):
+        from .corrected_jdd_excel import write_corrected_jdd
+
+        selection = self.selection()
+        handles = []
+
+        def revoke(*args, **kwargs):
+            output = write_corrected_jdd(*args, **kwargs)
+            handles.append(output)
+            type(self.user).objects.filter(pk=self.user.pk).update(is_superuser=False)
+            return output
+
+        # SQLite ne permet pas cette écriture concurrente sous snapshot ; le test
+        # PostgreSQL ci-dessous couvre la concurrence avec la vraie transaction.
+        with (
+            patch("reconciliation.jdd_export.coherent_read", nullcontext),
+            patch("reconciliation.jdd_export.write_corrected_jdd", revoke),
+        ):
+            response = self.download(selection)
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("Content-Disposition", response)
+        self.assertTrue(handles and all(handle.closed for handle in handles))
+
+    def test_anonymous_get_and_post_require_login(self):
+        anonymous = Client()
+        for method in (anonymous.get, anonymous.post):
+            response = method(self.url)
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("next=", response.url)
 
     def download(self, selection=None):
         return self.client.post(self.url, selection or self.selection())
@@ -220,9 +298,9 @@ class ExportHTTPTests(TransactionTestCase):
         )
         self.assertEqual(valid.status_code, 200)
         valid.close()
-        ProjectPortfolio.objects.filter(user=self.user).delete()
+        type(self.user).objects.filter(pk=self.user.pk).update(is_superuser=False)
         self.assertEqual(self.download(selection).status_code, 403)
-        ProjectPortfolio.objects.create(user=self.user, project=self.project)
+        type(self.user).objects.filter(pk=self.user.pk).update(is_superuser=True)
         Campaign.objects.filter(pk=self.campaign.pk).update(inventory_state="REDUCED")
         self.assertEqual(self.download(selection).status_code, 409)
         self.assertContains(self.client.get(self.url), "Aucune campagne courante")
@@ -367,7 +445,7 @@ class ExportHTTPTests(TransactionTestCase):
 
         def revoke(user_id, campaign_id, codes):
             with independent_writer() as alias:
-                ProjectPortfolio.objects.using(alias).filter(user_id=user_id).delete()
+                type(self.user).objects.using(alias).filter(pk=user_id).update(is_superuser=False)
             final_authorization(user_id, campaign_id, codes)
 
         with (

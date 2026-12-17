@@ -87,7 +87,7 @@ spec:
 
             # PostgreSQL
             - name: POSTGRESQL_ADDON_HOST
-              value: "postgresql-cnpg-911218-rw"
+              value: "postgresql-cnpg-552555-rw"
 
             - name: POSTGRESQL_ADDON_PORT
               value: "5432"
@@ -95,19 +95,19 @@ spec:
             - name: POSTGRESQL_ADDON_DB
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-911218-app
+                  name: postgresql-cnpg-552555-app
                   key: dbname
 
             - name: POSTGRESQL_ADDON_USER
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-911218-app
+                  name: postgresql-cnpg-552555-app
                   key: username
 
             - name: POSTGRESQL_ADDON_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-911218-app
+                  name: postgresql-cnpg-552555-app
                   key: password
         # Sidecar supervisé : même pod et même PVC RWO que Gunicorn.
         - name: matching-worker

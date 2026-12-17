@@ -2,7 +2,12 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from .history_base import HistoricalEvent
+from .validation_migration_models import ValidationMigrationRun, ValidationMigrationRecord
+from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
+from .reduction_models import CampaignReduction, ReductionBatch
 from .accounting_models import AccountingGroup, AccountingProject
+from .salary_models import GeneratedSalaryLine, SalaryAssessment, SalaryContribution, SalaryEvent, SalaryPreview
 from django.db.models import Q, QuerySet
 
 from projects.models import Project
@@ -267,7 +272,7 @@ class LineReview(models.Model):
     )
 
 
-class ReviewEvent(models.Model):
+class ReviewEvent(HistoricalEvent):
     """Événement append-only des décisions, valeurs, sources et dérogations."""
 
     line = models.ForeignKey(LineReview, on_delete=models.PROTECT, related_name="events")
@@ -299,6 +304,7 @@ class Campaign(models.Model):
     previous = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
     is_current = models.BooleanField(default=False)
     published = models.BooleanField(default=True)
+    inventory_state = models.CharField(max_length=16, default="FULL", editable=False)
     objects = PublishedCampaignManager()
     all_objects = models.Manager()
     inventory_complete = models.BooleanField(default=True)
@@ -317,6 +323,16 @@ class Campaign(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class CampaignMatrixProject(models.Model):
+    """Complete campaign priority snapshot; no relationship to decision history."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="matrix_projects", db_index=False)
+    project_code = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_matrix_project")]
 
 
 class CampaignDepartment(models.Model):
@@ -374,6 +390,7 @@ class CampaignInventory(models.Model):
     source_id = models.CharField(max_length=120)
     fiscal_year = models.PositiveSmallIntegerField()
     data = models.JSONField(default=dict)
+    jdd_source = models.JSONField(default=dict, editable=False)
     control_key = models.CharField(max_length=64, blank=True, db_index=True)
     ods_scope = models.CharField(max_length=64, blank=True, default="")
     present = models.BooleanField(default=True)
@@ -672,7 +689,7 @@ class CampaignOdgPlan(models.Model):
         constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_odg_plan_project")]
 
 
-class CampaignAction(models.Model):
+class CampaignAction(HistoricalEvent):
     """Audit append-only d'une action Lot 2 et clé d'idempotence de sa soumission.
 
     Les snapshots avant/après incluent les contrôles concernés ; aucun événement

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="titre">
+  <title id="titre">Équinoxe</title>
+    <circle cx="32" cy="32" r="28" fill="none" stroke="#C8EBF8" stroke-width="3.5"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+      <path d="M13 30h19" stroke="#F8FBFF"/>
+      <path d="M13 39h19m5-4 5 5 11-13" stroke="#A0F1D4"/>
+    </g>
+</svg>

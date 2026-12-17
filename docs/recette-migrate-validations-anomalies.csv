@@ -1,0 +1,31 @@
+﻿type;projet;id_atlas;reference_sage;detail;valeur_avant;valeur_sage;preexistant
+PROTECTION_CIBLE;15SSE0C157;1700658;;Travail cible existant, y compris automatique.;;;oui
+REEXAMEN;17GEF0C086;1681270;5822afaaca877ab2be69e127900c5aee3324b7b245c94eb5a296ec439d7d5e65;Écart de montant hors tolérance : réexamen manuel.;731.50;1322.08;oui
+PROTECTION_CIBLE;21DDU0C145;1922642;;Travail cible existant, y compris automatique.;;;oui
+REEXAMEN;23GOV0C186;1572183;f6459e98412e34a31226277aa44d2cc5e258d320973f2cf8728774566ea5279a;Écart de montant hors tolérance : réexamen manuel.;6774.65;7217.55;oui
+REEXAMEN;23GOV0C186;1572185;feb721389ddf3b6bd778b1d931274f449cf10bbc72f6e78000df195bdbb24b75;Écart de montant hors tolérance : réexamen manuel.;2903.42;2460.52;oui
+PRECISION_EXCEL;19SAN0C085;1704402;;Total charges projet (€);valeur source : 818535.5660999999;;oui
+PRECISION_EXCEL;21GDH0C121;1581797;;Total charges projet (€);valeur source : 2206057.4899999998;;oui
+PRECISION_EXCEL;22PSE0C169;1777420;;Total charges projet (€);valeur source : 2407667.4899999998;;oui
+PRECISION_EXCEL;23EDI0C378;1581837;;Total charges projet (€);valeur source : 2322147.0300000003;;oui
+PRECISION_EXCEL;23SAN0C180;1581851;;Total charges projet (€);valeur source : 2822721.1500000004;;oui
+CADRAGE_NON_CALCULABLE;20GDH0C171;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;21DDU0C145;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;21GDH0C121;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;21SSE0C075;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22DDU0C201;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22GEF0C132;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22PSE0C169;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22PSE0C227;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22SAN0C269;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;22SSE0C103;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23GOV0C329;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23GOV0C361;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23SAN0C020;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23SANIC508;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23SANIC888;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23SSE0C146;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;23SSE0C278;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;24EDI0C071;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;24SSE0C057;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui
+CADRAGE_NON_CALCULABLE;24SSE0C449;;;Certains groupes ont des données insuffisantes pour déterminer le périmètre / Montant Atlas source ou retenu absent;non calculable;;oui

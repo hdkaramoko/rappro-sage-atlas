@@ -37,6 +37,10 @@ def inventory_detail(request, pk):
     Les incomplets affichent référence, écarts exacts et indices sur 25 candidats,
     sans remplacer le montant source absent ni créer de décision lors d'un GET.
     """
+    from .reduced_views import removed_inventory_response
+    removed = removed_inventory_response(request.user, pk)
+    if removed is not None:
+        return removed
     inventory = get_object_or_404(inventory_for(request.user).select_related(
         "campaign", "adjustment", "inventory_match__actor", "adjustment__actor"), pk=pk)
     initial = {"version": inventory.business_version}
@@ -225,6 +229,8 @@ def inventory_detail(request, pk):
                      not line and link and link.active and link.adjustment_version == (adjustment.version if adjustment else 0))
     original, retained = source_amount(inventory), retained_amount(inventory)
     events_page = Paginator(inventory.business_events.select_related("actor").order_by("-pk"), 25).get_page(request.GET.get("history_page"))
+    from .history import decorate_events
+    decorate_events(events_page)
     origin_projects = {event.after.get("source", {}).get("project_code") for event in events_page}
     allowed_origins = {inventory.project_code} | set(projects_for(request.user).filter(
         code__in=origin_projects - {None, inventory.project_code}).values_list("code", flat=True))

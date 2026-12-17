@@ -14,6 +14,11 @@ def validate_capabilities(header: dict) -> bool:
     Le nouveau contrat est obligatoire, y compris sans ODG dans la population.
     Une version ancienne est refusée avant toute écriture métier.
     """
+    from reconciliation_contract.jdd_source import validate_manifest
+    try:
+        validate_manifest(header)
+    except (ValueError, TypeError) as exc:
+        raise ValidationError(str(exc)) from exc
     from reconciliation_contract.odg_plan import CAPABILITY as ODG_CAPABILITY
     from reconciliation_contract.odg import POLICY
     capabilities = header.get("capabilities", [])

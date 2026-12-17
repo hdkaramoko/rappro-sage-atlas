@@ -1,0 +1,8 @@
+{% load review_ui %}
+<header class="salary-dialog-heading"><h2 id="salary-confirmation-title">Supprimer {{ operation.selection|length }} ligne{{ operation.selection|length|pluralize }}</h2><button type="button" class="button ghost" data-salary-close>Fermer</button></header>
+{% if changed %}<p class="notice warning" role="status">La situation a changé. Aucune suppression appliquée. Vérifiez cet aperçu actualisé avant de confirmer à nouveau.</p>{% endif %}
+<p>Contribution actuelle retirée du cadrage : <strong>{{ operation.scope.total|euros }}</strong>.</p>
+<ul>{% for project in operation.scope.projects %}<li>{{ project.code }} : {{ project.amount|euros }}</li>{% endfor %}</ul>
+<p>Les lignes générées seront retirées de la liste active. Leur historique sera conservé.</p>
+<p role="alert" tabindex="-1" hidden class="notice warning"></p>
+<form method="post" action="{{ return_url }}" data-salary-confirm>{% csrf_token %}<input type="hidden" name="action" value="confirm_delete"><input type="hidden" name="preview" value="{{ operation.pk }}"><div class="form-actions"><button class="button ghost-danger" {% if not operation.selection or operation.completed %}disabled{% endif %}>Confirmer la suppression</button><button type="button" class="button ghost" data-salary-close>Annuler</button></div></form>

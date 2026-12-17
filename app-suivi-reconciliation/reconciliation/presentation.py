@@ -77,6 +77,8 @@ def money(value):
 
 
 def history_rows(events):
+    from .history import decorate_events
+    events = decorate_events(list(events))
     labels = {"status": "Statut BAP", "amount": "Montant SAGE", "document": "Pièce", "date": "Date"}
 
     def display(name, entry):

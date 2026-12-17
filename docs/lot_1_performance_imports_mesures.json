@@ -1,0 +1,1082 @@
+{
+  "performance": {
+    "postgresql": {
+      "cases": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "initial",
+          "before_median_s": 0.11300719999417197,
+          "after_median_s": 0.13867600000230595,
+          "before_range": [
+            0.1109405000024708,
+            0.1286342999956105
+          ],
+          "after_range": [
+            0.12242610000248533,
+            0.1455471000081161
+          ],
+          "change_percent": 22.71430493761264,
+          "queries_before": [
+            6,
+            6,
+            6
+          ],
+          "queries_after": [
+            6,
+            6,
+            6
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "unchanged",
+          "before_median_s": 0.14230020000832155,
+          "after_median_s": 0.15903529999195598,
+          "before_range": [
+            0.13665470000705682,
+            0.15617039999051485
+          ],
+          "after_range": [
+            0.14275529999576975,
+            0.17473749999771826
+          ],
+          "change_percent": 11.760419157988377,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "changes_5pct",
+          "before_median_s": 0.16751259999000467,
+          "after_median_s": 0.14517990000604186,
+          "before_range": [
+            0.1317886000033468,
+            0.1687268999958178
+          ],
+          "after_range": [
+            0.1440885000047274,
+            0.14760430000023916
+          ],
+          "change_percent": -13.331952333911234,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "changes_50pct",
+          "before_median_s": 0.1344956000102684,
+          "after_median_s": 0.16404649999458343,
+          "before_range": [
+            0.1303643999999622,
+            0.14808299999276642
+          ],
+          "after_range": [
+            0.15538880000531208,
+            0.17246100000920705
+          ],
+          "change_percent": 21.971648129796726,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "unchanged",
+          "before_median_s": 0.1759370000072522,
+          "after_median_s": 0.16954489999625366,
+          "before_range": [
+            0.16061110000009649,
+            0.19163489999482408
+          ],
+          "after_range": [
+            0.16704400000162423,
+            0.17795219999970868
+          ],
+          "change_percent": -3.633175517790499,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "changes_5pct",
+          "before_median_s": 0.1813700000056997,
+          "after_median_s": 0.14952890000131447,
+          "before_range": [
+            0.17706670000916347,
+            0.19982100000197534
+          ],
+          "after_range": [
+            0.13741480000317097,
+            0.17609919999085832
+          ],
+          "change_percent": -17.555880246669563,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "changes_50pct",
+          "before_median_s": 0.17264790000626817,
+          "after_median_s": 0.16556389999459498,
+          "before_range": [
+            0.16531409999879543,
+            0.1907576999947196
+          ],
+          "after_range": [
+            0.14123539999127388,
+            0.16951289999997243
+          ],
+          "change_percent": -4.103148669295143,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "initial",
+          "before_median_s": 1.186692100003711,
+          "after_median_s": 1.2091997999959858,
+          "before_range": [
+            1.1658120999927633,
+            1.2911321999999927
+          ],
+          "after_range": [
+            1.1853411000047345,
+            1.2491977000026964
+          ],
+          "change_percent": 1.8966756408173913,
+          "queries_before": [
+            60,
+            60,
+            60
+          ],
+          "queries_after": [
+            60,
+            60,
+            60
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "unchanged",
+          "before_median_s": 1.6840266000072006,
+          "after_median_s": 1.5461978999956045,
+          "before_range": [
+            1.4889727999980096,
+            1.7622025000018766
+          ],
+          "after_range": [
+            1.5175564000091981,
+            1.560848299995996
+          ],
+          "change_percent": -8.184472858742653,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "changes_5pct",
+          "before_median_s": 1.5176234999962617,
+          "after_median_s": 1.791512399999192,
+          "before_range": [
+            1.5122906000033254,
+            1.632486999995308
+          ],
+          "after_range": [
+            1.723188999996637,
+            1.8135963999957312
+          ],
+          "change_percent": 18.047223175155438,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "changes_50pct",
+          "before_median_s": 1.6542909999989206,
+          "after_median_s": 1.4383567000040784,
+          "before_range": [
+            1.540618099999847,
+            1.6612565999967046
+          ],
+          "after_range": [
+            1.3911895000055665,
+            1.6150334999983897
+          ],
+          "change_percent": -13.052981609340986,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "unchanged",
+          "before_median_s": 1.8905053999915253,
+          "after_median_s": 1.508411500006332,
+          "before_range": [
+            1.8872552999964682,
+            1.9261101999873063
+          ],
+          "after_range": [
+            1.4139124999928754,
+            1.8479786999960197
+          ],
+          "change_percent": -20.21120383929642,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "changes_5pct",
+          "before_median_s": 1.9279943000001367,
+          "after_median_s": 1.6689845999935642,
+          "before_range": [
+            1.91172170000209,
+            2.0641593000036664
+          ],
+          "after_range": [
+            1.5543368999933591,
+            1.7407715000008466
+          ],
+          "change_percent": -13.434152788032316,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "changes_50pct",
+          "before_median_s": 1.9157482000009622,
+          "after_median_s": 1.4350957999995444,
+          "before_range": [
+            1.9127230000012787,
+            1.9481712999986485
+          ],
+          "after_range": [
+            1.41661089999252,
+            1.5413077999983216
+          ],
+          "change_percent": -25.08953942909493,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        }
+      ],
+      "allocations_before": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "python_peak_bytes": 2615330
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "python_peak_bytes": 6137396
+        }
+      ],
+      "allocations_after": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "python_peak_bytes": 2383793
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "python_peak_bytes": 2383691
+        }
+      ],
+      "previous_columns_before": [
+        "id",
+        "campaign_id",
+        "business_key",
+        "project_code",
+        "source_id",
+        "fiscal_year",
+        "data",
+        "control_key",
+        "ods_scope",
+        "present",
+        "change",
+        "differences",
+        "business_version",
+        "sage_missing_mask"
+      ],
+      "previous_columns_after": [
+        "id",
+        "business_key",
+        "data",
+        "present"
+      ],
+      "rss_before": 172027904,
+      "rss_after": 165457920
+    },
+    "sqlite": {
+      "cases": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "initial",
+          "before_median_s": 0.06379580000066198,
+          "after_median_s": 0.07407119999697898,
+          "before_range": [
+            0.062033100010012276,
+            0.07576769999286626
+          ],
+          "after_range": [
+            0.06303260001004674,
+            0.08299470000201836
+          ],
+          "change_percent": 16.106702943156705,
+          "queries_before": [
+            8,
+            8,
+            8
+          ],
+          "queries_after": [
+            8,
+            8,
+            8
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "unchanged",
+          "before_median_s": 0.08900359999097418,
+          "after_median_s": 0.08672709998791106,
+          "before_range": [
+            0.0803304000000935,
+            0.09101509999891277
+          ],
+          "after_range": [
+            0.07339670001238119,
+            0.0890983999997843
+          ],
+          "change_percent": -2.557761712216111,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "changes_5pct",
+          "before_median_s": 0.08200389999547042,
+          "after_median_s": 0.08696570000029169,
+          "before_range": [
+            0.08132840000325814,
+            0.08492749999277294
+          ],
+          "after_range": [
+            0.08269340000697412,
+            0.09000119999109302
+          ],
+          "change_percent": 6.050687839353186,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "current",
+          "case": "changes_50pct",
+          "before_median_s": 0.08387149999907706,
+          "after_median_s": 0.07384289999026805,
+          "before_range": [
+            0.08045969999511726,
+            0.12554660000023432
+          ],
+          "after_range": [
+            0.070442299998831,
+            0.08745319998706691
+          ],
+          "change_percent": -11.95710105210872,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "unchanged",
+          "before_median_s": 0.09806589999061543,
+          "after_median_s": 0.09665239999594633,
+          "before_range": [
+            0.09181019999959972,
+            0.11824440000054892
+          ],
+          "after_range": [
+            0.07420770000317134,
+            0.09936110000126064
+          ],
+          "change_percent": -1.4413776805233813,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "changes_5pct",
+          "before_median_s": 0.10941420000744984,
+          "after_median_s": 0.09339249999902677,
+          "before_range": [
+            0.09953000000678003,
+            0.11438040000211913
+          ],
+          "after_range": [
+            0.09210210001037922,
+            0.10844389999692794
+          ],
+          "change_percent": -14.643163325539255,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "case": "changes_50pct",
+          "before_median_s": 0.12503670000296552,
+          "after_median_s": 0.10209889999532606,
+          "before_range": [
+            0.10520620000897907,
+            0.12981050000234973
+          ],
+          "after_range": [
+            0.09648559999186546,
+            0.104234099999303
+          ],
+          "change_percent": -18.344853956554697,
+          "queries_before": [
+            10,
+            10,
+            10
+          ],
+          "queries_after": [
+            10,
+            10,
+            10
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "initial",
+          "before_median_s": 0.9452408000070136,
+          "after_median_s": 0.6782056000083685,
+          "before_range": [
+            0.877640100006829,
+            0.99493140001141
+          ],
+          "after_range": [
+            0.6781424999935552,
+            0.7074699000077089
+          ],
+          "change_percent": -28.25049447682154,
+          "queries_before": [
+            80,
+            80,
+            80
+          ],
+          "queries_after": [
+            80,
+            80,
+            80
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "unchanged",
+          "before_median_s": 1.0228214000089793,
+          "after_median_s": 0.9670530000003055,
+          "before_range": [
+            0.9763593999959994,
+            1.351160100006382
+          ],
+          "after_range": [
+            0.9650512999942293,
+            1.0041815000004135
+          ],
+          "change_percent": -5.452408407585551,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "changes_5pct",
+          "before_median_s": 0.9846683000068879,
+          "after_median_s": 1.1358645000000251,
+          "before_range": [
+            0.9271216000051936,
+            1.138630799992825
+          ],
+          "after_range": [
+            0.9238305000035325,
+            1.1772547000000486
+          ],
+          "change_percent": 15.355038848318724,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "current",
+          "case": "changes_50pct",
+          "before_median_s": 1.0449544000002788,
+          "after_median_s": 1.0085596999997506,
+          "before_range": [
+            0.9911474999971688,
+            1.218645100001595
+          ],
+          "after_range": [
+            0.8811265000113053,
+            1.3541913000080967
+          ],
+          "change_percent": -3.482898392553635,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "unchanged",
+          "before_median_s": 1.067531599997892,
+          "after_median_s": 1.042381999999634,
+          "before_range": [
+            1.0380420000001322,
+            1.2651501999935135
+          ],
+          "after_range": [
+            1.0248331000038888,
+            1.2210062999947695
+          ],
+          "change_percent": -2.3558646880624146,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "changes_5pct",
+          "before_median_s": 1.1206546000030357,
+          "after_median_s": 1.31742469999881,
+          "before_range": [
+            1.0469996000028914,
+            1.1544225999969058
+          ],
+          "after_range": [
+            0.9560086999990745,
+            1.3630542000028072
+          ],
+          "change_percent": 17.55849661396485,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        },
+        {
+          "rows": 10000,
+          "workload": "history",
+          "case": "changes_50pct",
+          "before_median_s": 1.112176399998134,
+          "after_median_s": 0.9890981999924406,
+          "before_range": [
+            1.0864969999965979,
+            1.134253100011847
+          ],
+          "after_range": [
+            0.9402930999931414,
+            1.2211217000003671
+          ],
+          "change_percent": -11.06642795206766,
+          "queries_before": [
+            100,
+            100,
+            100
+          ],
+          "queries_after": [
+            100,
+            100,
+            100
+          ],
+          "equivalent": true
+        }
+      ],
+      "allocations_before": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "python_peak_bytes": 3662596
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "python_peak_bytes": 6459521
+        }
+      ],
+      "allocations_after": [
+        {
+          "rows": 1000,
+          "workload": "current",
+          "python_peak_bytes": 3351524
+        },
+        {
+          "rows": 1000,
+          "workload": "history",
+          "python_peak_bytes": 3148012
+        }
+      ],
+      "previous_columns_before": [
+        "id",
+        "campaign_id",
+        "business_key",
+        "project_code",
+        "source_id",
+        "fiscal_year",
+        "data",
+        "control_key",
+        "ods_scope",
+        "present",
+        "change",
+        "differences",
+        "business_version",
+        "sage_missing_mask"
+      ],
+      "previous_columns_after": [
+        "id",
+        "business_key",
+        "data",
+        "present"
+      ],
+      "rss_before": 233889792,
+      "rss_after": 229818368
+    }
+  },
+  "functional": {
+    "postgresql": {
+      "compared_tests": 189,
+      "identical_tests": 186,
+      "differences": [
+        {
+          "test": "reconciliation.test_collective_validation.CollectiveTests.test_stable_diagnoses_share_reads_and_do_not_leak_into_later_decisions",
+          "different_fields_count": 49,
+          "field_paths": [
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/amount",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/line_key",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/refs/0",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/amount",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/line_key",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/refs/0",
+            "/reconciliation.CampaignGlobalControl/0/data/signature",
+            "/reconciliation.ControlContribution/0/entries/0",
+            "/reconciliation.ControlContribution/0/line_id",
+            "/reconciliation.ControlContribution/1/entries/0",
+            "/reconciliation.ControlContribution/1/line_id",
+            "/reconciliation.LineReview/0/updated_at",
+            "/reconciliation.LineReview/0/validated_at",
+            "/reconciliation.LineReview/1/updated_at",
+            "/reconciliation.LineReview/1/validated_at",
+            "/reconciliation.ReviewEvent/0/line_id",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/amount",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/line",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/ref",
+            "/reconciliation.ReviewEvent/0/snapshot/multiple_diagnostic/controls/0/other_lines/0",
+            "/reconciliation.ReviewEvent/0/snapshot/multiple_diagnostic/controls/0/proposed_amount",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/source_id",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/total_project_charges",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/total_sage_charges",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/amount",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/line",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/ref",
+            "/reconciliation.ReviewEvent/0/snapshot/source/group/key",
+            "/reconciliation.ReviewEvent/0/snapshot/source/group/members",
+            "/reconciliation.ReviewEvent/0/snapshot/source/group/total"
+          ]
+        },
+        {
+          "test": "reconciliation.test_collective_validation.CollectiveTests.test_unknown_control_invalidates_all_carried_auto",
+          "different_fields_count": 51,
+          "field_paths": [
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/amount",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/line_key",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/0/refs/0",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/amount",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/line_key",
+            "/reconciliation.CampaignGlobalControl/0/data/confirmed_allocations/1/refs/0",
+            "/reconciliation.CampaignGlobalControl/0/data/signature",
+            "/reconciliation.ControlContribution/0/amount",
+            "/reconciliation.ControlContribution/0/entries/0",
+            "/reconciliation.ControlContribution/0/line_id",
+            "/reconciliation.ControlContribution/1/amount",
+            "/reconciliation.ControlContribution/1/entries/0",
+            "/reconciliation.ControlContribution/1/line_id",
+            "/reconciliation.LineReview/0/updated_at",
+            "/reconciliation.LineReview/0/validated_at",
+            "/reconciliation.LineReview/1/updated_at",
+            "/reconciliation.LineReview/1/validated_at",
+            "/reconciliation.ReviewEvent/0/line_id",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/amount",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/line",
+            "/reconciliation.ReviewEvent/0/snapshot/automatic_assignment/entry/ref",
+            "/reconciliation.ReviewEvent/0/snapshot/multiple_diagnostic/controls/0/other_lines/0",
+            "/reconciliation.ReviewEvent/0/snapshot/multiple_diagnostic/controls/0/proposed_amount",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/source_id",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/total_project_charges",
+            "/reconciliation.ReviewEvent/0/snapshot/source/atlas/total_sage_charges",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/amount",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/line",
+            "/reconciliation.ReviewEvent/0/snapshot/source/automatic_assignment/entry/ref",
+            "/reconciliation.ReviewEvent/0/snapshot/source/group/key"
+          ]
+        },
+        {
+          "test": "reconciliation.test_partial_allocation.PartialAllocationTests.test_shared_parts_carry_to_unchanged_campaign",
+          "different_fields_count": 67,
+          "field_paths": [
+            "/reconciliation.CampaignAction/2/after/decision/effective/amount",
+            "/reconciliation.CampaignAction/2/after/decision/inventory_link/allocations/0/amount",
+            "/reconciliation.CampaignAction/2/after/decision/inventory_link/amount",
+            "/reconciliation.CampaignAction/2/after/decision/inventory_link/id",
+            "/reconciliation.CampaignAction/2/after/decision/source_signature",
+            "/reconciliation.CampaignAction/2/after/decision/values/amount/value",
+            "/reconciliation.CampaignAction/2/after/link/allocations/0/amount",
+            "/reconciliation.CampaignAction/2/after/link/amount",
+            "/reconciliation.CampaignAction/2/after/origin_inventory",
+            "/reconciliation.CampaignAction/2/after/retained",
+            "/reconciliation.CampaignAction/2/after/source/atlas_label",
+            "/reconciliation.CampaignAction/2/after/source/source_id",
+            "/reconciliation.CampaignAction/2/after/source/total_project_charges",
+            "/reconciliation.CampaignAction/2/before/decision/effective/amount",
+            "/reconciliation.CampaignAction/2/before/decision/inventory_link/allocations/0/amount",
+            "/reconciliation.CampaignAction/2/before/decision/inventory_link/amount",
+            "/reconciliation.CampaignAction/2/before/decision/inventory_link/id",
+            "/reconciliation.CampaignAction/2/before/decision/source_signature",
+            "/reconciliation.CampaignAction/2/before/decision/values/amount/value",
+            "/reconciliation.CampaignAction/2/before/retained",
+            "/reconciliation.CampaignAction/2/inventory_id",
+            "/reconciliation.CampaignAction/2/request_hash",
+            "/reconciliation.CampaignAction/3/after/decision/effective/amount",
+            "/reconciliation.CampaignAction/3/after/decision/inventory_link/allocations/0/amount",
+            "/reconciliation.CampaignAction/3/after/decision/inventory_link/amount",
+            "/reconciliation.CampaignAction/3/after/decision/inventory_link/id",
+            "/reconciliation.CampaignAction/3/after/decision/source_signature",
+            "/reconciliation.CampaignAction/3/after/decision/values/amount/value",
+            "/reconciliation.CampaignAction/3/after/link/allocations/0/amount",
+            "/reconciliation.CampaignAction/3/after/link/amount"
+          ]
+        }
+      ],
+      "missing_after": [],
+      "added_after": []
+    },
+    "sqlite": {
+      "compared_tests": 169,
+      "identical_tests": 169,
+      "differences": [],
+      "missing_after": [],
+      "added_after": []
+    }
+  },
+  "budget": {
+    "start_epoch": 1797164180.6948683,
+    "deadline_epoch": 1797165080.6948683,
+    "limit_seconds": 900,
+    "before": {
+      "seconds": 130.739816904068,
+      "exit_code": 0
+    },
+    "elapsed_wall_seconds": 674.4562079906464,
+    "after": {
+      "seconds": 127.53218126296997,
+      "exit_code": 0
+    },
+    "confirm": {
+      "seconds": 73.69265604019165,
+      "exit_code": 0
+    }
+  },
+  "lint": {
+    "campaigns_before": 36,
+    "campaigns_after": 36,
+    "new_diagnostics": 0
+  },
+  "paired_performance": {
+    "postgresql": [
+      {
+        "workload": "current",
+        "original_median_s": 1.5724209000036353,
+        "candidate_median_s": 1.5130166000017198,
+        "change_percent": -3.777887968913296,
+        "original_range": [
+          1.5070268999988912,
+          1.5751779999991413
+        ],
+        "candidate_range": [
+          1.4883479999989504,
+          1.5353296000103
+        ],
+        "equivalent": true
+      },
+      {
+        "workload": "history",
+        "original_median_s": 1.9199963999999454,
+        "candidate_median_s": 1.551512799996999,
+        "change_percent": -19.1918901516147,
+        "original_range": [
+          1.8728210999979638,
+          2.0728464999992866
+        ],
+        "candidate_range": [
+          1.4741880000074161,
+          1.6229976999893552
+        ],
+        "equivalent": true
+      }
+    ],
+    "sqlite": [
+      {
+        "workload": "current",
+        "original_median_s": 1.0168707000120776,
+        "candidate_median_s": 0.9426294000004418,
+        "change_percent": -7.300957733441827,
+        "original_range": [
+          0.9700701999972807,
+          1.0808598999865353
+        ],
+        "candidate_range": [
+          0.9421201999939512,
+          1.0795502999972086
+        ],
+        "equivalent": true
+      },
+      {
+        "workload": "history",
+        "original_median_s": 1.172461199996178,
+        "candidate_median_s": 1.1494438000081573,
+        "change_percent": -1.9631694411803013,
+        "original_range": [
+          1.046676199999638,
+          1.176323699997738
+        ],
+        "candidate_range": [
+          1.101909599994542,
+          1.1853371000033803
+        ],
+        "equivalent": true
+      }
+    ]
+  },
+  "functional_paired_postgresql": {
+    "compared_tests": 8,
+    "differences": []
+  }
+}

@@ -1,18 +1,21 @@
 """Bounded import telemetry: counters only, no SQL text or storage writes.
 
 SQL time is client execute time (not PostgreSQL CPU time or streamed fetches).
-Phase durations are inclusive; cumulative_seconds is time since attempt start.
-Nested phase durations must not be added together.
+seconds remains inclusive; self_seconds excludes nested phases.
+SQL/RSS diagnostics are opt-in for profiled imports; explicit import_metrics
+scopes retain their detailed diagnostic default for existing test callers.
 """
 
 import json
 import logging
+import os
 import sys
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 
+from django.conf import settings
 from django.db import connection
 
 logger = logging.getLogger(__name__)
@@ -62,7 +65,7 @@ def peak_rss_bytes():
 
 
 class ImportMetrics:
-    def __init__(self, label):
+    def __init__(self, label, *, diagnostic=True):
         self.label = str(label)
         self.started = time.perf_counter()
         self.queries = 0
@@ -72,6 +75,8 @@ class ImportMetrics:
         self.finished = None
         self.peak_at_finish = None
         self.job_id = None
+        self.diagnostic = diagnostic
+        self.phase_stack = []
 
     def execute(self, execute, sql, params, many, context):
         started = time.perf_counter()
@@ -85,29 +90,35 @@ class ImportMetrics:
         return {
             "label": self.label,
             "job_id": self.job_id,
+            "diagnostic": self.diagnostic,
             "seconds": (self.finished or time.perf_counter()) - self.started,
             "queries": self.queries,
             "sql_seconds": self.sql_seconds,
-            "peak_rss_bytes": self.peak_at_finish if self.finished else peak_rss_bytes(),
+            "peak_rss_bytes": (
+                self.peak_at_finish if self.finished else peak_rss_bytes()
+            ) if self.diagnostic else None,
             "phases": self.phases,
             "counters": self.counters,
         }
 
 
 @contextmanager
-def import_metrics(label):
+def import_metrics(label, *, diagnostic=True):
     existing = current.get()
     if existing is not None:
         yield existing
         return
-    stats = ImportMetrics(label)
+    stats = ImportMetrics(label, diagnostic=diagnostic)
     token = current.set(stats)
     try:
-        with connection.execute_wrapper(stats.execute):
+        if diagnostic:
+            with connection.execute_wrapper(stats.execute):
+                yield stats
+        else:
             yield stats
     finally:
         stats.finished = time.perf_counter()
-        stats.peak_at_finish = peak_rss_bytes()
+        stats.peak_at_finish = peak_rss_bytes() if diagnostic else None
         current.reset(token)
         if stats.phases or stats.label != "queue" or stats.job_id is not None:
             logger.info("import_metrics %s", json.dumps(stats.snapshot(), ensure_ascii=False))
@@ -120,17 +131,32 @@ def phase(name):
         yield
         return
     started, queries, sql = time.perf_counter(), stats.queries, stats.sql_seconds
+    frame = {"seconds": 0.0, "queries": 0, "sql_seconds": 0.0}
+    stats.phase_stack.append(frame)
     try:
         yield
     finally:
-        record = stats.phases.setdefault(
-            name, {"calls": 0, "seconds": 0.0, "queries": 0, "sql_seconds": 0.0}
-        )
+        finished = time.perf_counter()
+        seconds = finished - started
+        query_count, sql_seconds = stats.queries - queries, stats.sql_seconds - sql
+        stats.phase_stack.pop()
+        if stats.phase_stack:
+            parent = stats.phase_stack[-1]
+            parent["seconds"] += seconds
+            parent["queries"] += query_count
+            parent["sql_seconds"] += sql_seconds
+        record = stats.phases.setdefault(name, {
+            "calls": 0, "seconds": 0.0, "queries": 0, "sql_seconds": 0.0,
+            "self_seconds": 0.0, "self_queries": 0, "self_sql_seconds": 0.0,
+        })
         record["calls"] += 1
-        record["seconds"] += time.perf_counter() - started
-        record["queries"] += stats.queries - queries
-        record["sql_seconds"] += stats.sql_seconds - sql
-        record["cumulative_seconds"] = time.perf_counter() - stats.started
+        record["seconds"] += seconds
+        record["queries"] += query_count
+        record["sql_seconds"] += sql_seconds
+        record["self_seconds"] += seconds - frame["seconds"]
+        record["self_queries"] += query_count - frame["queries"]
+        record["self_sql_seconds"] += sql_seconds - frame["sql_seconds"]
+        record["cumulative_seconds"] = finished - stats.started
 
 
 def measured(name):
@@ -148,7 +174,14 @@ def measured(name):
 def profile_import(function):
     @wraps(function)
     def wrapped(*args, **kwargs):
-        with import_metrics(kwargs.get("job_id") or (args[0] if args else "queue")):
+        diagnostic = getattr(settings, "MATCHING_IMPORT_DIAGNOSTICS", None)
+        if diagnostic is None:
+            diagnostic = os.getenv("MATCHING_IMPORT_DIAGNOSTICS", "false").lower() in (
+                "1", "true", "yes",
+            )
+        with import_metrics(
+            kwargs.get("job_id") or (args[0] if args else "queue"), diagnostic=diagnostic
+        ):
             return function(*args, **kwargs)
 
     return wrapped

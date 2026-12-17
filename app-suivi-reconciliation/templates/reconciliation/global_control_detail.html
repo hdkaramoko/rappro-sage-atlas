@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% load review_ui %}{% block title %}Contrôle des montants{% endblock %}{% block content %}
 <a class="back-link" href="{{ return_url }}">← Retour aux rapprochements</a>
+{% include "components/control_channels.html" with control_channel="financial" %}
 <div class="control-detail-stack">
 <header class="page-heading"><div><h1>Contrôle des montants · {{ control.project_code }}</h1><p>{% if control.result.identity.strategy == 'ODS_ODG_BY_GROUP' %}Groupe {{ control.filter_piece_type }} · tiers {{ control.result.identity.parts.2|ods_party_label }} · {{ control.result.identity.parts.3|default:"Libellé absent" }}{% else %}Pièce {{ control.result.identity.parts.2 }}{% endif %}</p></div></header>
 {% if control.accounting.data.oda %}<section class="card"><h2>Contrôle ODA par pièce</h2><p>{{ control.accounting.data.oda.message }} · {% if control.accounting.data.oda.reliable %}contrôle individuel fiable{% else %}revue individuelle nécessaire{% endif %}.</p>{% for reason in control.accounting.data.oda.reasons %}<p class="notice warning">{{ reason }}</p>{% endfor %}<p>Ce diagnostic ne crée aucune validation ou affectation automatique.</p></section>{% endif %}

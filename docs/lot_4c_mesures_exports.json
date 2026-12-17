@@ -1,0 +1,1580 @@
+{
+  "date": "2026-12-15",
+  "scope": "Benchmark local synthétique exclusivement ; aucun worker implémenté",
+  "commit": "4f132ed1a91f143a23deef24e6bf041974f9b04c",
+  "working_tree": "4C non commité ; empreintes des fichiers réellement mesurés ci-dessous",
+  "sha256": {
+    "tools/measure_jdd_export_capacity.py": "753b9662d2100acee6f6a0bf9506aa9b5da32d622a7c208cb1c6378cd826bdf4",
+    "app-suivi-reconciliation/tools/jdd_capacity_case.py": "6f0b0f193514c91f7162d8292b89237d20bf3a9eb4b80f0d10cb092450143f55",
+    "app-suivi-reconciliation/config/settings.py": "36fd5341db60d465a5ce971ee80312d9180c2c83d710bd95074ff69ebda7a64c",
+    "app-suivi-reconciliation/reconciliation/corrected_jdd.py": "1d13d11a74e4f83fd26381e262231322ec5d15e0dc525a147fe0c1a6337e15c8",
+    "app-suivi-reconciliation/reconciliation/corrected_jdd_excel.py": "b11d8ca5141c453d9b0b6d5a8d3d566b52ee8a1d08d863ba30dc609431d2f652",
+    "app-suivi-reconciliation/reconciliation/jdd_export.py": "0fb84b5aae7a9ced1c33b65cbb28de1d50efafb072a6de67aaaf02900f176a8a",
+    "app-suivi-reconciliation/reconciliation/export_views.py": "ef0bac5268a477d21c241f23e65e2dd640340d5af5e3f32a90654d0084bfc824",
+    "reconciliation_contract/corrected_jdd.py": "fde22f085ec5075ec94af6f4aff8766772ab3f5814d26de9cec29b1a5200ab09",
+    "reconciliation_contract/jdd_source.py": "1e9e034f88425cfe37226f8c64a843d25d8b8c58ab9df0c907b1d05b73747d39"
+  },
+  "hardware": {
+    "cpu": "Intel Core Ultra 7 155H",
+    "physical_cores": 16,
+    "logical_processors": 22,
+    "physical_memory_kib": 32985808
+  },
+  "software": {
+    "python": "3.12.0",
+    "django": "6.1.3",
+    "openpyxl": "3.1.5",
+    "psycopg": "3.3.9"
+  },
+  "protocol": {
+    "started_epoch": 1797350084.1840606,
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.12.0 (tags/v3.12.0:0fb18b0, Oct  2 2023, 13:03:39) [MSC v.1935 64 bit (AMD64)]",
+    "logical_cpus": 22,
+    "projects": 30,
+    "sample_seconds": 0.05,
+    "container": "jdd-capacity-638ac3be2ca5",
+    "database_resources": {
+      "cpus": 2,
+      "memory_gib": 4,
+      "tmpfs_gib": 3
+    },
+    "deadline_seconds": 2400
+  },
+  "fixture": {
+    "campaign": 1,
+    "cookie_name": "sessionid",
+    "scopes": {
+      "1k": [
+        "SMALL"
+      ],
+      "5k": [
+        "MID"
+      ],
+      "10k": [
+        "P001"
+      ],
+      "30k": [
+        "BIG"
+      ],
+      "portfolio": [
+        "P001",
+        "P002",
+        "P003",
+        "P004",
+        "P005",
+        "P006",
+        "P007",
+        "P008",
+        "P009",
+        "P010",
+        "P011",
+        "P012",
+        "P013",
+        "P014",
+        "P015",
+        "P016",
+        "P017",
+        "P018",
+        "P019",
+        "P020",
+        "P021",
+        "P022",
+        "P023",
+        "P024",
+        "P025",
+        "P026",
+        "P027",
+        "P028",
+        "P029",
+        "P030"
+      ]
+    },
+    "rows": {
+      "1k": 1000,
+      "5k": 5000,
+      "10k": 10000,
+      "30k": 30000,
+      "portfolio": 300000
+    },
+    "stats": {
+      "atlas": 336000,
+      "validated": 100800,
+      "accounted": 201600,
+      "pending": 33600,
+      "zero": 6720
+    },
+    "database_bytes": 1825956367,
+    "preparation_seconds": 375.1699515
+  },
+  "summary": {
+    "cases": 19,
+    "requests": 27,
+    "successful_xlsx": 16,
+    "verified_data_rows": 1048000,
+    "temporary_bytes_after_all_cases": 0,
+    "portfolio_sheet_xml_bytes": 470430936,
+    "portfolio_xml_plus_xlsx_bytes": 514690623
+  },
+  "cleanup": {
+    "container_removed": "jdd-capacity-638ac3be2ca5",
+    "epoch": 1797352014.523869
+  },
+  "sheet_equality_checks": {
+    "10k": {
+      "identical_sheet_xml_in_single_and_both_parallel_exports": true,
+      "sha256": "f2695613ac6804b67a8c15aa305e1b7c8d2c9657aa6247963f334eb825eec5fb"
+    },
+    "30k": {
+      "identical_sheet_xml_in_single_and_both_parallel_exports": true,
+      "sha256": "29c4d375ba2eb506d1e12d933dd126686b70a1e17e40468062618929071c3e0f"
+    },
+    "portfolio": {
+      "identical_sheet_xml_in_single_and_both_parallel_exports": true,
+      "sha256": "0056b9744f9e19471cb48ac5c436148df96b55429a040ba4f16dc3e3ce49193c"
+    }
+  },
+  "cases": [
+    {
+      "scope": "10k",
+      "rows_per_export": 10000,
+      "profile": "default",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 40480,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90394624,
+            "private_commit": 779771904,
+            "lifetime_peak_rss": 90394624,
+            "cpu_seconds": 1.34375,
+            "port": 54094,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 29512
+          },
+          "peak_rss": 90394624,
+          "peak_private_commit": 779771904,
+          "peak_temp_bytes": 0,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 90492928,
+            "private_commit": 779804672,
+            "lifetime_peak_rss": 90492928,
+            "cpu_seconds": 1.375
+          },
+          "cpu_seconds": 0.03125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 0.058269799999834504,
+          "error": "Ce périmètre contient 10000 lignes. La limite actuelle est de 1000 lignes ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 0.058799399999770685,
+      "aggregate_peak_rss": 90394624,
+      "aggregate_peak_private_commit": 779771904,
+      "aggregate_peak_temp_bytes": 0,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "scope": "30k",
+      "rows_per_export": 30000,
+      "profile": "default",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 29500,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90177536,
+            "private_commit": 779550720,
+            "lifetime_peak_rss": 90177536,
+            "cpu_seconds": 1.34375,
+            "port": 54102,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 41200
+          },
+          "peak_rss": 90177536,
+          "peak_private_commit": 779550720,
+          "peak_temp_bytes": 0,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 90267648,
+            "private_commit": 779550720,
+            "lifetime_peak_rss": 90267648,
+            "cpu_seconds": 1.375
+          },
+          "cpu_seconds": 0.03125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 0.0472278000015649,
+          "error": "Ce périmètre contient 30000 lignes. La limite actuelle est de 1000 lignes ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 0.04781680000087363,
+      "aggregate_peak_rss": 90177536,
+      "aggregate_peak_private_commit": 779550720,
+      "aggregate_peak_temp_bytes": 0,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "scope": "portfolio",
+      "rows_per_export": 300000,
+      "profile": "default",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41240,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90554368,
+            "private_commit": 780013568,
+            "lifetime_peak_rss": 90554368,
+            "cpu_seconds": 1.34375,
+            "port": 54108,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 30528
+          },
+          "peak_rss": 90632192,
+          "peak_private_commit": 780013568,
+          "peak_temp_bytes": 0,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 90681344,
+            "private_commit": 780013568,
+            "lifetime_peak_rss": 90681344,
+            "cpu_seconds": 1.375
+          },
+          "cpu_seconds": 0.03125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 0.1558602000004612,
+          "error": "Ce périmètre contient 300000 lignes. La limite actuelle est de 1000 lignes ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 0.15649889999986044,
+      "aggregate_peak_rss": 90632192,
+      "aggregate_peak_private_commit": 780013568,
+      "aggregate_peak_temp_bytes": 0,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "scope": "10k",
+      "rows_per_export": 10000,
+      "profile": "strict",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41056,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90185728,
+            "private_commit": 779534336,
+            "lifetime_peak_rss": 90185728,
+            "cpu_seconds": 1.28125,
+            "port": 54115,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 31016
+          },
+          "peak_rss": 109453312,
+          "peak_private_commit": 798822400,
+          "peak_temp_bytes": 16382706,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107372544,
+            "private_commit": 798478336,
+            "lifetime_peak_rss": 109453312,
+            "cpu_seconds": 15.8125
+          },
+          "cpu_seconds": 14.53125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 15.892177899999297,
+          "headers_seconds": 15.876578299999892,
+          "xlsx_bytes": 1465483,
+          "sha256": "296c08a52ede0acb058c1bc7032da019e0c1e1d3141a42b4e33e79f73e5a93fa",
+          "generated": {
+            "xlsx_bytes": 1465483
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 10000
+          }
+        }
+      ],
+      "pair_wall_seconds": 15.892668700000286,
+      "aggregate_peak_rss": 109453312,
+      "aggregate_peak_private_commit": 798822400,
+      "aggregate_peak_temp_bytes": 16382706,
+      "cpu_seconds": 14.53125
+    },
+    {
+      "scope": "10k",
+      "rows_per_export": 10000,
+      "profile": "strict",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41036,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90484736,
+            "private_commit": 779833344,
+            "lifetime_peak_rss": 90484736,
+            "cpu_seconds": 1.625,
+            "port": 54130,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 14160
+          },
+          "peak_rss": 109711360,
+          "peak_private_commit": 799072256,
+          "peak_temp_bytes": 14813976,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107319296,
+            "private_commit": 798183424,
+            "lifetime_peak_rss": 109711360,
+            "cpu_seconds": 20.140625
+          },
+          "cpu_seconds": 18.515625
+        },
+        {
+          "baseline": {
+            "pid": 40856,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90484736,
+            "private_commit": 779866112,
+            "lifetime_peak_rss": 90484736,
+            "cpu_seconds": 1.359375,
+            "port": 54134,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 40220
+          },
+          "peak_rss": 109326336,
+          "peak_private_commit": 798679040,
+          "peak_temp_bytes": 14846695,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107331584,
+            "private_commit": 798633984,
+            "lifetime_peak_rss": 109326336,
+            "cpu_seconds": 19.765625
+          },
+          "cpu_seconds": 18.40625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.127070200000162,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        },
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.13888980000047,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 20.139773000000787,
+      "aggregate_peak_rss": 219033600,
+      "aggregate_peak_private_commit": 1597751296,
+      "aggregate_peak_temp_bytes": 29660671,
+      "cpu_seconds": 36.921875
+    },
+    {
+      "scope": "30k",
+      "rows_per_export": 30000,
+      "profile": "strict",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41228,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90284032,
+            "private_commit": 779743232,
+            "lifetime_peak_rss": 90284032,
+            "cpu_seconds": 1.265625,
+            "port": 52832,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 24308
+          },
+          "peak_rss": 109281280,
+          "peak_private_commit": 798683136,
+          "peak_temp_bytes": 19024461,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107073536,
+            "private_commit": 798420992,
+            "lifetime_peak_rss": 109285376,
+            "cpu_seconds": 19.328125
+          },
+          "cpu_seconds": 18.0625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.186562900000354,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 20.187207999999373,
+      "aggregate_peak_rss": 109281280,
+      "aggregate_peak_private_commit": 798683136,
+      "aggregate_peak_temp_bytes": 19024461,
+      "cpu_seconds": 18.0625
+    },
+    {
+      "scope": "30k",
+      "rows_per_export": 30000,
+      "profile": "strict",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 28996,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90198016,
+            "private_commit": 779558912,
+            "lifetime_peak_rss": 90198016,
+            "cpu_seconds": 1.25,
+            "port": 50796,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 6988
+          },
+          "peak_rss": 108752896,
+          "peak_private_commit": 798097408,
+          "peak_temp_bytes": 14224001,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 105988096,
+            "private_commit": 796459008,
+            "lifetime_peak_rss": 108752896,
+            "cpu_seconds": 19.296875
+          },
+          "cpu_seconds": 18.046875
+        },
+        {
+          "baseline": {
+            "pid": 28800,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90218496,
+            "private_commit": 779427840,
+            "lifetime_peak_rss": 90218496,
+            "cpu_seconds": 1.140625,
+            "port": 50800,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 41864
+          },
+          "peak_rss": 108920832,
+          "peak_private_commit": 798154752,
+          "peak_temp_bytes": 14142140,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 106893312,
+            "private_commit": 797487104,
+            "lifetime_peak_rss": 108924928,
+            "cpu_seconds": 19.078125
+          },
+          "cpu_seconds": 17.9375
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.142566500000612,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        },
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.131428300001062,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 20.14382999999907,
+      "aggregate_peak_rss": 217673728,
+      "aggregate_peak_private_commit": 1596252160,
+      "aggregate_peak_temp_bytes": 28366141,
+      "cpu_seconds": 35.984375
+    },
+    {
+      "scope": "portfolio",
+      "rows_per_export": 300000,
+      "profile": "strict",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 23080,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90370048,
+            "private_commit": 779689984,
+            "lifetime_peak_rss": 90370048,
+            "cpu_seconds": 1.21875,
+            "port": 50821,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 4996
+          },
+          "peak_rss": 109961216,
+          "peak_private_commit": 799281152,
+          "peak_temp_bytes": 20396897,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107302912,
+            "private_commit": 797949952,
+            "lifetime_peak_rss": 109961216,
+            "cpu_seconds": 19.546875
+          },
+          "cpu_seconds": 18.328125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.1783972000012,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 20.179009100000258,
+      "aggregate_peak_rss": 109961216,
+      "aggregate_peak_private_commit": 799281152,
+      "aggregate_peak_temp_bytes": 20396897,
+      "cpu_seconds": 18.328125
+    },
+    {
+      "scope": "portfolio",
+      "rows_per_export": 300000,
+      "profile": "strict",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 32868,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 89968640,
+            "private_commit": 779415552,
+            "lifetime_peak_rss": 89968640,
+            "cpu_seconds": 1.34375,
+            "port": 50832,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 27552
+          },
+          "peak_rss": 108838912,
+          "peak_private_commit": 798248960,
+          "peak_temp_bytes": 14830325,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 106582016,
+            "private_commit": 797503488,
+            "lifetime_peak_rss": 108838912,
+            "cpu_seconds": 19.734375
+          },
+          "cpu_seconds": 18.390625
+        },
+        {
+          "baseline": {
+            "pid": 39608,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90316800,
+            "private_commit": 779722752,
+            "lifetime_peak_rss": 90316800,
+            "cpu_seconds": 1.1875,
+            "port": 50836,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 28772
+          },
+          "peak_rss": 109596672,
+          "peak_private_commit": 799014912,
+          "peak_temp_bytes": 14789408,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107450368,
+            "private_commit": 798818304,
+            "lifetime_peak_rss": 109858816,
+            "cpu_seconds": 19.4375
+          },
+          "cpu_seconds": 18.25
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.193116599999485,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        },
+        {
+          "status": 409,
+          "end_to_end_seconds": 20.24803880000036,
+          "error": "Le délai de génération est dépassé ; réduisez le périmètre."
+        }
+      ],
+      "pair_wall_seconds": 20.248825399999987,
+      "aggregate_peak_rss": 218435584,
+      "aggregate_peak_private_commit": 1597263872,
+      "aggregate_peak_temp_bytes": 29619733,
+      "cpu_seconds": 36.640625
+    },
+    {
+      "scope": "10k",
+      "rows_per_export": 10000,
+      "profile": "completion",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41576,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90263552,
+            "private_commit": 779554816,
+            "lifetime_peak_rss": 90263552,
+            "cpu_seconds": 1.3125,
+            "port": 65038,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 29456
+          },
+          "peak_rss": 109158400,
+          "peak_private_commit": 798507008,
+          "peak_temp_bytes": 16557320,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107012096,
+            "private_commit": 798068736,
+            "lifetime_peak_rss": 109158400,
+            "cpu_seconds": 15.625
+          },
+          "cpu_seconds": 14.3125
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 16.103471500000524,
+          "headers_seconds": 16.0867001000006,
+          "xlsx_bytes": 1465483,
+          "sha256": "5b3089afe1f6ae345b808db8f54d43fea1b54a98c6e5c34462cdefcb34458184",
+          "generated": {
+            "xlsx_bytes": 1465483
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 10000
+          }
+        }
+      ],
+      "pair_wall_seconds": 16.1039796999994,
+      "aggregate_peak_rss": 109158400,
+      "aggregate_peak_private_commit": 798507008,
+      "aggregate_peak_temp_bytes": 16557320,
+      "cpu_seconds": 14.3125
+    },
+    {
+      "scope": "10k",
+      "rows_per_export": 10000,
+      "profile": "completion",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 40336,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90165248,
+            "private_commit": 779509760,
+            "lifetime_peak_rss": 90165248,
+            "cpu_seconds": 1.203125,
+            "port": 59936,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 40784
+          },
+          "peak_rss": 109301760,
+          "peak_private_commit": 798724096,
+          "peak_temp_bytes": 16499122,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107433984,
+            "private_commit": 798539776,
+            "lifetime_peak_rss": 109301760,
+            "cpu_seconds": 20.484375
+          },
+          "cpu_seconds": 19.28125
+        },
+        {
+          "baseline": {
+            "pid": 31664,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90247168,
+            "private_commit": 779575296,
+            "lifetime_peak_rss": 90247168,
+            "cpu_seconds": 1.4375,
+            "port": 59940,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 39352
+          },
+          "peak_rss": 109207552,
+          "peak_private_commit": 798588928,
+          "peak_temp_bytes": 16469947,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107499520,
+            "private_commit": 797888512,
+            "lifetime_peak_rss": 109207552,
+            "cpu_seconds": 20.859375
+          },
+          "cpu_seconds": 19.421875
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 21.271388500001194,
+          "headers_seconds": 21.25331130000086,
+          "xlsx_bytes": 1465483,
+          "sha256": "7490fdd01790846253a95e658f31b666ea0420b978ef10a0877d9d8df0c02f78",
+          "generated": {
+            "xlsx_bytes": 1465483
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 10000
+          }
+        },
+        {
+          "status": 200,
+          "end_to_end_seconds": 21.12612099999933,
+          "headers_seconds": 21.107988799998566,
+          "xlsx_bytes": 1465483,
+          "sha256": "1dfd98e68c57504e6c0b38f6990c5645d9ae20d3ad517f5b4fb0b6716440fa39",
+          "generated": {
+            "xlsx_bytes": 1465483
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 10000
+          }
+        }
+      ],
+      "pair_wall_seconds": 21.272422999998525,
+      "aggregate_peak_rss": 218509312,
+      "aggregate_peak_private_commit": 1597313024,
+      "aggregate_peak_temp_bytes": 32240898,
+      "cpu_seconds": 38.703125
+    },
+    {
+      "scope": "30k",
+      "rows_per_export": 30000,
+      "profile": "completion",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41224,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90116096,
+            "private_commit": 779378688,
+            "lifetime_peak_rss": 90116096,
+            "cpu_seconds": 1.25,
+            "port": 50931,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 31224
+          },
+          "peak_rss": 110284800,
+          "peak_private_commit": 799641600,
+          "peak_temp_bytes": 50313313,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107606016,
+            "private_commit": 798343168,
+            "lifetime_peak_rss": 110288896,
+            "cpu_seconds": 43.765625
+          },
+          "cpu_seconds": 42.515625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 46.89373720000003,
+          "headers_seconds": 46.84783929999867,
+          "xlsx_bytes": 4406867,
+          "sha256": "1e0244ba47958558de23920594afa40318a5c3404ffb234355ea6f4537aeecdf",
+          "generated": {
+            "xlsx_bytes": 4406867
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 30000
+          }
+        }
+      ],
+      "pair_wall_seconds": 46.89424859999963,
+      "aggregate_peak_rss": 110284800,
+      "aggregate_peak_private_commit": 799641600,
+      "aggregate_peak_temp_bytes": 50313313,
+      "cpu_seconds": 42.515625
+    },
+    {
+      "scope": "30k",
+      "rows_per_export": 30000,
+      "profile": "completion",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 12480,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90173440,
+            "private_commit": 779567104,
+            "lifetime_peak_rss": 90173440,
+            "cpu_seconds": 1.1875,
+            "port": 55755,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 5360
+          },
+          "peak_rss": 109985792,
+          "peak_private_commit": 799465472,
+          "peak_temp_bytes": 50460055,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 105828352,
+            "private_commit": 794976256,
+            "lifetime_peak_rss": 109985792,
+            "cpu_seconds": 58.5
+          },
+          "cpu_seconds": 57.3125
+        },
+        {
+          "baseline": {
+            "pid": 41744,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90255360,
+            "private_commit": 779567104,
+            "lifetime_peak_rss": 90255360,
+            "cpu_seconds": 1.296875,
+            "port": 55759,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 32688
+          },
+          "peak_rss": 109850624,
+          "peak_private_commit": 799182848,
+          "peak_temp_bytes": 50342806,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107360256,
+            "private_commit": 798023680,
+            "lifetime_peak_rss": 109850624,
+            "cpu_seconds": 58.40625
+          },
+          "cpu_seconds": 57.109375
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 63.47488479999993,
+          "headers_seconds": 63.43427479999991,
+          "xlsx_bytes": 4406867,
+          "sha256": "70a4622458c7b76a81801488c8ac6cbce634a60e0ae61a2e2f1f4d31dae6da5a",
+          "generated": {
+            "xlsx_bytes": 4406867
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 30000
+          }
+        },
+        {
+          "status": 200,
+          "end_to_end_seconds": 63.29600009999922,
+          "headers_seconds": 63.24381159999939,
+          "xlsx_bytes": 4406867,
+          "sha256": "70a4622458c7b76a81801488c8ac6cbce634a60e0ae61a2e2f1f4d31dae6da5a",
+          "generated": {
+            "xlsx_bytes": 4406867
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 30000
+          }
+        }
+      ],
+      "pair_wall_seconds": 63.47624240000005,
+      "aggregate_peak_rss": 219754496,
+      "aggregate_peak_private_commit": 1598648320,
+      "aggregate_peak_temp_bytes": 99834630,
+      "cpu_seconds": 114.421875
+    },
+    {
+      "scope": "portfolio",
+      "rows_per_export": 300000,
+      "profile": "completion",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 30912,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90533888,
+            "private_commit": 779870208,
+            "lifetime_peak_rss": 90533888,
+            "cpu_seconds": 1.109375,
+            "port": 50528,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 14584
+          },
+          "peak_rss": 111075328,
+          "peak_private_commit": 800219136,
+          "peak_temp_bytes": 514643862,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 108683264,
+            "private_commit": 798183424,
+            "lifetime_peak_rss": 111075328,
+            "cpu_seconds": 402.59375
+          },
+          "cpu_seconds": 401.484375
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 441.91938570000093,
+          "headers_seconds": 441.5495021000006,
+          "xlsx_bytes": 44259687,
+          "sha256": "8e875890b0644184a23b9073e618fd031dea5e487333fd45625a56df96a5e8a0",
+          "generated": {
+            "xlsx_bytes": 44259687
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 300000
+          }
+        }
+      ],
+      "pair_wall_seconds": 441.9198242000002,
+      "aggregate_peak_rss": 111075328,
+      "aggregate_peak_private_commit": 800219136,
+      "aggregate_peak_temp_bytes": 514643862,
+      "cpu_seconds": 401.484375
+    },
+    {
+      "scope": "portfolio",
+      "rows_per_export": 300000,
+      "profile": "completion",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 41000,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90087424,
+            "private_commit": 779464704,
+            "lifetime_peak_rss": 90087424,
+            "cpu_seconds": 1.375,
+            "port": 53611,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 25088
+          },
+          "peak_rss": 111603712,
+          "peak_private_commit": 801013760,
+          "peak_temp_bytes": 514555619,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 108789760,
+            "private_commit": 798281728,
+            "lifetime_peak_rss": 111603712,
+            "cpu_seconds": 577.1875
+          },
+          "cpu_seconds": 575.8125
+        },
+        {
+          "baseline": {
+            "pid": 8724,
+            "profile": "completion",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 1073741824,
+            "rss": 90427392,
+            "private_commit": 779784192,
+            "lifetime_peak_rss": 90427392,
+            "cpu_seconds": 1.265625,
+            "port": 53963,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 41720
+          },
+          "peak_rss": 111280128,
+          "peak_private_commit": 800555008,
+          "peak_temp_bytes": 514643863,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 108531712,
+            "private_commit": 798257152,
+            "lifetime_peak_rss": 111280128,
+            "cpu_seconds": 578.171875
+          },
+          "cpu_seconds": 576.90625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 635.8744267999991,
+          "headers_seconds": 635.3637411,
+          "xlsx_bytes": 44259687,
+          "sha256": "0f805c0a9f105e706d268a8bbec78c40435664ad40aa429fcd43aa95757807ce",
+          "generated": {
+            "xlsx_bytes": 44259687
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 300000
+          }
+        },
+        {
+          "status": 200,
+          "end_to_end_seconds": 635.5560856000011,
+          "headers_seconds": 635.0413705999999,
+          "xlsx_bytes": 44259688,
+          "sha256": "7a261b3c896e396e227aa081f57c145569fe743a1d74b63b375e9c71293f24a3",
+          "generated": {
+            "xlsx_bytes": 44259688
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 300000
+          }
+        }
+      ],
+      "pair_wall_seconds": 635.8755928999999,
+      "aggregate_peak_rss": 222744576,
+      "aggregate_peak_private_commit": 1601232896,
+      "aggregate_peak_temp_bytes": 1028140277,
+      "cpu_seconds": 1152.71875
+    },
+    {
+      "scope": "1k",
+      "rows_per_export": 1000,
+      "profile": "default",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 29528,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90222592,
+            "private_commit": 779636736,
+            "lifetime_peak_rss": 90222592,
+            "cpu_seconds": 1.625,
+            "port": 54292,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 13472
+          },
+          "peak_rss": 103772160,
+          "peak_private_commit": 793079808,
+          "peak_temp_bytes": 1584214,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 101769216,
+            "private_commit": 791728128,
+            "lifetime_peak_rss": 103772160,
+            "cpu_seconds": 3.21875
+          },
+          "cpu_seconds": 1.59375
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 1.8822613000011188,
+          "headers_seconds": 1.877013100000113,
+          "xlsx_bytes": 150965,
+          "sha256": "1872e43867759a8434262f788d9999bf66ce76f5d3bae72b04c21192e1310090",
+          "generated": {
+            "xlsx_bytes": 150965
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 1000
+          }
+        }
+      ],
+      "pair_wall_seconds": 1.882887199999459,
+      "aggregate_peak_rss": 103772160,
+      "aggregate_peak_private_commit": 793079808,
+      "aggregate_peak_temp_bytes": 1584214,
+      "cpu_seconds": 1.59375
+    },
+    {
+      "scope": "1k",
+      "rows_per_export": 1000,
+      "profile": "default",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 29708,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90460160,
+            "private_commit": 779849728,
+            "lifetime_peak_rss": 90460160,
+            "cpu_seconds": 1.421875,
+            "port": 54301,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 27340
+          },
+          "peak_rss": 103911424,
+          "peak_private_commit": 793276416,
+          "peak_temp_bytes": 1497519,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 102117376,
+            "private_commit": 792322048,
+            "lifetime_peak_rss": 103911424,
+            "cpu_seconds": 3.390625
+          },
+          "cpu_seconds": 1.96875
+        },
+        {
+          "baseline": {
+            "pid": 14944,
+            "profile": "default",
+            "max_rows": 1000,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90140672,
+            "private_commit": 779517952,
+            "lifetime_peak_rss": 90140672,
+            "cpu_seconds": 1.0,
+            "port": 54306,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 6020
+          },
+          "peak_rss": 103706624,
+          "peak_private_commit": 793235456,
+          "peak_temp_bytes": 1497519,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 101928960,
+            "private_commit": 792915968,
+            "lifetime_peak_rss": 103706624,
+            "cpu_seconds": 2.9375
+          },
+          "cpu_seconds": 1.9375
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 2.2412525999989157,
+          "headers_seconds": 2.23543459999928,
+          "xlsx_bytes": 150965,
+          "sha256": "417cdc75d3b7fbb28da828c0ff44fd0cbe3f34e2701fa1530bc94e3bfe9e2b3f",
+          "generated": {
+            "xlsx_bytes": 150965
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 1000
+          }
+        },
+        {
+          "status": 200,
+          "end_to_end_seconds": 2.2414545999999973,
+          "headers_seconds": 2.235515700000178,
+          "xlsx_bytes": 150965,
+          "sha256": "417cdc75d3b7fbb28da828c0ff44fd0cbe3f34e2701fa1530bc94e3bfe9e2b3f",
+          "generated": {
+            "xlsx_bytes": 150965
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 1000
+          }
+        }
+      ],
+      "pair_wall_seconds": 2.2427207000000635,
+      "aggregate_peak_rss": 207618048,
+      "aggregate_peak_private_commit": 1586511872,
+      "aggregate_peak_temp_bytes": 2995038,
+      "cpu_seconds": 3.90625
+    },
+    {
+      "scope": "5k",
+      "rows_per_export": 5000,
+      "profile": "strict",
+      "parallel": 1,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 39816,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90238976,
+            "private_commit": 779526144,
+            "lifetime_peak_rss": 90238976,
+            "cpu_seconds": 1.4375,
+            "port": 54321,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 6340
+          },
+          "peak_rss": 108314624,
+          "peak_private_commit": 797077504,
+          "peak_temp_bytes": 8234865,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 106631168,
+            "private_commit": 796065792,
+            "lifetime_peak_rss": 108314624,
+            "cpu_seconds": 8.953125
+          },
+          "cpu_seconds": 7.515625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 8.316289499998675,
+          "headers_seconds": 8.305948499999431,
+          "xlsx_bytes": 732900,
+          "sha256": "312de9581fb16b882f7256b8a48747cd5a8f47b0f7cd165c766cde93d0b51a50",
+          "generated": {
+            "xlsx_bytes": 732900
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 5000
+          }
+        }
+      ],
+      "pair_wall_seconds": 8.316864099999293,
+      "aggregate_peak_rss": 108314624,
+      "aggregate_peak_private_commit": 797077504,
+      "aggregate_peak_temp_bytes": 8234865,
+      "cpu_seconds": 7.515625
+    },
+    {
+      "scope": "5k",
+      "rows_per_export": 5000,
+      "profile": "strict",
+      "parallel": 2,
+      "pid_metrics": [
+        {
+          "baseline": {
+            "pid": 17396,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90492928,
+            "private_commit": 779849728,
+            "lifetime_peak_rss": 90492928,
+            "cpu_seconds": 1.59375,
+            "port": 54333,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 41600
+          },
+          "peak_rss": 108949504,
+          "peak_private_commit": 797691904,
+          "peak_temp_bytes": 8234864,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 107184128,
+            "private_commit": 797151232,
+            "lifetime_peak_rss": 108949504,
+            "cpu_seconds": 11.109375
+          },
+          "cpu_seconds": 9.515625
+        },
+        {
+          "baseline": {
+            "pid": 24940,
+            "profile": "strict",
+            "max_rows": 1048575,
+            "max_seconds": 20.0,
+            "max_bytes": 33554432,
+            "rss": 90267648,
+            "private_commit": 779530240,
+            "lifetime_peak_rss": 90267648,
+            "cpu_seconds": 1.46875,
+            "port": 54339,
+            "logical_cpu_bits": [
+              1,
+              2
+            ],
+            "launcher_pid": 6312
+          },
+          "peak_rss": 108351488,
+          "peak_private_commit": 797167616,
+          "peak_temp_bytes": 8263882,
+          "temp_after_bytes": 0,
+          "final": {
+            "rss": 106487808,
+            "private_commit": 796807168,
+            "lifetime_peak_rss": 108351488,
+            "cpu_seconds": 11.09375
+          },
+          "cpu_seconds": 9.625
+        }
+      ],
+      "sampling_period_seconds": 0.05,
+      "requests": [
+        {
+          "status": 200,
+          "end_to_end_seconds": 10.540521499999159,
+          "headers_seconds": 10.530846599998767,
+          "xlsx_bytes": 732899,
+          "sha256": "06eee9b8077fa51caa7a94f0ccf2623e09d12ad17ac4769a06c758fef62833bc",
+          "generated": {
+            "xlsx_bytes": 732899
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 5000
+          }
+        },
+        {
+          "status": 200,
+          "end_to_end_seconds": 10.598964299999352,
+          "headers_seconds": 10.589084899998852,
+          "xlsx_bytes": 732899,
+          "sha256": "06eee9b8077fa51caa7a94f0ccf2623e09d12ad17ac4769a06c758fef62833bc",
+          "generated": {
+            "xlsx_bytes": 732899
+          },
+          "validation": {
+            "zip_crc": "ok",
+            "headers": 31,
+            "data_rows": 5000
+          }
+        }
+      ],
+      "pair_wall_seconds": 10.599739299999783,
+      "aggregate_peak_rss": 217300992,
+      "aggregate_peak_private_commit": 1594859520,
+      "aggregate_peak_temp_bytes": 16178618,
+      "cpu_seconds": 19.140625
+    }
+  ],
+  "profiles": {
+    "default": {
+      "max_rows": 1000,
+      "application_seconds": 20,
+      "max_xlsx_bytes": 33554432
+    },
+    "strict": {
+      "max_rows": 1048575,
+      "application_seconds": 20,
+      "max_xlsx_bytes": 33554432
+    },
+    "completion": {
+      "max_rows": 1048575,
+      "application_deadline_neutralized_only_in_benchmark": true,
+      "max_xlsx_bytes": 1073741824
+    }
+  },
+  "additional_verification": {
+    "http_byte_limit": {
+      "test": "ExportHTTPTests.test_default_byte_budget_refuses_oversized_file_before_download",
+      "backend": "SQLite in-memory synthetic test",
+      "limit_bytes": 33554432,
+      "artificial_file_bytes": 33554433,
+      "status": 409,
+      "file_response": false,
+      "private_file_closed": true,
+      "result": "PASS"
+    },
+    "ruff_check": "PASS",
+    "ruff_format_check": "PASS",
+    "test_file_sha256": "64234ca28d0a873833caf3ba65c33b2dabd0bb810ff7392a01f637f8713e05ae"
+  }
+}

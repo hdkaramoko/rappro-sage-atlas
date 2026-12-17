@@ -133,7 +133,9 @@ def stalled(job):
 @contextlib.contextmanager
 def worker_lock():
     """Verrou système libéré aussi en cas d'arrêt brutal ; une seule exécution."""
+    from reconciliation.retention_gate import assert_no_reduction
     if connection.vendor == "postgresql":
+        assert_no_reduction()
         # Verrou de session : partagé entre pods, libéré si le worker meurt.
         # PostgreSQL autorise une reprise du même verrou par sa propre session.
         if getattr(_worker_state, "active", False):

@@ -1,0 +1,21 @@
+﻿{% extends 'base.html' %}{% load review_ui %}
+{% block content %}<div class="salary-focus">{% include 'components/control_channels.html' %}
+<a class="back-link" href="{{ return_url }}">← Lignes générées</a>
+<section class="card"><h1>Réaffectation générée</h1><dl>
+<dt>Origine de l’écriture</dt><dd>SAGE X3 · {{ line.source.entry.document }}</dd>
+<dt>Code projet</dt><dd>{{ line.project_code }}</dd>
+<dt>Tiers</dt><dd>{{ line.source.entry.third_party|default:'—' }}</dd>
+<dt>Libellé</dt><dd>{{ line.source.entry.label }}</dd>
+<dt>Montant retenu pour le cadrage</dt><dd><strong>{{ line.amount|euros }}</strong>{% if source_amount_differs %} · montant SAGE de référence : {{ line.source.entry.amount|euros }}{% endif %}</dd>
+<dt>Date comptable</dt><dd>{{ source_date|date:'d/m/Y' }}</dd>
+<dt>Date de création dans Équinoxe</dt><dd>{{ line.created_at|date:'d/m/Y H:i' }}</dd></dl>
+{% if line.verified %}<p class="badge">Générée après vérification</p>{% endif %}
+{% if manual_amount %}<p>Montant modifié manuellement.</p>{% endif %}
+{% if contribution and contribution.state != 'ACTIVE' and line.active %}<p class="notice warning">{{ contribution.reason }} Consultez les éléments de la campagne courante avant de modifier le montant.</p>{% endif %}
+{% if line.active and campaign %}
+<details><summary>Modifier le montant</summary><form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="confirmation" value="yes"><label for="salary-amount">Montant retenu (€)</label><input id="salary-amount" name="amount" value="{{ line.amount }}" inputmode="decimal" required><button name="action" value="EDIT">Enregistrer le montant</button></form></details>
+<details><summary>Supprimer la ligne</summary><p>La suppression retire la contribution de cette ligne du cadrage.</p><form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="confirmation" value="yes"><button name="action" value="DELETE">Confirmer la suppression</button></form></details>
+{% else %}<p>Ligne supprimée : contribution inactive.</p>{% endif %}
+<details><summary>Historique des modifications</summary>
+{% for event in page %}<p><a href="{% url 'reconciliation:history-event' 'salary' event.pk %}">D?tail historique</a> ? {{ event.created_at|date:'d/m/Y H:i' }} · {{ event.actor_label|default:'Utilisateur indisponible' }} · {{ event.readable_action }}{% if event.data.before != None %} · {{ event.data.before|euros }} → {{ event.data.after|euros }}{% elif event.data.amount %} · {{ event.data.amount|euros }}{% endif %}</p>{% empty %}<p>Aucune modification.</p>{% endfor %}
+{% include 'components/pagination.html' %}</details></section></div>{% endblock %}

@@ -13,7 +13,7 @@ from reconciliation_contract import digest, money
 from reconciliation_contract.sage_inventory import CAPABILITY
 
 from .models import (AtlasAdjustment, Campaign, CampaignAction, CampaignGlobalControl,
-                     CampaignInventory, ControlContribution,
+                     CampaignInventory, CampaignSageEntry, ControlContribution,
                      LineReview, ManualAllocation, ManualReconciliation, ReviewEvent)
 
 IMPORTING = ContextVar("lot2_importing", default=False)
@@ -164,6 +164,9 @@ def _locked_inventory(pk: int, user) -> CampaignInventory:
     source absente. L'appelant doit être dans transaction.atomic.
     """
     from .campaign_views import projects_for
+    from imports_app.resumable import publication_lock
+    with publication_lock(business_write=True):
+        pass  # Le verrou transactionnel demeure acquis jusqu'au commit métier.
     entry = CampaignInventory.objects.select_related("campaign").get(pk=pk)
     if not user.is_authenticated or not user.is_active or not projects_for(user).filter(code=entry.project_code).exists():
         raise PermissionDenied
@@ -235,10 +238,11 @@ def manual_link_snapshot(link) -> dict | None:
     """
     if link is None:
         return None
+    selected = [a for a in link._history_allocations if a.active] if hasattr(link, '_history_allocations') else link.allocations.filter(active=True).select_related('entry').order_by('pk')
     allocations = [{"ref": a.entry.entry_ref, "record_id": a.entry.record_id,
                     "document": a.entry.document, "date": a.entry.data["entry"]["date"],
                     "amount": str(a.amount)}
-                   for a in link.allocations.filter(active=True).select_related("entry").order_by("pk")]
+                   for a in selected]
     return {"id": link.pk, "active": link.active, "version": link.version,
             "amount": str(link.amount), "comment": link.comment,
             "entries": [a["ref"] for a in allocations], "allocations": allocations}
@@ -554,8 +558,21 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     _mirror_link(inventory, link, user)
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
-    target_keys = {e.control_key for e in entries}
     if _COLLECTIVE_CHANGES.get() is None:
+        # Le recalcul peut libérer/recléer un groupe ODG. Les instances de la
+        # sélection portent alors encore son ancienne clé : relire les cibles
+        # courantes ensemble, sous le même verrou Campaign et la même transaction.
+        targets = list(CampaignSageEntry.objects.filter(
+            campaign=inventory.campaign, pk__in=[e.pk for e in entries],
+        ).values_list("pk", "control_key"))
+        target_keys = {control_key for _, control_key in targets}
+        existing_keys = set(inventory.campaign.global_controls.filter(
+            key__in=target_keys,
+        ).values_list("key", flat=True))
+        if len(targets) != len(entries) or not all(target_keys) or existing_keys != target_keys:
+            raise ValidationError(
+                "Cibles Sage absentes ou ambiguës après recalcul. Actualisez la sélection."
+            )
         _assert_capacity(inventory.campaign, target_keys)
     return result
 

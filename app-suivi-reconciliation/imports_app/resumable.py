@@ -121,9 +121,12 @@ def verify_source(path, job, stop=None):
             raw_hash.update(raw)
             size += len(raw)
             metric_count("verification_bytes", len(raw))
-            payload = json.loads(raw.decode("utf-8"))
+            from reconciliation.matrix import parse_header, check_record
+            payload = parse_header(raw.decode("utf-8")) if header is None else json.loads(raw.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValidationError(f"Objet JSON attendu à la ligne {number}.")
+            if header is not None:
+                check_record(payload)
             if ending is not None:
                 raise ValidationError("Données après la fin du fichier")
             if header is None:
@@ -151,6 +154,8 @@ def create_staging(job, header):
     from reconciliation_contract.bap_history import POLICY as BAP_POLICY
     from reconciliation.multiple_import import validate_header
     from reconciliation.sage_import import validate_capabilities
+    from reconciliation.matrix import validate_header as validate_matrix_header, store_matrix
+    matrix_codes = validate_matrix_header(header)
 
     if header.get("schema_version") not in (2, 3):
         raise ValidationError("Version de campagne non prise en charge")
@@ -188,13 +193,14 @@ def create_staging(job, header):
                            pole_source=row.get("pole_source", ""))
         for code, row in departments.items()
     ], batch_size=500)
+    store_matrix(campaign, matrix_codes)
     return campaign
 
 
 @party_context()
 @measured("preparation_batches")
 def _stage_batch(campaign, job, rows, state):
-    from reconciliation.campaigns import normalize_inventory, insert_inventory, inventory_key
+    from reconciliation.campaigns import normalize_inventory, insert_inventory, inventory_key, descriptive_inventory
     from reconciliation.sage_import import insert_sage_batch
     from reconciliation.bap_history import insert_batch
     from reconciliation_contract.bap_history import bap_key
@@ -215,6 +221,7 @@ def _stage_batch(campaign, job, rows, state):
         if section == "inventory":
             data = normalize_inventory(payload.get("atlas"), extended=metadata["schema_version"] == 3,
                                        ods_label_policy=metadata.get("ods_label_policy"))
+            data = descriptive_inventory(payload, data, metadata)
             if campaign.fiscal_year is not None and data["fiscal_year"] != campaign.fiscal_year:
                 raise ValidationError("Inventaire hors de l'année de campagne")
             inventory.append(data)
@@ -297,6 +304,8 @@ def publication_lock(*, business_write=False):
             cursor.execute("SET LOCAL lock_timeout = '10s'")
             lock = "pg_advisory_xact_lock_shared" if business_write else "pg_advisory_xact_lock"
             cursor.execute(f"SELECT {lock}(%s)", [734129827])
+            from reconciliation.retention_gate import assert_no_reduction
+            assert_no_reduction()
             if not business_write:
                 cursor.execute("LOCK TABLE " + ", ".join(connection.ops.quote_name(t) for t in tables)
                                + " IN SHARE ROW EXCLUSIVE MODE")

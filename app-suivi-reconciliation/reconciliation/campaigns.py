@@ -20,6 +20,8 @@ from reconciliation_contract.ods_party import POLICY as ODS_PARTY_POLICY, party_
 
 from imports_app.services import build_business_key
 from imports_app.metrics import measured, phase
+from .history import history_batch
+from imports_app.metrics import count as metric_count
 from projects.models import Project
 
 from .models import (
@@ -48,16 +50,17 @@ LABELS = {**{value: key for key, value in {**INVENTORY, **ATLAS_CONTEXT}.items()
 BATCH_SIZE = 500
 
 
-def synchronize_inventory_projects(campaign, *, cache_limit=None):
+def synchronize_inventory_projects(campaign, *, cache_limit=None, sage=False):
     """Complète Project depuis l'inventaire chargé et retourne le cache par code.
 
-    Lit uniquement les codes Atlas normalisés distincts, par lots bornés, puis
+    Lit les codes Atlas normalisés distincts (ou Sage avec sage=True), par lots bornés, puis
     crée les absents avec le libellé de repli existant. Ne modifie ni projets
     existants ni portefeuilles. L'appel appartient à la transaction d'import :
     toute erreur ultérieure annule aussi ces créations. Une violation d'unicité
     est propagée, sans ignorer d'autres erreurs SQLite ou PostgreSQL.
     """
-    codes = campaign.inventory.filter(present=True).order_by("project_code").values_list(
+    source = campaign.sage_inventory.exclude(project_code="") if sage else campaign.inventory.filter(present=True)
+    codes = source.order_by("project_code").values_list(
         "project_code", flat=True
     ).distinct().iterator(chunk_size=BATCH_SIZE)
     projects = {}
@@ -176,6 +179,19 @@ def inventory_key(data):
     return build_business_key(data["project_code"], data["source_id"], data["fiscal_year"])
 
 
+def descriptive_inventory(payload, data, header):
+    """Valide le complément hors données métier ; transit jusqu'à insert_inventory."""
+    from reconciliation_contract.jdd_source import FIELD, validate_manifest, validate_complement
+    try:
+        availability = validate_manifest(header)
+        value = validate_complement(payload.get(FIELD), data, availability)
+        if FIELD in payload and availability is None:
+            raise ValueError("Complément JDD sans manifeste")
+    except (ValueError, TypeError) as exc:
+        raise ValidationError(str(exc)) from exc
+    return {**data, "_jdd_source": value}
+
+
 def insert_inventory(campaign, rows):
     """Insère `rows`, lot de dictionnaires Atlas normalisés, dans `campaign`.
 
@@ -190,54 +206,58 @@ def insert_inventory(campaign, rows):
     from reconciliation_contract.sage_inventory import ods_scope
 
     keys = [inventory_key(data) for data in rows]
+    metric_count("inventory_rows_seen", len(keys))
     previous = {}
-    if campaign.previous_id:
-        previous = {
-            row.business_key: row
-            for row in CampaignInventory.objects.filter(
-                campaign_id=campaign.previous_id, business_key__in=keys
-            )
-        }
+    with phase("inventory_previous_read"):
+        if campaign.previous_id:
+            from .history_sources import previous_observations
+            previous = previous_observations(campaign.previous, keys)
     from .incomplete_accounting import missing_mask
     records = []
-    for data, key in zip(rows, keys, strict=True):
-        old = previous.get(key)
-        differences = {
-            name: {"before": old.data.get(name), "after": value}
-            for name, value in data.items()
-            if old and old.data.get(name) != value
-        }
-        change = (
-            "NEW"
-            if old is None
-            else "RETURNED"
-            if not old.present
-            else "CHANGED"
-            if differences
-            else "UNCHANGED"
-        )
-        records.append(
-            CampaignInventory(
-                campaign=campaign,
-                business_key=key,
-                project_code=data["project_code"],
-                source_id=data["source_id"],
-                fiscal_year=data["fiscal_year"],
-                data=data,
-                sage_missing_mask=missing_mask(data, data["fiscal_year"]),
-                control_key=control_digest(control_identity(data))
-                if campaign.metadata.get("schema_version") == 3
-                else "",
-                ods_scope=ods_scope(data),
-                change=change,
-                differences=differences,
+    with phase("inventory_compare"):
+        for data, key in zip(rows, keys, strict=True):
+            stored = data.get("_jdd_source", {})
+            data = {name: value for name, value in data.items() if name != "_jdd_source"}
+            old = previous.get(key)
+            differences = {
+                name: {"before": old.data.get(name), "after": value}
+                for name, value in data.items()
+                if old and old.data.get(name) != value
+            }
+            change = (
+                "NEW"
+                if old is None
+                else "RETURNED"
+                if not old.present
+                else "CHANGED"
+                if differences
+                else "UNCHANGED"
             )
-        )
+            records.append(
+                CampaignInventory(
+                    campaign=campaign,
+                    business_key=key,
+                    project_code=data["project_code"],
+                    source_id=data["source_id"],
+                    fiscal_year=data["fiscal_year"],
+                    data=data,
+                    jdd_source=stored,
+                    sage_missing_mask=missing_mask(data, data["fiscal_year"]),
+                    control_key=control_digest(control_identity(data))
+                    if campaign.metadata.get("schema_version") == 3
+                    else "",
+                    ods_scope=ods_scope(data),
+                    change=change,
+                    differences=differences,
+                )
+            )
     try:
-        with transaction.atomic():
+        with phase("inventory_insert"), transaction.atomic():
             CampaignInventory.objects.bulk_create(records, batch_size=BATCH_SIZE)
     except IntegrityError as exc:
         raise ValidationError("Identifiant Atlas répété dans l'inventaire") from exc
+    metric_count("inventory_rows_inserted", len(records))
+    metric_count("inventory_batches_inserted", int(bool(records)))
 
 
 def group_snapshot(group):
@@ -376,6 +396,7 @@ def archive_legacy(scope):
     return campaign
 
 
+@measured("inventory_absences")
 def add_absences(campaign, *, progress=None):
     """Conserve les lignes absentes comme observations historiques non présentes."""
     if not campaign.previous_id or not campaign.previous.inventory_complete:
@@ -384,13 +405,36 @@ def add_absences(campaign, *, progress=None):
     started = time.monotonic()
     progress("Recherche des observations absentes", 0)
     current = campaign.inventory.filter(present=True, business_key=OuterRef("business_key"))
-    missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
-        ~Exists(current)
-    ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
+    from .models import HistoryCoverage, HistorySource
+    coverage = HistoryCoverage.objects.filter(campaign=campaign.previous, complete=True).first()
+    historical = HistorySource.objects.filter(campaign=campaign.previous)
+    from .history_content import InvalidHistory, inventory_row, resolved_batches
+    def valid_observations():
+        try:
+            for records, proofs in resolved_batches(historical):
+                for record in records:
+                    inventory_row(record, proofs)
+            return True
+        except (InvalidHistory, KeyError, ValueError, TypeError):
+            return False
+    if (coverage and historical.count() == coverage.inventory_count
+            and valid_observations()):
+        def missing_observations():
+            for records, proofs in resolved_batches(historical.filter(~Exists(current))):
+                for record in records:
+                    old = inventory_row(record, proofs)
+                    yield {k: old[k] for k in (
+                        'business_key', 'project_code', 'source_id', 'fiscal_year', 'data')}
+        missing_rows = missing_observations()
+    else:
+        missing = CampaignInventory.objects.filter(campaign_id=campaign.previous_id).filter(
+            ~Exists(current)
+        ).values("business_key", "project_code", "source_id", "fiscal_year", "data")
+        missing_rows = missing.iterator(chunk_size=BATCH_SIZE)
     batch = []
     inserted = 0
     first_batch = True
-    for old in missing.iterator(chunk_size=BATCH_SIZE):
+    for old in missing_rows:
         if first_batch:
             progress("Observations absentes en cours", 0,
                      first_batch_seconds=round(time.monotonic() - started, 3))
@@ -413,11 +457,14 @@ def add_absences(campaign, *, progress=None):
         inserted += len(batch)
     progress("Observations absentes préparées", inserted,
              seconds=round(time.monotonic() - started, 3))
+    metric_count("inventory_absent_rows_written", inserted)
+    metric_count("inventory_absent_batches", (inserted + BATCH_SIZE - 1) // BATCH_SIZE)
 
 
 @party_context()
 @suspend_indexing()
 @measured("campaign_publication")
+@history_batch
 def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
     """Importe `header` et l'itérateur JSONL `stream` dans la transaction parente.
 
@@ -461,6 +508,8 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         raise ValidationError("Politique d'historique BAP non prise en charge")
     from reconciliation_contract.departments import validate_departments
     from .models import CampaignDepartment
+    from .matrix import validate_header as validate_matrix_header, store_matrix
+    matrix_codes = validate_matrix_header(header)
     try:
         departments = validate_departments(header)
     except ValueError as exc:
@@ -529,6 +578,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         elif campaign.previous_id != (previous.pk if previous else None):
             raise ValidationError("La campagne précédente a changé ; abandonnez cet import et recréez-le.")
     else:
+        store_matrix(campaign, matrix_codes)
         CampaignDepartment.objects.bulk_create([
         CampaignDepartment(campaign=campaign, project_code=code, source=row["source"], consolidated=row["consolidated"],
                            pole=row.get("pole", "Hors DP"), pole_source=row.get("pole_source", ""))
@@ -656,6 +706,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
                 progress("Inventaire Sage préparé", sage_count)
         elif payload.get("type") == "inventory" and not proposals_started and not sage_started and not bap_started and not odg_started:
             data = normalize_inventory(payload.get("atlas"), extended=v3, ods_label_policy=ods_label_policy)
+            data = descriptive_inventory(payload, data, header)
             if year is not None and data["fiscal_year"] != year:
                 raise ValidationError("L'inventaire contient une ligne hors de l'année de campagne")
             batch.append(data)
@@ -859,6 +910,10 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         group_keys.flush()
     if not complete:
         raise ValidationError("Campagne interrompue : marqueur de fin absent")
+    if matrix_codes is not None:
+        # A real Sage-only project must be selectable without inventing projects
+        # from unused priority codes. Portfolios and existing labels stay intact.
+        synchronize_inventory_projects(campaign, cache_limit=1000, sage=True)
     from .odg_import import validate_campaign_plans
     with phase("odg_plan_validation"):
         validate_campaign_plans(campaign, progress=progress)
@@ -937,5 +992,7 @@ def import_campaign(header, stream, *, job=None, progress=None, prepared=None):
         with phase("accounting"):
             prepare_campaign(campaign, progress=progress)
     after_campaign_commit(using=campaign._state.db or "default")
+    from .history_sources import capture_campaign
+    capture_campaign(campaign.pk)
     progress("Publication terminée", count)
     return count

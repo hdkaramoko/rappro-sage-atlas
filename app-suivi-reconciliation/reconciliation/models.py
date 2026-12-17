@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from .history_base import HistoricalEvent
+from .validation_migration_models import ValidationMigrationRun, ValidationMigrationRecord
 from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
 from .reduction_models import CampaignReduction, ReductionBatch
 from .accounting_models import AccountingGroup, AccountingProject

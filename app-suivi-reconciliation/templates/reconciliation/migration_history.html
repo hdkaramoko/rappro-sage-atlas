@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load review_ui %}
+{% block content %}
+<section class="card">
+  <h1>Historique conservé</h1>
+  <p>{{ record.run.origin.name }} · {{ source.project_code }} · Atlas {{ source.source_id }}</p>
+  <p>Décision d’origine : {{ decision.state|default:"—" }} · {{ decision.actor|default:"—" }} · {{ decision.validated_at|bap_datetime_fr }}</p>
+  <p>{{ decision.comment }}</p>
+  <p>Montant validé d’origine : {{ decision.effective.amount|euros }}</p>
+  <h2>Écritures Sage d’origine</h2>
+  {% for entry in sage %}<p>{{ entry.document }} · {{ entry.data.entry.date|date_fr }} · {{ entry.amount|euros }}</p>{% empty %}<p>Aucune preuve conservée.</p>{% endfor %}
+  <h2>Événements d’origine</h2>
+  {% for event in events %}<p>{{ event.created_at|bap_datetime_fr }} · {{ event.snapshot.state }} · {{ event.snapshot.comment }}</p>{% endfor %}
+  {% for event in actions %}<p>{{ event.created_at|bap_datetime_fr }} · {{ event.kind }} · {{ event.after.adjustment.comment }} {{ event.after.link.comment }}</p>{% endfor %}
+</section>
+{% endblock %}

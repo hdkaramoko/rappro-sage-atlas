@@ -1,0 +1,5 @@
+{% if individual %}
+{% include "help/tip.html" with label="Atlas retenu proposé" text="Par défaut, ce champ reprend le montant Atlas actuel. Vous pouvez le modifier manuellement ou l'aligner sur le montant SAGE affecté en cliquant sur le bouton « Aligner le montant proposé sur SAGE », disponible dans ce bloc." %}
+{% else %}
+{% include "help/tip.html" with label="Atlas retenu proposé" text="Par défaut, ce champ reprend le montant Atlas actuel. Vous pouvez le modifier manuellement ou l'aligner sur le montant SAGE affecté en cliquant sur le bouton « Aligner les montants proposés sur SAGE », situé en bas du tableau." %}
+{% endif %}

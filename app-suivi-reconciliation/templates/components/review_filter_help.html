@@ -1,0 +1,9 @@
+{% if filter.name == 'rule' %}
+{% include "help/tip.html" with label="Règle" text="La règle indique pourquoi Équinoxe propose ce rapprochement. Les règles vont de la plus fiable à la plus souple. Pour un cas « Sans correspondance », vérifiez la date de création du BAP : un BAP récent peut ne pas encore figurer dans l’extraction SAGE. Vous pouvez filtrer les lignes sur cette date." %}
+{% elif filter.name == 'validation_source' %}
+{% include "help/tip.html" with label="Origine" text="Ce filtre permet de distinguer les validations selon leur origine :&#10;&#10;• Automatique : validation réalisée par Équinoxe.&#10;• Manuelle : validation réalisée par un utilisateur." %}
+{% elif filter.name == 'matrix' %}
+{% with matrix_help="Ce filtre permet de sélectionner les projets faisant l'objet d'une matrice de cadrage comptable, afin de concentrer vos travaux sur ce périmètre." %}{% if filter.help %}{% include "help/tip.html" with label="Matrice" text=matrix_help|add:" "|add:filter.help %}{% else %}{% include "help/tip.html" with label="Matrice" text=matrix_help %}{% endif %}{% endwith %}
+{% elif filter.help %}
+{% include "help/tip.html" with label=filter.label text=filter.help %}
+{% endif %}

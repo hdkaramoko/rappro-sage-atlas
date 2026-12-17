@@ -71,6 +71,7 @@ class ReexaminationForm(BusinessActionForm):
             ]
         if (
             inventory.data.get("bap_status") != "Envoyé SAGE"
+            or pending.after.get("migration_run")
             or not history_visible
             or not (pending.after.get("decision", {}).get("state") == "VALIDATED")
         ):

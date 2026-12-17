@@ -1,0 +1,8 @@
+﻿{
+  "users": {
+    "identifiant_source": {
+      "target": "identifiant_cible",
+      "projects": ["CODE_PROJET_1", "CODE_PROJET_2"]
+    }
+  }
+}

@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from datetime import datetime
-from itertools import batched
 from time import monotonic
 
 from django.conf import settings
@@ -11,7 +10,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.text import slugify
-
 from reconciliation_contract.corrected_jdd import MAX_DATA_ROWS
 
 from .campaign_views import projects_for
@@ -67,6 +65,7 @@ def authorize(user_id, codes):
     if (
         not user
         or not user.is_active
+        or not user.is_superuser
         or set(codes)
         != set(projects_for(user).filter(code__in=codes).values_list("code", flat=True))
     ):
@@ -117,22 +116,8 @@ def final_authorization(user_id, campaign_id, codes):
                 "SELECT is_active, is_staff, is_superuser FROM accounts_user WHERE id=%s", [user_id]
             )
             user = cursor.fetchone()
-            if not user or not user[0]:
+            if not user or not user[0] or not user[2]:
                 raise PermissionDenied
-            if not (user[1] or user[2]):
-                allowed = set()
-                for batch in batched(codes, 500):
-                    placeholders = ",".join(["%s"] * len(batch))
-                    cursor.execute(
-                        "SELECT p.code FROM projects_project p JOIN projects_projectportfolio f "
-                        "ON f.project_id=p.id WHERE f.user_id=%s AND p.code IN ("
-                        + placeholders
-                        + ")",
-                        [user_id, *batch],
-                    )
-                    allowed.update(r[0] for r in cursor.fetchall())
-                if allowed != set(codes):
-                    raise PermissionDenied("Votre portefeuille a changé. Rechargez la sélection.")
             cursor.execute("SELECT state FROM maintenance_maintenancestate WHERE id=1")
             maintenance = cursor.fetchone()
             cursor.execute(

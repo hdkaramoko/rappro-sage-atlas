@@ -2,13 +2,12 @@
 
 from datetime import datetime
 from decimal import Decimal
-from tempfile import TemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryFile
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
-
 from reconciliation_contract.corrected_jdd import (
     DATE_COLUMNS,
     DATETIME_COLUMNS,
@@ -21,7 +20,21 @@ from reconciliation_contract.corrected_jdd import (
 )
 
 
-def write_corrected_jdd(rows, *, row_count):
+class _CheckedFile:
+    """Contrôles pendant la compression, sans changer le contenu du ZIP."""
+
+    def __init__(self, stream, check):
+        self.stream, self.check = stream, check
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def write(self, data):
+        self.check()
+        return self.stream.write(data)
+
+
+def write_corrected_jdd(rows, *, row_count, check=lambda: None, named_temporary=False):
     """Retourne un temporaire privé finalisé et positionné au début.
 
     Le nombre doit être obtenu sur la même photographie que les lignes.
@@ -42,10 +55,12 @@ def write_corrected_jdd(rows, *, row_count):
         cell.font = Font(bold=True)
         header_cells.append(cell)
     sheet.append(header_cells)
-    output = TemporaryFile(mode="w+b")
+    output = (NamedTemporaryFile(mode="w+b", prefix="xlsx-") if named_temporary
+              else TemporaryFile(mode="w+b"))
     try:
         count = 0
         for source in rows:
+            check()
             count += 1
             if count > row_count:
                 raise IncompleteJdd("Le volume a changé pendant la génération ; relancer l'export.")
@@ -80,7 +95,9 @@ def write_corrected_jdd(rows, *, row_count):
             sheet.append(cells)
         if count != row_count:
             raise IncompleteJdd("Le volume a changé pendant la génération ; relancer l'export.")
-        workbook.save(output)
+        check()
+        workbook.save(_CheckedFile(output, check) if named_temporary else output)
+        check()
         output.seek(0)
         return output
     except BaseException:

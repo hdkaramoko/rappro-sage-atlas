@@ -154,7 +154,9 @@ def test_cli_optional_bap_extract(tmp_path):
     right.write_text("Projet;Numéro pièce;Date comptable;Charges (Dépenses);Journal;N° de ligne comptable;N° de ligne Analytique\nP;FAC1;2026-01-01;100;ACH;1;1\n", encoding="utf-8")
     extraction = workbook(tmp_path / "history.xlsx", [["BAPTEST", 46024.5, "Auteur test", None, None, "P"]])
     before, after = tmp_path / "before.jsonl", tmp_path / "after.jsonl"
-    args = ["--atlas", str(left), "--sage", str(right), "--year", "2026"]
+    matrix = tmp_path / "matrix.xlsx"
+    pd.DataFrame({"Code projet": ["P"]}).to_excel(matrix, index=False)
+    args = ["--atlas", str(left), "--sage", str(right), "--year", "2026", "--matrix-projects", str(matrix)]
     assert main([*args, "--review-output", str(before)]) == 0
     assert main([*args, "--review-output", str(after), "--bap-extract", str(extraction)]) == 0
     first = [json.loads(s) for s in before.read_text(encoding="utf-8").splitlines()]

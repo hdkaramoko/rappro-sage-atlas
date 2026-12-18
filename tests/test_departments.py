@@ -195,6 +195,7 @@ def test_cli_unknown_department_publishes_nothing(inputs, tmp_path):
 def test_cli_enriched_publishes_three_outputs(inputs, tmp_path):
     """Un vrai lancement publie le JSONL et les deux inventaires, sans second matching."""
     _, _, projects, mapping = inputs
+    matrix = workbook(tmp_path / "matrix.xlsx", "Matrice", [["Code projet"], ["P1"]])
     atlas = workbook(tmp_path / "atlas.xlsx", "JDD", [["Id", "Code projet", "Année", "Statut BAP",
         "Total charges projet (€)", "Total charges SAGE (€)", "N° pièce SAGE", "Date comptable"],
         ["A1", "P1", 2026, "Comptabilisé", 100, 100, "FAC1", "2026-01-01"]])
@@ -202,7 +203,7 @@ def test_cli_enriched_publishes_three_outputs(inputs, tmp_path):
     sage.write_text("Projet;Numéro pièce;Date comptable;Charges (Dépenses);Journal;N° de ligne comptable;N° de ligne Analytique\nP1;FAC1;2026-01-01;100;ACH;1;1\nSAGE-ONLY;FAC2;2026-01-01;20;ACH;1;1\n", encoding="utf-8")
     output = tmp_path / "campaign.jsonl"
     assert main(["--atlas", str(atlas), "--sage", str(sage), "--atlas-projects", str(projects),
-                 "--department-mapping", str(mapping), "--review-output", str(output), "--year", "2026"]) == 0
+                 "--department-mapping", str(mapping), "--review-output", str(output), "--year", "2026", "--matrix-projects", str(matrix)]) == 0
     header = json.loads(output.read_text(encoding="utf-8").splitlines()[0])
     assert header["project_departments"]["P1"]["consolidated"] == "SANTE"
     assert len(list(tmp_path.glob("projets_*.xlsx"))) == 2

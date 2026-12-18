@@ -7,9 +7,11 @@ from . import incomplete_views
 from . import salary_views
 from . import export_views
 from .history_views import event_detail
+from .validation_migration_views import archived_validation
 
 app_name = "reconciliation"
 urlpatterns = [
+    path("historiques/reprise/<int:pk>/", archived_validation, name="migration-history"),
     path("exports/", export_views.exports, name="exports"),
     path('historiques/<str:kind>/<int:pk>/', event_detail, name='history-event'),
     path('validation/reaffectations/apercu/<uuid:pk>/', salary_views.preview_detail, name='salary-preview'),

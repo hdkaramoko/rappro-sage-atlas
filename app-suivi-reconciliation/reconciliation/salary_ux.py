@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.http import QueryDict
 from django.urls import reverse
 
-FILTER_KEYS = ('department', 'pole', 'project', 'period', 'q', 'counterpart', 'entry_availability')
+FILTER_KEYS = ('department', 'pole', 'project', 'matrix', 'period', 'q', 'counterpart', 'entry_availability')
 
 
 def assessment_filters(rows, request):

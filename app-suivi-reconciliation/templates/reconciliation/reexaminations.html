@@ -4,9 +4,10 @@
 <header class="page-heading"><div><p class="eyebrow">Mes rapprochements</p><h1>Décisions à réexaminer</h1><p>Les nouvelles données sources font foi, y compris pour les lignes devenues Comptabilisé.</p></div></header>
 {% include "components/review_tabs.html" %}
 <p class="journey-shortcuts"><a href="{% url 'reconciliation:reviews' %}">À examiner</a> · <strong>À réexaminer</strong> · <a href="{% url 'reconciliation:reviews' %}?state=VALIDATED">Validées</a></p>
-<form method="get" class="filter-bar"><input type="hidden" name="state" value="REEXAMINE">{% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
-<div class="field"><label for="reex-search">Recherche</label><input id="reex-search" name="q" value="{{ search }}"></div>
-<div class="field"><label for="source-status">Statut source courant</label><select name="source_status" id="source-status"><option value="">Tous</option><option {% if request.GET.source_status == 'Envoyé SAGE' %}selected{% endif %}>Envoyé SAGE</option><option {% if request.GET.source_status == 'Comptabilisé' %}selected{% endif %}>Comptabilisé</option></select></div><button>Appliquer</button></form>
+<div class="review-filter-layout"><form method="get" class="filter-bar workspace-filters reexamination-filters"><input type="hidden" name="state" value="REEXAMINE"><div class="workspace-filter-fields">{% for filter in filter_menus %}{% include "components/multifilter.html" %}{% endfor %}
+<div class="field"><label for="source-status">Statut source courant</label><select name="source_status" id="source-status"><option value="">Tous</option><option {% if request.GET.source_status == 'Envoyé SAGE' %}selected{% endif %}>Envoyé SAGE</option><option {% if request.GET.source_status == 'Comptabilisé' %}selected{% endif %}>Comptabilisé</option></select></div>
+<div class="field search-field"><label for="reex-search">Recherche</label><input id="reex-search" name="q" value="{{ search }}" placeholder="Projet, ID Atlas, libellé ou tiers SAGE" aria-label="Recherche par projet, ID Atlas, libellé ou tiers SAGE"></div>
+</div><div class="workspace-filter-footer"><div class="filter-actions"><button>Appliquer</button></div></div></form></div>
 {% include "components/organization_cascade.html" %}
 <p><strong>{{ page.paginator.count|integer_fr }}</strong> décision(s) à réexaminer</p>
 <div class="table-scroll"><table class="work-table"><thead><tr><th>Projet / ID Atlas</th><th>Statut source</th><th>Montant source projet</th><th>Motif</th><th>Action</th></tr></thead><tbody>

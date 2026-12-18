@@ -101,7 +101,8 @@ def import_bundle(path, *, job=None, progress=None):
         first = source.readline()
         if not first:
             raise ValidationError("Fichier vide")
-        header = json.loads(first)
+        from .matrix import parse_header
+        header = parse_header(first)
         from .sage_import import validate_capabilities
         validate_capabilities(header)
     with path.open("rb") as source:
@@ -110,7 +111,7 @@ def import_bundle(path, *, job=None, progress=None):
     if existing:
         return existing.reviews.count()
     with path.open(encoding="utf-8") as stream:
-        header = json.loads(stream.readline())
+        header = parse_header(stream.readline())
         from .campaigns import import_campaign
         count = import_campaign(header, stream, job=job, progress=progress)
         Campaign.objects.filter(is_current=True).update(file_hash=file_hash)

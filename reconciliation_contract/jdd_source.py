@@ -219,8 +219,20 @@ def validate_complement(value, data, availability):
         for column, encoded in values.items():
             decoded = decode(encoded)
             # encode vérifie le domaine de la colonne, y compris dates et nombres.
-            if encoded is not None and encode(column, decoded)["type"] != encoded["type"]:
-                raise ValueError("Type descriptif incohérent")
+            if encoded is not None:
+                actual_type = encode(column, decoded)["type"]
+                # Le loader historique conserve en texte les dates refusées par pandas.
+                legacy_date_text = (
+                    column in DATE_COLUMNS | DATETIME_COLUMNS
+                    and encoded["type"] == "text"
+                    and actual_type in {"date", "datetime"}
+                )
+                if actual_type != encoded["type"] and not legacy_date_text:
+                    raise ValueError(
+                        f"Type descriptif incohérent : ID Atlas={data.get('source_id')!r}, "
+                        f"colonne={column!r}, type reçu={encoded['type']!r}, "
+                        f"type réencodé={actual_type!r}"
+                    )
         for column in set(availability["available"]) - values.keys():
             canonical_value(column, data)
         for column, expected in (

@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from .history_base import HistoricalEvent
+from .validation_migration_models import ValidationMigrationRun, ValidationMigrationRecord
 from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
 from .reduction_models import CampaignReduction, ReductionBatch
 from .accounting_models import AccountingGroup, AccountingProject
@@ -322,6 +323,16 @@ class Campaign(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class CampaignMatrixProject(models.Model):
+    """Complete campaign priority snapshot; no relationship to decision history."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="matrix_projects", db_index=False)
+    project_code = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("campaign", "project_code"), name="campaign_matrix_project")]
 
 
 class CampaignDepartment(models.Model):

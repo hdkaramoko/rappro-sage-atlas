@@ -12,6 +12,7 @@
   <form method="get" action="{% url 'reconciliation:exports' %}" data-jdd-selection>
     <p><label for="id_mode">Périmètre</label>{{ form.mode }}</p>
     <div class="jdd-export-options">
+    <p><label for="id_matrix">Matrice</label>{{ form.matrix }}{% if form.matrix.help_text %}<small>{{ form.matrix.help_text }}</small>{% endif %}</p>
     <p><label for="id_departments">Départements</label>{{ form.departments }}</p>
     <p><label for="id_projects">Projets</label><select name="projects" id="id_projects" multiple size="8" aria-describedby="selection-help">
       {% for code,label in project_options %}<option value="{{ code }}" {% if code in selected_projects %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}

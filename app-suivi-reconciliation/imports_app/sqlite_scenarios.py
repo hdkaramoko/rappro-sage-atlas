@@ -163,6 +163,36 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(Campaign.objects.count(), count)
         self.assertEqual(current.departments.count(), 1)
 
+    def test_matrix_list_survives_private_copy_and_failed_bascule(self):
+        from reconciliation.test_sage_inventory import sign_records
+        from reconciliation_contract.matrix import POLICY
+
+        def rewrite(codes):
+            rows = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+            rows[0].update(matrix_policy=POLICY, matrix_projects=codes)
+            sign_records(rows)
+            self.path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+
+        rewrite(["P"])
+        self.load()
+        a = Campaign.objects.get(is_current=True)
+        rewrite(["Q"])
+
+        def fail(phase, *args, **kwargs):
+            with sqlite3.connect(self.database) as reader:
+                self.assertEqual(reader.execute("SELECT id FROM reconciliation_campaign WHERE is_current=1").fetchone()[0], a.pk)
+                self.assertEqual(reader.execute("SELECT project_code FROM reconciliation_campaignmatrixproject WHERE campaign_id=?", [a.pk]).fetchall(), [("P",)])
+            if phase == "Écriture par lots : Projets à matrice":
+                raise RuntimeError("stop matrix staging")
+
+        with self.assertRaisesRegex(RuntimeError, "stop matrix staging"):
+            self.load(fail)
+        self.assertEqual(Campaign.objects.get(is_current=True).pk, a.pk)
+        self.load()
+        b = Campaign.objects.get(is_current=True)
+        self.assertNotEqual(a.pk, b.pk)
+        self.assertEqual(list(b.matrix_projects.values_list("project_code", flat=True)), ["Q"])
+
     def test_batches_readers_and_validation_carry(self):
         """Plus de 500 lignes : lecteurs disponibles et validation conservée après bascule."""
         import_bundle(self.path)

@@ -8,7 +8,6 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from openpyxl import load_workbook
-
 from reconciliation_contract.corrected_jdd import HEADERS
 from reconciliation_contract.jdd_source import read_source
 
@@ -169,10 +168,12 @@ class ReconstitutionTests(TestCase):
         self.validate()
         service, rows = self.run_export(campaign)
         self.assertEqual(rows[0][HEADERS[17]], 100)
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
         self.assertEqual(service.summary.comparisons["P"]["status"], "matched")
         campaign = self.load()
         _, rows = self.run_export(campaign)
         self.assertEqual(rows[0][HEADERS[17]], 100)
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
         line = LineReview.objects.select_related("group", "transaction__project", "campaign").get()
         reopen_review(
             line.pk,
@@ -188,6 +189,7 @@ class ReconstitutionTests(TestCase):
         self.validate(state="REJECTED")
         _, rows = self.run_export(campaign)
         self.assertIsNone(rows[0][HEADERS[17]])
+        self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
 
     def test_portfolio_union_absent_identities_empty_scope_and_campaign_states(self):
         rows = [fixtures.atlas("same", **{"Code projet": code}) for code in ("P", "Q")]
@@ -285,7 +287,7 @@ class ReconstitutionTests(TestCase):
             acknowledge=True,
         )
         _, rows = self.run_export(campaign)
-        self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
         self.assertEqual(rows[0][HEADERS[20]], "Justification")
         observation = campaign.inventory.get()
         correct_inventory(
@@ -310,6 +312,7 @@ class ReconstitutionTests(TestCase):
         service, rows = self.run_export(campaign)
         self.assertEqual(rows[0][HEADERS[17]], Decimal(90))
         self.assertEqual(service.summary.review_rows, 0)  # DRAFT explicite, pas validation reprise.
+        self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
 
     def test_independent_common_attributes_and_comment_deduplication(self):
         values = dict.fromkeys(HEADERS)
@@ -371,6 +374,7 @@ class ReconstitutionTests(TestCase):
         _, rows = self.run_export(campaign)
         self.assertEqual(rows[0][HEADERS[17]], Decimal(100))
         # Le même Id reste distinct selon l'exercice ; une ligne hors cadrage reste exportée.
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
         raws = [
             fixtures.atlas("same", **{"Année": year, "Statut BAP": "Prévision"})
             for year in (2025, 2026)
@@ -430,6 +434,7 @@ class LinkedReconstitutionTests(TestCase):
         line = self.load(amounts=("60", "40"), proof_amounts=("100",), lot2=True)
         campaign = line.campaign
         entry = campaign.sage_inventory.get()
+        snapshot = list(campaign.inventory.order_by("pk").values("data", "jdd_source"))
         for identifier, amount in (("1", "60"), ("2", "40")):
             observation = campaign.inventory.get(source_id=identifier)
             confirm_inventory_link(
@@ -442,6 +447,10 @@ class LinkedReconstitutionTests(TestCase):
             )
         service, rows = self.run_export(campaign)
         self.assertEqual([r[HEADERS[17]] for r in rows], [Decimal(60), Decimal(40)])
+        self.assertEqual([r[HEADERS[12]] for r in rows], ["Comptabilisé"] * 2)
+        self.assertEqual(
+            list(campaign.inventory.order_by("pk").values("data", "jdd_source")), snapshot
+        )
         self.checked_export(campaign)
         self.assertEqual(service.summary.comparisons["P"]["retained_atlas"], Decimal(100))
         observation = campaign.inventory.get(source_id="1")
@@ -451,6 +460,19 @@ class LinkedReconstitutionTests(TestCase):
         _, rows = self.run_export(campaign)
         self.assertIsNone(rows[0][HEADERS[17]])
         self.assertEqual(rows[1][HEADERS[17]], 40)
+        self.assertEqual([r[HEADERS[12]] for r in rows], ["Envoyé SAGE", "Comptabilisé"])
+
+    def test_partial_validation_preserves_source_status_and_other_exported_values(self):
+        line = self.load(amounts=("100",), proof_amounts=("60",), lot2=True)
+        _, before = self.run_export(line.campaign)
+        self.assertEqual(before[0][HEADERS[12]], "Envoyé SAGE")
+        fixtures.CampaignTests.validate(self, line=line, amount="60")
+        _, rows = self.run_export(line.campaign)
+        self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
+        self.assertEqual(rows[0][HEADERS[17]], Decimal(60))
+        self.assertEqual(rows[0][HEADERS[14]], "D")
+        self.assertEqual(str(rows[0][HEADERS[13]]), "2026-01-01")
+        self.assertEqual(tuple(rows[0]), HEADERS)
 
     def test_two_pieces_preserve_one_row_and_common_attributes(self):
         sources = [fixtures.atlas()]
@@ -485,6 +507,7 @@ class LinkedReconstitutionTests(TestCase):
         _, rows = self.run_export(campaign)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][HEADERS[17]], 100)
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
         self.assertIsNone(rows[0][HEADERS[13]])
         self.assertIsNone(rows[0][HEADERS[14]])
         self.assertIn("part 30", rows[0][HEADERS[20]])
@@ -498,6 +521,7 @@ class LinkedReconstitutionTests(TestCase):
         confirm_group(line.pk, self.user, token=proposal["token"], assignments=assignments)
         _, rows = self.checked_export(line.campaign)
         self.assertEqual([r[HEADERS[17]] for r in rows], [Decimal(60), Decimal(40)])
+        self.assertEqual([r[HEADERS[12]] for r in rows], ["Comptabilisé"] * 2)
 
     def test_tolerated_assignment_difference_is_an_explicit_arbitration(self):
         line = self.load(amounts=("60", "40"), proof_amounts=("100",), lot2=True)

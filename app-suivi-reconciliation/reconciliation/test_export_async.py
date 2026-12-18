@@ -30,6 +30,70 @@ from .review_import import import_bundle
 
 
 class ExportAsyncTests(TransactionTestCase):
+    def test_interface_renders_async_controls_and_visual_fixture(self):
+        from django.templatetags.static import static
+
+        from .test_jdd_export_http import ExportHTTPTests
+
+        ExportHTTPTests.add_project(self)
+        response = self.client.get(reverse("reconciliation:exports"))
+        self.assertContains(response, "data-export-form")
+        self.assertContains(response, "data-export-picker", count=2)
+        self.assertContains(response, reverse("reconciliation:export-create"))
+        for obsolete in ("1 000", "32 Mio", "20 secondes", "data-jdd-download"):
+            self.assertNotContains(response, obsolete)
+        root = Path(__file__).resolve().parents[2]
+        folder = root / ".work_app/export-lot-b"
+        folder.mkdir(parents=True, exist_ok=True)
+        html = response.content.decode().replace(
+            static(""),
+            (root / "app-suivi-reconciliation/static").as_uri() + "/",
+        )
+        (folder / "interface.html").write_text(html, encoding="utf-8")
+
+    def test_preview_intersections_matrix_and_exported_scope(self):
+        from reconciliation_contract.matrix import POLICY
+
+        from .models import CampaignMatrixProject
+        from .test_jdd_export_http import ExportHTTPTests
+
+        ExportHTTPTests.add_project(self)
+        self.campaign.metadata["matrix_policy"] = POLICY
+        self.campaign.save(update_fields=["metadata"])
+        CampaignMatrixProject.objects.create(campaign=self.campaign, project_code="P")
+        cases = [
+            ({"mode": "portfolio"}, ["P", "Q"]),
+            ({"mode": "selection", "departments": ["A", "B"]}, ["P", "Q"]),
+            ({"mode": "selection", "departments": ["B"], "projects": ["P", "Q"]}, ["Q"]),
+            ({"mode": "portfolio", "matrix": "yes"}, ["P"]),
+            ({"mode": "portfolio", "matrix": "no"}, ["Q"]),
+        ]
+        for params, projects in cases:
+            response = self.client.get(reverse("reconciliation:export-preview"), params)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["projects"], projects)
+        selection = response.json()["selection"]
+        created = self.client.post(
+            reverse("reconciliation:export-create"), {"selection": selection}
+        )
+        self.assertEqual(created.status_code, 202)
+        jobs.run_next()
+        job = ExportRequest.objects.get(pk=created.json()["id"])
+        with storage.open_result(job) as handle:
+            book = load_workbook(handle, read_only=True)
+            self.assertEqual({row[0] for row in list(book.active.values)[1:]}, {"Q"})
+            book.close()
+
+    def test_status_metadata_and_reconnection_use_persisted_result(self):
+        job = self.ready()
+        self.client.logout()
+        self.client.force_login(self.user)
+        current = self.client.get(reverse("reconciliation:export-current")).json()["export"]
+        self.assertEqual(current["filename"], job.filename)
+        self.assertEqual(current["projects"], ["P"])
+        self.assertEqual(current["generated_at"], job.heartbeat_at.isoformat())
+        self.assertIsNotNone(current["download_url"])
+
     def setUp(self):
         fixtures.CampaignTests.setUp(self)
         self.user.is_superuser = True

@@ -51,6 +51,8 @@ class Command(BaseCommand):
                                 sys.executable,
                                 str(settings.BASE_DIR / "manage.py"),
                                 "run_export",
+                                "--job",
+                                str(job.pk),
                             ],
                             stdin=subprocess.DEVNULL,
                             **flags,
@@ -61,6 +63,8 @@ class Command(BaseCommand):
                             if stop.is_set():
                                 break
                             job.refresh_from_db()
+                            if job.cancel_requested_at:
+                                break  # Arrêter ce sous-processus avant toute libération.
                             if job.size and published is None:
                                 published = monotonic()
                             over_time = monotonic() - (published or started) > (

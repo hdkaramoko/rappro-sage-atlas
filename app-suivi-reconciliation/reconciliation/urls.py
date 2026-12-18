@@ -18,6 +18,7 @@ urlpatterns = [
     path("exports/async/requests/", export_async_views.create, name="export-create"),
     path("exports/async/current/", export_async_views.current, name="export-current"),
     path("exports/async/<uuid:pk>/", export_async_views.status, name="export-status"),
+    path("exports/async/<uuid:pk>/cancel/", export_async_views.cancel, name="export-cancel"),
     path("exports/async/<uuid:pk>/download/", export_async_views.download, name="export-download"),
     path('historiques/<str:kind>/<int:pk>/', event_detail, name='history-event'),
     path('validation/reaffectations/apercu/<uuid:pk>/', salary_views.preview_detail, name='salary-preview'),

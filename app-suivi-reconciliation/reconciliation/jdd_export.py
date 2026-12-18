@@ -133,7 +133,15 @@ def final_authorization(user_id, campaign_id, codes):
             fresh.close()
 
 
-def generate(user_id, campaign_id, codes, *, asynchronous=False, check=lambda: None):
+def generate(
+    user_id,
+    campaign_id,
+    codes,
+    *,
+    asynchronous=False,
+    check=lambda: None,
+    progress=lambda processed, total, phase: None,
+):
     """Retourne un temporaire finalisé ; FileResponse prend en charge sa fermeture."""
     output = None
     seconds = (
@@ -157,6 +165,8 @@ def generate(user_id, campaign_id, codes, *, asynchronous=False, check=lambda: N
             check_capacity(
                 row_counts["total"], limit=settings.EXPORT_MAX_ROWS if asynchronous else None
             )
+            if asynchronous:
+                progress(0, row_counts["total"], "WRITING")
 
             def sources():
                 for row in service:
@@ -169,7 +179,11 @@ def generate(user_id, campaign_id, codes, *, asynchronous=False, check=lambda: N
                 if not service.summary.finished or service.summary.status == "blocked":
                     raise ExportUnavailable("La génération est incomplète. Relancez l'export.")
 
-            writer_options = {"check": guard, "named_temporary": True} if asynchronous else {}
+            writer_options = (
+                {"check": guard, "named_temporary": True, "progress": progress}
+                if asynchronous
+                else {}
+            )
             output = write_corrected_jdd(sources(), row_count=row_counts["total"], **writer_options)
             guard()
             if monotonic() > deadline:

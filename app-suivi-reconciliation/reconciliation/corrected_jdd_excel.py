@@ -34,7 +34,14 @@ class _CheckedFile:
         return self.stream.write(data)
 
 
-def write_corrected_jdd(rows, *, row_count, check=lambda: None, named_temporary=False):
+def write_corrected_jdd(
+    rows,
+    *,
+    row_count,
+    check=lambda: None,
+    named_temporary=False,
+    progress=lambda processed, total, phase: None,
+):
     """Retourne un temporaire privé finalisé et positionné au début.
 
     Le nombre doit être obtenu sur la même photographie que les lignes.
@@ -55,8 +62,11 @@ def write_corrected_jdd(rows, *, row_count, check=lambda: None, named_temporary=
         cell.font = Font(bold=True)
         header_cells.append(cell)
     sheet.append(header_cells)
-    output = (NamedTemporaryFile(mode="w+b", prefix="xlsx-") if named_temporary
-              else TemporaryFile(mode="w+b"))
+    output = (
+        NamedTemporaryFile(mode="w+b", prefix="xlsx-")
+        if named_temporary
+        else TemporaryFile(mode="w+b")
+    )
     try:
         count = 0
         for source in rows:
@@ -93,9 +103,11 @@ def write_corrected_jdd(rows, *, row_count, check=lambda: None, named_temporary=
                     cell.number_format = "0.00####"
                 cells.append(cell)
             sheet.append(cells)
+            progress(count, row_count, "WRITING")
         if count != row_count:
             raise IncompleteJdd("Le volume a changé pendant la génération ; relancer l'export.")
         check()
+        progress(count, row_count, "FINALIZING")
         workbook.save(_CheckedFile(output, check) if named_temporary else output)
         check()
         output.seek(0)

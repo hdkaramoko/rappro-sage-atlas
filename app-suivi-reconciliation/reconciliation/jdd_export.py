@@ -50,13 +50,14 @@ def counts(campaign, codes):
     return {"atlas": atlas, "generated": generated, "total": atlas + generated}
 
 
-def check_capacity(total):
+def check_capacity(total, *, limit=None):
     if not total:
         raise ExportUnavailable("Aucune ligne exportable dans ce périmètre.")
-    if total > capacity():
+    limit = capacity() if limit is None else limit
+    if total > limit:
         raise ExportUnavailable(
             f"Ce périmètre contient {total} lignes. "
-            f"La limite actuelle est de {capacity()} lignes ; réduisez le périmètre."
+            f"La limite actuelle est de {limit} lignes ; réduisez le périmètre."
         )
 
 
@@ -132,20 +133,44 @@ def final_authorization(user_id, campaign_id, codes):
             fresh.close()
 
 
-def generate(user_id, campaign_id, codes):
+def generate(
+    user_id,
+    campaign_id,
+    codes,
+    *,
+    asynchronous=False,
+    check=lambda: None,
+    progress=lambda processed, total, phase: None,
+):
     """Retourne un temporaire finalisé ; FileResponse prend en charge sa fermeture."""
     output = None
-    deadline = monotonic() + min(20, float(getattr(settings, "JDD_EXPORT_MAX_SECONDS", 20)))
+    seconds = (
+        settings.EXPORT_MAX_SECONDS
+        if asynchronous
+        else min(20, float(getattr(settings, "JDD_EXPORT_MAX_SECONDS", 20)))
+    )
+    deadline = monotonic() + seconds
+
+    def guard():
+        check()
+        if monotonic() > deadline:
+            raise ExportUnavailable("Le délai de génération est dépassé ; réduisez le périmètre.")
+
     try:
         with coherent_read():
             campaign = Campaign.all_objects.get(pk=campaign_id)
             authorize(user_id, codes)
             service = reconstruct_jdd(campaign, codes)
             row_counts = counts(campaign, codes)
-            check_capacity(row_counts["total"])
+            check_capacity(
+                row_counts["total"], limit=settings.EXPORT_MAX_ROWS if asynchronous else None
+            )
+            if asynchronous:
+                progress(0, row_counts["total"], "WRITING")
 
             def sources():
                 for row in service:
+                    guard()
                     if monotonic() > deadline:
                         raise ExportUnavailable(
                             "Le délai de génération est dépassé ; réduisez le périmètre."
@@ -154,13 +179,24 @@ def generate(user_id, campaign_id, codes):
                 if not service.summary.finished or service.summary.status == "blocked":
                     raise ExportUnavailable("La génération est incomplète. Relancez l'export.")
 
-            output = write_corrected_jdd(sources(), row_count=row_counts["total"])
+            writer_options = (
+                {"check": guard, "named_temporary": True, "progress": progress}
+                if asynchronous
+                else {}
+            )
+            output = write_corrected_jdd(sources(), row_count=row_counts["total"], **writer_options)
+            guard()
             if monotonic() > deadline:
                 raise ExportUnavailable(
                     "Le délai de génération est dépassé ; réduisez le périmètre."
                 )
             output.seek(0, 2)
-            if output.tell() > int(getattr(settings, "JDD_EXPORT_MAX_BYTES", 32 * 1024 * 1024)):
+            max_bytes = (
+                settings.EXPORT_MAX_BYTES
+                if asynchronous
+                else int(getattr(settings, "JDD_EXPORT_MAX_BYTES", 32 * 1024 * 1024))
+            )
+            if output.tell() > max_bytes:
                 raise ExportUnavailable(
                     "Le fichier dépasse la capacité actuelle ; réduisez le périmètre."
                 )

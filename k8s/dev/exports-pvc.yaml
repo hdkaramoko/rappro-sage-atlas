@@ -1,0 +1,11 @@
+# Validation préalable obligatoire. 3 Gio utiles + marge du filesystem, distinct des imports.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rappro-exports-dev
+  namespace: user-hdkaramoko
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 4Gi

@@ -111,6 +111,8 @@ def prepare(args):
         ("MID", min(5000, args.rows_per_project)),
         ("BIG", 3 * args.rows_per_project),
     ] + [(f"P{index:03}", args.rows_per_project) for index in range(1, args.projects + 1)]
+    if getattr(args, "portfolio_only", False):
+        specs = [(code, size) for code, size in specs if code.startswith("P")]
     stats = {"atlas": 0, "validated": 0, "accounted": 0, "pending": 0, "zero": 0}
     for code, size in specs:
         project = Project.objects.create(code=code, label=f"Projet synthétique {code}")
@@ -543,6 +545,7 @@ if __name__ == "__main__":
     parser.add_argument("--projects", type=int, default=30)
     parser.add_argument("--port", type=int, default=18540)
     parser.add_argument("--rows-per-project", type=int, default=10000)
+    parser.add_argument("--portfolio-only", action="store_true")
     parser.add_argument("--profile", choices=("default", "strict", "completion"), default="strict")
     args = parser.parse_args()
     configure(args)

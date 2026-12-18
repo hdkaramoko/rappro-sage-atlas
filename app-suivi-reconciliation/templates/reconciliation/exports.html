@@ -1,43 +1,49 @@
-{% extends "base.html" %}{% load static %}
-{% block title %}Export du JDD corrigé{% endblock %}
+{% extends "base.html" %}{% load static i18n %}
+{% block title %}{% translate "Export du JDD corrigé" %}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/jdd_export.css' %}">
-<div class="jdd-export-page">
-<header class="page-heading"><div><p class="eyebrow">Exports</p><h1>Export du JDD corrigé</h1><p>Téléchargez les données Atlas avec les corrections effectives de votre périmètre.</p></div></header>
-{% if error %}<div class="notice danger" role="alert">{{ error }}</div>{% endif %}
-{% if campaign %}
-<section class="data-table-card jdd-export-card">
-  <h2>{{ campaign.name }}</h2><p>Date de référence : <strong>{{ reference|date:"d/m/Y" }}</strong></p>
-  {% if portfolio %}
-  <form method="get" action="{% url 'reconciliation:exports' %}" data-jdd-selection>
-    <p><label for="id_mode">Périmètre</label>{{ form.mode }}</p>
-    <div class="jdd-export-options">
-    <p><label for="id_matrix">Matrice</label>{{ form.matrix }}{% if form.matrix.help_text %}<small>{{ form.matrix.help_text }}</small>{% endif %}</p>
-    <p><label for="id_departments">Départements</label>{{ form.departments }}</p>
-    <p><label for="id_projects">Projets</label><select name="projects" id="id_projects" multiple size="8" aria-describedby="selection-help">
-      {% for code,label in project_options %}<option value="{{ code }}" {% if code in selected_projects %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}
-    </select></p>
-    </div>
-    <p id="selection-help">Les départements sélectionnent leurs projets autorisés. Si vous choisissez aussi des projets, seule l’intersection est exportée. Actualisez le périmètre après un changement de département.</p>
-    <button class="button" type="submit">Actualiser le périmètre</button>
-  </form>
-  {% else %}<p role="status">Aucun projet n’est disponible dans votre portefeuille.</p>{% endif %}
-</section>
-{% if counts %}
-<section class="data-table-card jdd-export-card" aria-label="Récapitulatif du périmètre">
-  <h2>Périmètre sélectionné</h2><p>{{ selected_codes|length }} projet{{ selected_codes|length|pluralize }} : {{ selected_codes|join:", " }}.</p>
-  <p>{{ counts.atlas }} ligne{{ counts.atlas|pluralize }} Atlas présente{{ counts.atlas|pluralize }}, {{ counts.generated }} ligne{{ counts.generated|pluralize }} générée{{ counts.generated|pluralize }}. Total exportable : <strong>{{ counts.total }}</strong>.</p>
-  <p>Les corrections effectives sont appliquées pendant la génération ; cet aperçu compte les lignes présentes et générées.</p>
-  {% if partial %}<div class="notice warning" role="status">Certaines données du JDD d’origine sont indisponibles pour cette campagne{% if missing_exact %} ({{ missing_count }} colonnes source){% endif %}. Les cellules correspondantes resteront vides lorsque la valeur ne peut pas être établie. Les corrections validées sont prises en compte.</div>{% endif %}
-  {% if selection %}<form method="post" action="{% url 'reconciliation:exports' %}" data-jdd-download>
-    {% csrf_token %}<input type="hidden" name="selection" value="{{ selection }}"><input type="hidden" name="campaign" value="{{ campaign.pk }}">
-    {% for code in selected_codes %}<input type="hidden" name="projects" value="{{ code }}">{% endfor %}
-    <button class="button" type="submit">Télécharger le JDD corrigé</button><p role="status" data-jdd-status aria-live="polite"></p>
-  </form>{% endif %}
-</section>
-{% endif %}
-<p>Jusqu’à {{ limit }} lignes par téléchargement. Pour un périmètre plus volumineux, sélectionnez moins de projets.</p>
-{% else %}<section class="data-table-card jdd-export-card"><p role="status">Aucune campagne courante, publiée et intégrale n’est disponible pour l’export.</p></section>{% endif %}
+<div class="jdd-export-page" data-export-app data-preview="{% url 'reconciliation:export-preview' %}" data-create="{% url 'reconciliation:export-create' %}" data-current="{% url 'reconciliation:export-current' %}">
+<header class="page-heading"><div><p class="eyebrow">{% translate "Données & exports" %}</p><h1>{% translate "Exporter le JDD corrigé" %}</h1><p>{% translate "Les données de votre périmètre, avec les corrections effectives." %}</p></div><span class="count-pill">Excel · .xlsx</span></header>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<div class="export-layout"><div>
+{% if campaign and portfolio %}
+<form data-export-form method="post" action="{% url 'reconciliation:export-create' %}">{% csrf_token %}
+<section class="data-table-card export-section" aria-labelledby="export-scope-title">
+<div class="export-section-heading"><h2 id="export-scope-title"><span class="export-step">1</span> {% translate "Périmètre d’extraction" %}</h2><button class="export-text-button" type="reset">{% translate "Réinitialiser" %}</button></div>
+<fieldset class="export-mode"><legend class="sr-only">{% translate "Périmètre" %}</legend>
+<label><input type="radio" name="mode" value="portfolio" {% if request.GET.mode != 'selection' %}checked{% endif %}><span><strong>{% translate "Tous les projets" %}</strong><small>{% translate "L’ensemble des projets accessibles" %}</small></span></label>
+<label><input type="radio" name="mode" value="selection" {% if request.GET.mode == 'selection' %}checked{% endif %}><span><strong>{% translate "Choisir un périmètre" %}</strong><small>{% translate "Par département ou par projet" %}</small></span></label>
+</fieldset>
+<fieldset data-export-scope class="export-scope-fields" disabled><legend class="sr-only">{% translate "Sélection de départements et projets" %}</legend>
+{% translate "Départements" as departments_label %}{% translate "Projets" as projects_label %}
+{% include 'reconciliation/export_picker.html' with name='departments' label=departments_label choices=form.departments.field.choices selected=selected_departments %}
+{% include 'reconciliation/export_picker.html' with name='projects' label=projects_label choices=form.projects.field.choices selected=selected_projects %}
+<p class="export-hint">{% translate "Départements et projets combinés : seuls les projets communs sont retenus." %}</p>
+</fieldset></section>
+<section class="data-table-card export-section" aria-labelledby="export-options-title">
+<h2 id="export-options-title"><span class="export-step">2</span> {% translate "Options et filtres" %}</h2>
+<div class="export-options"><div class="field"><label for="id_matrix">{% translate "Projets à matrice" %}</label><select name="matrix" id="id_matrix" {% if form.matrix.field.disabled %}disabled{% endif %}><option value="">{% translate "Tous les projets" %}</option><option value="yes" {% if request.GET.matrix == 'yes' %}selected{% endif %}>{% translate "Projets à matrice uniquement" %}</option><option value="no" {% if request.GET.matrix == 'no' %}selected{% endif %}>{% translate "Projets hors matrice uniquement" %}</option></select>{% if form.matrix.help_text %}<small>{{ form.matrix.help_text }}</small>{% endif %}</div>
+<div class="export-campaign"><span class="export-hint">{% translate "Campagne de référence" %}</span><strong>{{ campaign.name }}</strong><span>{{ reference|date:"d/m/Y" }}</span></div></div></section>
+<section class="data-table-card export-section export-summary" aria-labelledby="export-summary-title">
+<h2 id="export-summary-title"><span class="export-step">3</span> {% translate "Votre sélection" %}</h2>
+<div class="export-metrics" data-preview-metrics aria-busy="true"><div><strong data-project-count>—</strong><span>{% translate "projets concernés" %}</span></div><div><strong data-row-count>—</strong><span>{% translate "lignes à exporter" %}</span></div></div>
+<p class="export-hint" data-preview-scope></p><p class="export-hint" data-preview-message role="status" aria-live="polite">{% translate "Calcul de la sélection…" %}</p>
+<p class="notice warning" data-partial-warning {% if not partial %}hidden{% endif %}>{% translate "Certaines données du JDD d’origine sont indisponibles. Les cellules correspondantes resteront vides ; les corrections validées sont prises en compte." %}</p>
+<button type="submit" data-export-generate disabled><svg aria-hidden="true"><use href="#icon-plus"></use></svg>{% translate "Générer le fichier Excel" %}</button><p data-create-message class="export-message" role="alert" hidden></p>
+<noscript><p class="notice">{% translate "Activez JavaScript pour calculer la sélection et suivre la génération." %}</p></noscript></section></form>
+{% else %}<section class="data-table-card export-section"><h2>{% translate "Aucun périmètre disponible" %}</h2><p>{% translate "Aucune campagne courante, publiée et intégrale ou aucun projet accessible n’est disponible pour l’export." %}</p></section>{% endif %}
 </div>
+<section class="data-table-card export-section export-tracking" aria-labelledby="export-tracking-title"><h2 id="export-tracking-title"><span class="export-step">4</span> {% translate "Suivi de l’export" %}</h2>
+<div data-tracking-content aria-live="polite" aria-atomic="false"><div class="export-state-icon" data-state-icon><svg aria-hidden="true"><use href="#icon-download"></use></svg></div><span class="badge" data-state-label>{% translate "Votre dernière demande" %}</span><h3 data-state-title>{% translate "Chargement…" %}</h3><p class="export-hint" data-state-message></p>
+<div class="export-live-progress" data-export-progress hidden>
+<dl><div><dt data-live-start-label></dt><dd data-live-start></dd></div><div><dt>{% translate "Temps écoulé" %}</dt><dd data-live-elapsed aria-live="off"></dd></div></dl>
+<p class="export-hint" data-live-phase></p>
+<div data-line-progress hidden><label for="export-line-progress" data-live-count></label><progress id="export-line-progress" data-live-bar max="100" aria-label="{% translate 'Progression des lignes traitées' %}"></progress></div>
+<p class="export-hint" data-waiting-warning hidden></p>
+</div><dl class="export-file-details" data-file-details hidden></dl>
+<a class="button export-download" data-export-download hidden><svg aria-hidden="true"><use href="#icon-download"></use></svg>{% translate "Télécharger le fichier" %}</a><button class="button ghost" type="button" data-export-retry hidden>{% translate "Relancer une demande" %}</button><button class="button ghost" type="button" data-status-refresh hidden>{% translate "Actualiser le suivi" %}</button></div>
+<form data-export-cancel-form>{% csrf_token %}<button class="button ghost" type="submit" data-export-cancel hidden>{% translate "Annuler l’export" %}</button><p class="export-message" data-cancel-message role="alert" hidden></p></form>
+<p class="export-retention">{% translate "Fichier privé · Disponible une heure au maximum, jusqu’à minuit." %}</p></section></div></div>
+{{ export_ui|json_script:"export-ui-text" }}
 <script src="{% static 'js/jdd_export.js' %}" defer></script>
 {% endblock %}

@@ -313,7 +313,8 @@ class ExportHTTPTests(TransactionTestCase):
             override_settings(JDD_EXPORT_MAX_ROWS=1),
             patch("reconciliation.jdd_export.write_corrected_jdd") as writer,
         ):
-            self.assertEqual(self.client.get(self.url, {"mode": "portfolio"}).status_code, 409)
+            # La page utilise désormais le plafond du différé ; l'ancien POST reste borné.
+            self.assertEqual(self.client.get(self.url, {"mode": "portfolio"}).status_code, 200)
             self.assertEqual(self.download(selection).status_code, 409)
             writer.assert_not_called()
         with patch(

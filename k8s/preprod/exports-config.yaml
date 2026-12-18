@@ -1,0 +1,19 @@
+# Préparé seulement : application distante après validation des quotas et du stockage.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rappro-exports-preprod
+  namespace: user-hdkaramoko
+data:
+  EXPORT_STORAGE_BACKEND: filesystem
+  EXPORT_ROOT: /var/lib/rappro/exports
+  EXPORT_TEMP_ROOT: /var/lib/rappro/export-tmp
+  EXPORT_MAX_ROWS: "1048575"
+  EXPORT_MAX_BYTES: "700000000"
+  EXPORT_MAX_SECONDS: "3600"
+  EXPORT_TEMP_BYTES: "16106127360"
+  EXPORT_STORAGE_BYTES: "3221225472"
+  EXPORT_RETENTION_SECONDS: "3600"
+  EXPORT_PURGE_SECONDS: "900"
+  EXPORT_TRANSFER_SECONDS: "3600"
+  EXPORT_STORAGE_SECONDS: "900"

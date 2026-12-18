@@ -236,6 +236,42 @@ try:
 except ValueError as exc:
     raise ImproperlyConfigured("Limites d'export JDD invalides") from exc
 MATCHING_RETENTION_DAYS = int(os.getenv("MATCHING_RETENTION_DAYS", "30"))
+# Parcours différé : indépendant des protections du parcours immédiat existant.
+EXPORT_ROOT = Path(os.getenv("EXPORT_ROOT", str(BASE_DIR / "var" / "exports")))
+EXPORT_TEMP_ROOT = Path(os.getenv("EXPORT_TEMP_ROOT", str(BASE_DIR / "var" / "export-tmp")))
+EXPORT_STORAGE_BACKEND = os.getenv("EXPORT_STORAGE_BACKEND", "filesystem")
+EXPORT_S3_BUCKET = os.getenv("EXPORT_S3_BUCKET", MATCHING_S3_BUCKET)
+try:
+    EXPORT_MAX_ROWS = int(os.getenv("EXPORT_MAX_ROWS", "1048575"))
+    EXPORT_MAX_BYTES = int(os.getenv("EXPORT_MAX_BYTES", "700000000"))
+    EXPORT_MAX_SECONDS = int(os.getenv("EXPORT_MAX_SECONDS", "3600"))
+    EXPORT_TEMP_BYTES = int(os.getenv("EXPORT_TEMP_BYTES", str(15 * 1024**3)))
+    EXPORT_STORAGE_BYTES = int(os.getenv("EXPORT_STORAGE_BYTES", str(3 * 1024**3)))
+    EXPORT_RETENTION_SECONDS = int(os.getenv("EXPORT_RETENTION_SECONDS", "3600"))
+    EXPORT_PURGE_SECONDS = int(os.getenv("EXPORT_PURGE_SECONDS", "900"))
+    EXPORT_HEARTBEAT_SECONDS = int(os.getenv("EXPORT_HEARTBEAT_SECONDS", "5"))
+    EXPORT_STALE_SECONDS = int(os.getenv("EXPORT_STALE_SECONDS", "120"))
+    EXPORT_TRANSFER_SECONDS = int(os.getenv("EXPORT_TRANSFER_SECONDS", "3600"))
+    EXPORT_STORAGE_SECONDS = int(os.getenv("EXPORT_STORAGE_SECONDS", "900"))
+    if not (1 <= EXPORT_MAX_ROWS <= 1048575 and EXPORT_MAX_BYTES > 0
+            and EXPORT_STORAGE_BYTES >= EXPORT_MAX_BYTES and EXPORT_TEMP_BYTES > 0
+            and EXPORT_MAX_SECONDS > 0 and 0 < EXPORT_RETENTION_SECONDS <= 3600
+            and 0 < EXPORT_PURGE_SECONDS <= 900
+            and 0 < EXPORT_HEARTBEAT_SECONDS < EXPORT_STALE_SECONDS
+            and EXPORT_TRANSFER_SECONDS > 0 and EXPORT_STORAGE_SECONDS > 0):
+        raise ValueError
+except ValueError as exc:
+    raise ImproperlyConfigured("Limites d'export asynchrone invalides") from exc
+if EXPORT_STORAGE_BACKEND not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured("EXPORT_STORAGE_BACKEND doit être filesystem ou s3")
+if EXPORT_STORAGE_BACKEND == "s3" and not all((
+    EXPORT_S3_BUCKET, CELLAR_ADDON_HOST, CELLAR_ADDON_KEY_ID, CELLAR_ADDON_KEY_SECRET,
+)):
+    raise ImproperlyConfigured("Configuration Cellar export incomplète")
+_export_paths = [EXPORT_ROOT.resolve(), EXPORT_TEMP_ROOT.resolve(), MATCHING_JOB_ROOT.resolve()]
+if any(a.is_relative_to(b) or b.is_relative_to(a)
+       for index, a in enumerate(_export_paths) for b in _export_paths[index + 1:]):
+    raise ImproperlyConfigured("Les répertoires imports et exports doivent être distincts")
 FILE_UPLOAD_TEMP_DIR = os.getenv("FILE_UPLOAD_TEMP_DIR") or None
 MATCHING_MAX_FILE_BYTES = 5 * 1024**3
 FILE_UPLOAD_HANDLERS = ["imports_app.upload_handlers.HashedTemporaryFileUploadHandler"]

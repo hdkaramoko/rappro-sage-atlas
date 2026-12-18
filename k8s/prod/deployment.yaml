@@ -29,6 +29,12 @@ spec:
         - name: matching-imports
           persistentVolumeClaim:
             claimName: rappro-imports-prod
+        - name: export-results
+          persistentVolumeClaim:
+            claimName: rappro-exports-prod
+        - name: export-temp
+          emptyDir:
+            sizeLimit: 15Gi
       initContainers:
         - name: prepare-import-directory
           image: ghcr.io/hdkaramoko/rappro-sage-atlas:prod-<sha>
@@ -43,11 +49,18 @@ spec:
         - name: rappro-sage-atlas
           image: ghcr.io/hdkaramoko/rappro-sage-atlas:prod-<sha>
           imagePullPolicy: Always
-          command: ["/app/.venv/bin/gunicorn", "--chdir", "/app/app-suivi-reconciliation", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "600"]
+          command: ["/app/.venv/bin/gunicorn", "--chdir", "/app/app-suivi-reconciliation", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--worker-class", "gthread", "--timeout", "600", "--graceful-timeout", "60"]
           volumeMounts:
             - name: matching-imports
               mountPath: /var/lib/rappro/imports
+            - name: export-results
+              mountPath: /var/lib/rappro/exports
+            - name: export-temp
+              mountPath: /var/lib/rappro/export-tmp
 
+          envFrom:
+            - configMapRef:
+                name: rappro-exports-prod
           resources:
             requests:
               cpu: "500m"
@@ -60,6 +73,11 @@ spec:
             - containerPort: 8000
 
           env: &matching-environment
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rappro-app-prod
+                  key: DJANGO_SECRET_KEY
             - name: SESSION_IDLE_TIMEOUT_SECONDS
               value: "1800"
             - name: MATCHING_JOB_ROOT
@@ -126,3 +144,47 @@ spec:
             limits:
               cpu: "2"
               memory: "8Gi"
+
+        - name: export-worker
+          image: ghcr.io/hdkaramoko/rappro-sage-atlas:prod-<sha>
+          imagePullPolicy: Always
+          command: ["/app/.venv/bin/python", "/app/app-suivi-reconciliation/manage.py", "export_worker", "--poll-seconds", "5"]
+          env: *matching-environment
+          envFrom:
+            - configMapRef:
+                name: rappro-exports-prod
+          volumeMounts:
+            - name: export-results
+              mountPath: /var/lib/rappro/exports
+            - name: export-temp
+              mountPath: /var/lib/rappro/export-tmp
+          resources:
+            requests:
+              cpu: "1"
+              memory: "1Gi"
+              ephemeral-storage: "16Gi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+              ephemeral-storage: "17Gi"
+
+        - name: export-purger
+          image: ghcr.io/hdkaramoko/rappro-sage-atlas:prod-<sha>
+          imagePullPolicy: Always
+          command: ["/app/.venv/bin/python", "/app/app-suivi-reconciliation/manage.py", "purge_exports", "--loop"]
+          env: *matching-environment
+          envFrom:
+            - configMapRef:
+                name: rappro-exports-prod
+          volumeMounts:
+            - name: export-results
+              mountPath: /var/lib/rappro/exports
+            - name: export-temp
+              mountPath: /var/lib/rappro/export-tmp
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

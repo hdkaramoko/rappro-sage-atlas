@@ -8,6 +8,7 @@ from .history_models import HistoryCoverage, HistoryEvidence, HistorySource
 from .reduction_models import CampaignReduction, ReductionBatch
 from .accounting_models import AccountingGroup, AccountingProject
 from .salary_models import GeneratedSalaryLine, SalaryAssessment, SalaryContribution, SalaryEvent, SalaryPreview
+from .export_models import ExportRequest, ExportDownload  # noqa: F401
 from django.db.models import Q, QuerySet
 
 from projects.models import Project

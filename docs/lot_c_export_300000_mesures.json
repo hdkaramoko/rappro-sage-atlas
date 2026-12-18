@@ -1,0 +1,27 @@
+{
+  "platform": "win32",
+  "python": "3.12.0",
+  "django": "6.1.3",
+  "rows": 300000,
+  "scope": "30 projets synthétiques ; une génération ; HTTP WSGI local",
+  "max_rows": 1048575,
+  "max_bytes": 700000000,
+  "max_seconds": 3600,
+  "rss_peak_bytes": 107831296,
+  "private_commit_peak_bytes": 798187520,
+  "temp_peak_bytes": 513172723,
+  "cpu_seconds": 328.859375,
+  "logical_cpu_bits": [
+    1,
+    2
+  ],
+  "generation_seconds": 357.023393,
+  "web_available_during_generation": true,
+  "independent_purger_alive": true,
+  "progress_percent": 100.0,
+  "download_seconds": 0.40600000000267755,
+  "xlsx_bytes": 44259687,
+  "sha256": "9354e5a22a1c21bb9e79fd10eec139de3ad863dc004c5b9a5fa76208566bc70d",
+  "verified_data_rows": 300000,
+  "purge_after_expiry": true
+}

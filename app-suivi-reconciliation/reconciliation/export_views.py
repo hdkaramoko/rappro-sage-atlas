@@ -3,6 +3,7 @@
 import logging
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.exceptions import PermissionDenied
@@ -10,6 +11,7 @@ from django.db import DatabaseError, transaction
 from django.http import FileResponse
 from django.shortcuts import render
 from django.utils.formats import number_format
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from reconciliation_contract.corrected_jdd import IncompleteJdd
@@ -53,10 +55,12 @@ class SelectionForm(forms.Form):
         self.portfolio = list(projects_for(user).order_by("code").values_list("code", "label"))
         self.matrix_codes = (
             set(
-                apply_filter(projects_for(user), campaign, value, "code")
-                .values_list("code", flat=True)
+                apply_filter(projects_for(user), campaign, value, "code").values_list(
+                    "code", flat=True
+                )
             )
-            if value in ("yes", "no") else {code for code, _ in self.portfolio}
+            if value in ("yes", "no")
+            else {code for code, _ in self.portfolio}
         )
         self.department_rows = list(
             CampaignDepartment.objects.filter(
@@ -136,6 +140,61 @@ def exports(request):
         "campaign": campaign,
         "limit": capacity(),
         "reference": reference_date(campaign) if campaign else None,
+        "export_ui": {
+            "loading": _("Calcul de la sélection…"),
+            "none": _("Aucune sélection"),
+            "selected": _("élément(s) sélectionné(s)"),
+            "projects": _("projet(s)"),
+            "unavailable": _("Le service est momentanément indisponible. Réessayez."),
+            "session": _(
+                "Votre session ou vos droits ont changé. Reconnectez-vous ou rechargez la page."
+            ),
+            "empty": _("Aucune demande récente"),
+            "emptyMessage": _("Votre prochain export apparaîtra ici."),
+            "waiting": _("En attente"),
+            "waitingMessage": _("La génération n’a pas encore démarré."),
+            "waitingWarning": _(
+                "La prise en charge tarde. Vous pouvez patienter ou annuler la demande."
+            ),
+            "created": _("Demandé le"),
+            "started": _("Démarré le"),
+            "elapsed": _("Temps écoulé"),
+            "rows": _("Lignes exportées"),
+            "rowProgress": _("Lignes traitées"),
+            "duration": _("Durée totale"),
+            "PREPARING": _("Préparation des données"),
+            "WRITING": _("Génération du fichier Excel"),
+            "FINALIZING": _("Finalisation et compression"),
+            "PUBLISHING": _("Mise à disposition du fichier"),
+            "cancelling": _("Annulation en cours"),
+            "cancellingMessage": _("Arrêt du traitement et nettoyage en cours."),
+            "cancelled": _("Annulé"),
+            "cancelledMessage": _(
+                "L’export a été annulé. Vous pouvez lancer une nouvelle demande."
+            ),
+            "cancelConfirm": _("Annuler cet export ? Le fichier en cours ne sera pas conservé."),
+            "running": _("En cours"),
+            "runningMessage": _(
+                "La génération se poursuit en arrière-plan. "
+                "Vous pouvez continuer à utiliser Équinoxe."
+            ),
+            "ready": _("Disponible"),
+            "readyMessage": _("Votre fichier Excel est prêt."),
+            "failed": _("Échec"),
+            "failedMessage": _("La génération a échoué. Vous pouvez relancer une demande."),
+            "expired": _("Fichier expiré"),
+            "expiredMessage": _(
+                "Ce fichier n’est plus disponible. Vous pouvez générer un nouvel export."
+            ),
+            "scope": _("Périmètre"),
+            "size": _("Taille"),
+            "generated": _("Généré le"),
+            "expires": _("Disponible jusqu’au"),
+            "refresh": _("Le suivi est interrompu. Actualisez pour réessayer."),
+            "unknown": _(
+                "La demande a peut-être été enregistrée. Vérifiez le suivi avant de réessayer."
+            ),
+        },
     }
     status = 200
     try:
@@ -173,6 +232,7 @@ def exports(request):
             form = SelectionForm(request.GET or None, user=request.user, campaign=campaign)
             context.update(form=form, reference=reference_date(campaign), portfolio=form.portfolio)
             selected_departments = set(request.GET.getlist("departments"))
+            context["selected_departments"] = selected_departments
             by_department = {
                 code
                 for code, department in form.department_rows
@@ -200,7 +260,7 @@ def exports(request):
                 context["missing_count"] = len(service.summary.unavailable_columns)
                 context["missing_exact"] = "jdd_source" in campaign.metadata
                 context["counts"] = counts(campaign, codes)
-                check_capacity(context["counts"]["total"])
+                check_capacity(context["counts"]["total"], limit=settings.EXPORT_MAX_ROWS)
                 context["selection"] = signing.dumps(
                     {"user": request.user.pk, "campaign": campaign.pk, "projects": codes},
                     salt=SALT,

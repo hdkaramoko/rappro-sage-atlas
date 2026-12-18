@@ -1,0 +1,6 @@
+{% load i18n %}
+<details class="multi-filter export-picker" data-export-picker name="export-pickers">
+<summary>{{ label }} <span data-picker-summary>{% translate "Aucune sélection" %}</span></summary>
+<div class="export-picker-panel"><label class="sr-only" for="search-{{ name }}">{% blocktranslate %}Rechercher dans {{ label }}{% endblocktranslate %}</label><input type="search" id="search-{{ name }}" placeholder="{% translate 'Rechercher…' %}" data-picker-search autocomplete="off">
+<div class="export-picker-actions"><button type="button" data-picker-select>{% translate "Tout sélectionner" %}</button><button type="button" data-picker-clear>{% translate "Tout effacer" %}</button></div>
+<div class="export-picker-list">{% for value,text in choices %}<label><input type="checkbox" name="{{ name }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> <span>{{ text }}</span></label>{% endfor %}</div><p class="export-hint" data-picker-empty hidden>{% translate "Aucun résultat." %}</p></div></details>

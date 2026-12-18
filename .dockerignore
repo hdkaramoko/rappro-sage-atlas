@@ -4,3 +4,15 @@ __pycache__/
 *.pyc
 db.sqlite3
 .env
+**/.venv/
+**/.env
+.work_app/
+.work_odg/
+.work_ods/
+data/
+output/
+build/
+dist/
+**/var/
+**/.pytest_cache/
+**/.ruff_cache/

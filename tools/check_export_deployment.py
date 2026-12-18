@@ -24,6 +24,7 @@ def main():
         assert worker["resources"]["requests"]["memory"] == "1Gi"
         assert "--loop" in purger["command"]
         assert "gthread" in web["command"]
+        assert "--no-control-socket" in web["command"]
         assert len(containers) == 4
         for container in (web, worker, purger):
             mounts = {m["name"]: m["mountPath"] for m in container["volumeMounts"]}
@@ -33,6 +34,17 @@ def main():
                 container["envFrom"][0]["configMapRef"]["name"]
                 == config["metadata"]["name"]
             )
+        web_env = {e["name"]: e for e in web["env"]}
+        for container in (worker, purger):
+            effective = dict(config["data"])
+            effective.update(
+                {e["name"]: e["value"] for e in container["env"] if "value" in e}
+            )
+            assert effective["FILE_UPLOAD_TEMP_DIR"] == effective["EXPORT_TEMP_ROOT"]
+            assert effective["TMPDIR"] == effective["EXPORT_TEMP_ROOT"]
+            for entry in container["env"]:
+                if "valueFrom" in entry or entry["name"].startswith("POSTGRESQL_"):
+                    assert entry == web_env[entry["name"]]
         volumes = {v["name"]: v for v in pod["volumes"]}
         assert (
             volumes["export-results"]["persistentVolumeClaim"]["claimName"]
@@ -51,10 +63,14 @@ def main():
         assert imports["resources"]["requests"] == {"cpu": "500m", "memory": "2Gi"}
         assert "matching_worker" in imports["command"]
         assert {m["name"] for m in imports["volumeMounts"]} == {"matching-imports"}
+        imports_env = {e["name"]: e.get("value") for e in imports["env"]}
+        assert imports_env["FILE_UPLOAD_TEMP_DIR"] == "/var/lib/rappro/imports/tmp"
+        assert web_env["FILE_UPLOAD_TEMP_DIR"]["value"] == "/var/lib/rappro/imports/tmp"
         print(f"{env}: manifests et séparation des ressources cohérents")
     cron = json.loads(Path("clevercloud/cron.json").read_text("utf-8"))
     assert len(cron) == 1 and cron[0].startswith("*/15 * * * * ")
     assert "/bin/bash -l -c" in cron[0] and "purge_exports" in cron[0]
+    assert "sh clevercloud/export-process.sh" in cron[0]
     print("Clever Cloud: cron JSON valide, purge indépendante toutes les 15 minutes")
 
 

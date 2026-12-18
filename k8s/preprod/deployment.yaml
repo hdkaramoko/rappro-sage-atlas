@@ -49,7 +49,7 @@ spec:
         - name: rappro-sage-atlas-preprod
           image: ghcr.io/hdkaramoko/rappro-sage-atlas:preprod-<sha>
           imagePullPolicy: Always
-          command: ["/app/.venv/bin/gunicorn", "--chdir", "/app/app-suivi-reconciliation", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--worker-class", "gthread", "--timeout", "600", "--graceful-timeout", "60"]
+          command: ["/app/.venv/bin/gunicorn", "--chdir", "/app/app-suivi-reconciliation", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--worker-class", "gthread", "--no-control-socket", "--timeout", "600", "--graceful-timeout", "60"]
           volumeMounts:
             - name: matching-imports
               mountPath: /var/lib/rappro/imports
@@ -73,7 +73,8 @@ spec:
             - containerPort: 8000
 
           env: &matching-environment
-            - name: DJANGO_SECRET_KEY
+            - &django-secret-key
+              name: DJANGO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: rappro-app-preprod
@@ -84,9 +85,11 @@ spec:
               value: /var/lib/rappro/imports
             - name: FILE_UPLOAD_TEMP_DIR
               value: /var/lib/rappro/imports/tmp
-            - name: MATCHING_JOB_RUNNER
+            - &matching-job-runner
+              name: MATCHING_JOB_RUNNER
               value: supervised
-            - name: DJANGO_ENV
+            - &django-environment
+              name: DJANGO_ENV
               value: preprod
             - name: MATCHING_IMPORT_BATCH_SIZE
               value: "500"
@@ -94,7 +97,8 @@ spec:
               value: "3"
             - name: MATCHING_RETENTION_DAYS
               value: "30"
-            - name: DJANGO_DEBUG
+            - &django-debug
+              name: DJANGO_DEBUG
               value: "False"
 
             - name: DJANGO_ALLOWED_HOSTS
@@ -104,25 +108,30 @@ spec:
               value: "https://rappro-sage-atlas-preprod.lab.sspcloud.fr"
 
             # PostgreSQL
-            - name: POSTGRESQL_ADDON_HOST
+            - &postgres-host
+              name: POSTGRESQL_ADDON_HOST
               value: "postgresql-cnpg-552555-rw"
 
-            - name: POSTGRESQL_ADDON_PORT
+            - &postgres-port
+              name: POSTGRESQL_ADDON_PORT
               value: "5432"
 
-            - name: POSTGRESQL_ADDON_DB
+            - &postgres-db
+              name: POSTGRESQL_ADDON_DB
               valueFrom:
                 secretKeyRef:
                   name: postgresql-cnpg-552555-app
                   key: dbname
 
-            - name: POSTGRESQL_ADDON_USER
+            - &postgres-user
+              name: POSTGRESQL_ADDON_USER
               valueFrom:
                 secretKeyRef:
                   name: postgresql-cnpg-552555-app
                   key: username
 
-            - name: POSTGRESQL_ADDON_PASSWORD
+            - &postgres-password
+              name: POSTGRESQL_ADDON_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: postgresql-cnpg-552555-app
@@ -148,7 +157,20 @@ spec:
           image: ghcr.io/hdkaramoko/rappro-sage-atlas:preprod-<sha>
           imagePullPolicy: Always
           command: ["/app/.venv/bin/python", "/app/app-suivi-reconciliation/manage.py", "export_worker", "--poll-seconds", "5"]
-          env: *matching-environment
+          env: &export-environment
+            - *django-secret-key
+            - *django-environment
+            - *django-debug
+            - *matching-job-runner
+            - *postgres-host
+            - *postgres-port
+            - *postgres-db
+            - *postgres-user
+            - *postgres-password
+            - name: FILE_UPLOAD_TEMP_DIR
+              value: /var/lib/rappro/export-tmp
+            - name: TMPDIR
+              value: /var/lib/rappro/export-tmp
           envFrom:
             - configMapRef:
                 name: rappro-exports-preprod
@@ -171,7 +193,7 @@ spec:
           image: ghcr.io/hdkaramoko/rappro-sage-atlas:preprod-<sha>
           imagePullPolicy: Always
           command: ["/app/.venv/bin/python", "/app/app-suivi-reconciliation/manage.py", "purge_exports", "--loop"]
-          env: *matching-environment
+          env: *export-environment
           envFrom:
             - configMapRef:
                 name: rappro-exports-preprod

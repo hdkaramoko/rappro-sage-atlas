@@ -70,10 +70,10 @@ Configurer les variables pendant que l'application est arrêtée :
 ```sh
 clever env rm CC_WORKER_COMMAND
 clever env set CC_WORKER_COMMAND_0 'uv run --frozen --no-dev python app-suivi-reconciliation/manage.py matching_worker --poll-seconds 5'
-clever env set CC_WORKER_COMMAND_1 'uv run --frozen --no-dev python app-suivi-reconciliation/manage.py export_worker --poll-seconds 5'
+clever env set CC_WORKER_COMMAND_1 'sh clevercloud/export-process.sh export_worker --poll-seconds 5'
 clever env set CC_WORKER_RESTART always
 clever env set CC_WORKER_RESTART_DELAY 5
-clever env set CC_PYTHON_UV_RUN_COMMAND 'uv run --frozen --no-dev gunicorn --chdir app-suivi-reconciliation config.wsgi:application --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 2 --worker-class gthread --timeout 600 --graceful-timeout 60'
+clever env set CC_PYTHON_UV_RUN_COMMAND 'uv run --frozen --no-dev gunicorn --chdir app-suivi-reconciliation config.wsgi:application --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 2 --worker-class gthread --no-control-socket --timeout 600 --graceful-timeout 60'
 clever env set EXPORT_STORAGE_BACKEND s3
 clever env set EXPORT_S3_BUCKET '<BUCKET_PRIVE_EXISTANT>'
 clever env set EXPORT_ROOT /tmp/equinoxe-export-results
@@ -96,6 +96,12 @@ le plan avant de remplacer quoi que ce soit. La numérotation n'impose pas
 d'ordre de démarrage. Chaque instance lance sa copie ; les verrous PostgreSQL
 restent nécessaires lors des déploiements.
 [Documentation des workers](https://www.clever.cloud/developers/doc/manage/workers/).
+
+`clevercloud/export-process.sh` crée le temporaire dédié avant de lancer uv/Django
+et y positionne `FILE_UPLOAD_TEMP_DIR` et `TMPDIR` uniquement pour les commandes
+d'export et de purge. Ne pas remplacer globalement ces variables pour les imports.
+Le cron utilise le même wrapper. La commande web désactive le socket de contrôle
+Gunicorn inutilisé avec `--no-control-socket`, sans dépendre d'un `$HOME` inscriptible.
 
 ## 3. Appliquer les migrations une seule fois et démarrer
 
@@ -144,8 +150,8 @@ Dans la console/SSH de l'instance autorisée :
 ```sh
 cd "$APP_HOME"
 uv run --frozen --no-dev python app-suivi-reconciliation/manage.py showmigrations reconciliation
-uv run --frozen --no-dev python app-suivi-reconciliation/manage.py export_preflight
-uv run --frozen --no-dev python app-suivi-reconciliation/manage.py purge_exports
+sh clevercloud/export-process.sh export_preflight
+sh clevercloud/export-process.sh purge_exports
 ps -eo pid,ppid,comm,rss,etime
 ```
 

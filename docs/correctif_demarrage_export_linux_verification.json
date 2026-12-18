@@ -1,0 +1,16 @@
+{
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+  "uid": 1000,
+  "gid": 1000,
+  "worker_old_error": "files.E001 reproduit avant entrée dans la commande",
+  "purger_old_error": "files.E001 reproduit avant entrée dans la commande",
+  "django_commands": "migrate, check, export_worker --once, purge_exports : succès",
+  "exports_without_import_mount": true,
+  "purger_loop": "première purge exécutée, processus vivant, SIGTERM propre",
+  "gunicorn_old_error": "Permission denied: '/.gunicorn' reproduit",
+  "gunicorn_fixed": "commande du manifeste : HTTP 200 sous UID 1000, HOME=/",
+  "clever_wrapper": "check et purge exécutés ; temporaire dédié créé avant Django/uv",
+  "python": "3.12.16",
+  "django": "6.1.1",
+  "gunicorn": "26.2.0"
+}

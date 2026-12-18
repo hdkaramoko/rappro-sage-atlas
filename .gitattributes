@@ -1,0 +1,2 @@
+# Ce wrapper est exécuté par sh sous Linux, y compris depuis un checkout Windows.
+clevercloud/export-process.sh text eol=lf

@@ -7,7 +7,7 @@ from uuid import uuid4
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -125,6 +125,62 @@ class IncompleteWorkflowTests(IncompleteFixture, TestCase):
         confirm_workflow(self.inventory().pk, self.user, entry_ids=[self.entry.pk], values=values)
         self.assertFalse(AtlasAdjustment.objects.exists())
         self.assertTrue(self.inventory().inventory_match.active)
+
+    def test_new_confirmation_preserves_sealed_history_and_rejects_rewrite(self):
+        from .history import valid_context
+
+        values = self.values()
+        confirm_workflow(self.inventory().pk, self.user, entry_ids=[self.entry.pk], values=values)
+        first = CampaignAction.objects.get(request_id=values["request_id"])
+        original_after = copy.deepcopy(first.after)
+        original_context = copy.deepcopy(first.historical_context)
+        self.assertIn("workflow_request_hash", first.after)
+        self.assertTrue(valid_context(first))
+        next_values = self.values(version=2, apply_correction=False, replace_existing=True)
+        confirm_workflow(self.inventory().pk, self.user, entry_ids=[self.entry.pk], values=next_values)
+        first.refresh_from_db()
+        self.assertEqual(first.after, original_after)
+        self.assertEqual(first.historical_context, original_context)
+        self.assertTrue(valid_context(first))
+        second = CampaignAction.objects.get(request_id=next_values["request_id"])
+        self.assertTrue(valid_context(second))
+        with self.assertRaisesMessage(ValidationError, "première preuve historique"):
+            with transaction.atomic():
+                first.after["comment"] = "Réécriture interdite"
+                first.save(update_fields=["after"])
+
+    def test_exact_10720_confirmation_without_previous_event(self):
+        from .history import valid_context
+
+        inventory = self.inventory()
+        inventory.data = {**inventory.data, "total_project_charges": "10720.00"}
+        inventory.save(update_fields=["data"])
+        entry = self.add_entry("CIF0126061512", "10720.00")
+        values = self.values(apply_correction=False)
+        confirm_workflow(inventory.pk, self.user, entry_ids=[entry.pk], values=values)
+        self.assertEqual(self.inventory().inventory_match.amount, Decimal("10720.00"))
+        self.assertFalse(AtlasAdjustment.objects.exists())
+        self.assertTrue(valid_context(CampaignAction.objects.get(request_id=values["request_id"])))
+
+    def test_failure_after_link_audit_rolls_back_all_business_writes(self):
+        from .business import _finish
+
+        def fail_after_audit(*args, **kwargs):
+            result = _finish(*args, **kwargs)
+            if args[4] == "LINK":
+                raise ValidationError("Échec après scellement")
+            return result
+
+        controls = list(self.campaign.global_controls.values_list("pk", "current_data", "current_version"))
+        with patch("reconciliation.business._finish", side_effect=fail_after_audit):
+            with self.assertRaisesMessage(ValidationError, "Échec après scellement"):
+                confirm_workflow(self.inventory().pk, self.user, entry_ids=[self.entry.pk], values=self.values())
+        self.assertEqual(self.inventory().business_version, 0)
+        self.assertFalse(AtlasAdjustment.objects.exists())
+        self.assertFalse(ManualReconciliation.objects.exists())
+        self.assertFalse(ManualAllocation.objects.exists())
+        self.assertFalse(CampaignAction.objects.exists())
+        self.assertEqual(list(self.campaign.global_controls.values_list("pk", "current_data", "current_version")), controls)
 
     def test_failure_after_correction_rolls_back_amount_version_controls_and_audit(self):
         controls = list(self.campaign.global_controls.values_list("pk", "current_data", "current_version"))

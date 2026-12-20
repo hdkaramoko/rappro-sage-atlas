@@ -102,9 +102,5 @@ def confirm_workflow(pk, user, *, entry_ids, values, amounts=None):
             request_id=uuid5(values["request_id"], "correction"))
     result = confirm_inventory_link(pk, user, entry_ids=entry_ids, comment=values["comment"],
         expected_version=inventory.business_version, replace_existing=values["replace_existing"],
-        request_id=values["request_id"], amounts=amounts)
-    event = CampaignAction.objects.get(request_id=values["request_id"])
-    event.after["workflow_request_hash"] = fingerprint
-    # Complète l'événement créé dans cette transaction, avant toute publication.
-    event.save(update_fields=["after"])
+        request_id=values["request_id"], amounts=amounts, workflow_request_hash=fingerprint)
     return result

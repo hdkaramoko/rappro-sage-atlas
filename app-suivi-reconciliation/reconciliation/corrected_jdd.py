@@ -313,11 +313,8 @@ class Reconstruction:
             append_comment(values, comment)
         if source.get(HEADERS[12]) == "Envoyé SAGE":
             # effects() ne restitue que les affectations validées et effectives.
-            # Une validation partielle ou sans écriture ne comptabilise pas la ligne.
-            fully_accounted = bool(parts) and sum(
-                (part["amount"] for part in parts), ZERO
-            ) == retained_amount(observation)
-            values[HEADERS[12]] = "Comptabilisé" if fully_accounted else "Envoyé SAGE"
+            # L'export restitue la décision acquise, même partielle ou avec écart.
+            values[HEADERS[12]] = "Comptabilisé" if parts else "Envoyé SAGE"
         if changed_amount:
             _, gap = accounting_state(
                 decimal_or_none(values[HEADERS[16]]), decimal_or_none(values[HEADERS[17]])

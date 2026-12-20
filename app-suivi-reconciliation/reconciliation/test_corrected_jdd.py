@@ -401,6 +401,73 @@ class ReconstitutionTests(TestCase):
             (rows[0][HEADERS[16]], rows[0][HEADERS[17]], rows[0][HEADERS[18]]), (90, 100, -10)
         )
 
+    def test_automatic_residual_gap_uses_effective_decision_for_both_reported_ids(self):
+        from projects.models import Project, ProjectPortfolio
+
+        project = Project.objects.create(code="23REX0C068", label="Projet synthétique")
+        ProjectPortfolio.objects.create(user=self.user, project=project)
+        raws = [
+            fixtures.atlas(identifier, **{
+                "Code projet": project.code, "Total charges projet (€)": "332.6705",
+            })
+            for identifier in ("1586799", "1586792")
+        ]
+        campaign = self.load(inventory=raws, proposals=[
+            fixtures.proposal(
+                [raw], key=raw["Id"], project=project.code, sage_total="332.66",
+                evidence=[{"id": raw["Id"], "rows": [{
+                    "Numéro pièce": f"D-{raw['Id']}", "Date comptable": "2026-12-16",
+                }]}],
+                auto_validation={"source": "AUTO", "rule": "MATCH_AMOUNT", "state": "VALIDATED"},
+            ) for raw in raws
+        ])
+        snapshots = list(campaign.inventory.order_by("pk").values("data", "jdd_source"))
+        self.assertEqual(
+            list(campaign.reviews.values_list("decision__validation_source", flat=True)),
+            ["AUTO", "AUTO"],
+        )
+        _, rows = self.run_export(campaign, projects=(project.code,))
+        self.assertEqual({r[HEADERS[30]] for r in rows}, {"1586799", "1586792"})
+        for row in rows:
+            self.assertEqual(row[HEADERS[12]], "Comptabilisé")
+            self.assertEqual(row[HEADERS[17]], Decimal("332.66"))
+            self.assertEqual(row[HEADERS[18]], Decimal("0.01"))
+            self.assertEqual(row[HEADERS[14]], f"D-{row[HEADERS[30]]}")
+            self.assertEqual(str(row[HEADERS[13]]), "2026-12-16")
+        self.assertEqual(
+            list(campaign.inventory.order_by("pk").values("data", "jdd_source")), snapshots
+        )
+
+    def test_ineffective_proposals_preserve_atlas_accounting_information(self):
+        raw = fixtures.atlas(**{
+            "Total charges SAGE (€)": "35", "N° pièce SAGE": "ATLAS-ORIGINE",
+            "Date comptable": "2026-01-02",
+        })
+        campaign = self.load(inventory=[raw], proposals=[fixtures.proposal([raw])])
+        _, baseline = self.run_export(campaign)
+        self.assertEqual(baseline[0][HEADERS[12]], "Envoyé SAGE")
+        self.assertEqual(baseline[0][HEADERS[17]], Decimal("35"))
+        self.assertEqual(baseline[0][HEADERS[14]], "ATLAS-ORIGINE")
+        self.assertEqual(str(baseline[0][HEADERS[13]])[:10], "2026-01-02")
+        self.validate(state="REJECTED")
+        _, rejected = self.run_export(campaign)
+        self.assertEqual(rejected, baseline)
+        self.validate()
+        line = LineReview.objects.select_related("group", "transaction__project", "campaign").get()
+        reopen_review(
+            line.pk, self.user, version=line.version, group_version=line.group.version,
+            source=signature(line), comment="Révocation synthétique",
+        )
+        _, revoked = self.run_export(campaign)
+        self.assertEqual(revoked, baseline)
+        self.validate()
+        LineReview.objects.filter(pk=line.pk).update(source_signature="perimee")
+        from .business import recalculate
+
+        recalculate(campaign, set(campaign.global_controls.values_list("key", flat=True)))
+        _, stale = self.run_export(campaign)
+        self.assertEqual(stale, baseline)
+
     def test_unknown_accounting_is_not_a_certified_zero(self):
         raw = fixtures.atlas(**{"Statut BAP": "Comptabilisé"})
         campaign = self.load(inventory=[raw], proposals=[])
@@ -445,6 +512,11 @@ class LinkedReconstitutionTests(TestCase):
                 comment="Part vérifiée",
                 expected_version=observation.business_version,
             )
+            if identifier == "1":
+                _, mixed = self.run_export(campaign)
+                self.assertEqual(
+                    [r[HEADERS[12]] for r in mixed], ["Comptabilisé", "Envoyé SAGE"]
+                )
         service, rows = self.run_export(campaign)
         self.assertEqual([r[HEADERS[17]] for r in rows], [Decimal(60), Decimal(40)])
         self.assertEqual([r[HEADERS[12]] for r in rows], ["Comptabilisé"] * 2)
@@ -462,17 +534,24 @@ class LinkedReconstitutionTests(TestCase):
         self.assertEqual(rows[1][HEADERS[17]], 40)
         self.assertEqual([r[HEADERS[12]] for r in rows], ["Envoyé SAGE", "Comptabilisé"])
 
-    def test_partial_validation_preserves_source_status_and_other_exported_values(self):
-        line = self.load(amounts=("100",), proof_amounts=("60",), lot2=True)
-        _, before = self.run_export(line.campaign)
-        self.assertEqual(before[0][HEADERS[12]], "Envoyé SAGE")
-        fixtures.CampaignTests.validate(self, line=line, amount="60")
-        _, rows = self.run_export(line.campaign)
-        self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
-        self.assertEqual(rows[0][HEADERS[17]], Decimal(60))
-        self.assertEqual(rows[0][HEADERS[14]], "D")
-        self.assertEqual(str(rows[0][HEADERS[13]]), "2026-01-01")
-        self.assertEqual(tuple(rows[0]), HEADERS)
+    def test_partial_and_signed_gap_validations_preserve_other_exported_values(self):
+        from django.db import transaction
+
+        for amount in ("60", "99.99", "120"):
+            with self.subTest(sage=amount), transaction.atomic():
+                line = self.load(amounts=("100",), proof_amounts=(amount,), lot2=True)
+                _, before = self.run_export(line.campaign)
+                self.assertEqual(before[0][HEADERS[12]], "Envoyé SAGE")
+                fixtures.CampaignTests.validate(self, line=line, amount=amount)
+                _, rows = self.run_export(line.campaign)
+                self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
+                self.assertEqual(rows[0][HEADERS[17]], Decimal(amount))
+                self.assertEqual(rows[0][HEADERS[18]], Decimal("100") - Decimal(amount))
+                self.assertEqual(rows[0][HEADERS[14]], "D")
+                self.assertEqual(str(rows[0][HEADERS[13]]), "2026-01-01")
+                self.assertEqual(tuple(rows[0]), HEADERS)
+                # Cas indépendants : ne pas déclencher une reprise intercampagnes.
+                transaction.set_rollback(True)
 
     def test_two_pieces_preserve_one_row_and_common_attributes(self):
         sources = [fixtures.atlas()]

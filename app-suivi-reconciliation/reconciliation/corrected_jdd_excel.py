@@ -1,7 +1,7 @@
 """Écriture du contrat JDD complet ; aucune dépendance aux modèles ou à HTTP."""
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from tempfile import NamedTemporaryFile, TemporaryFile
 
 from openpyxl import Workbook
@@ -13,6 +13,7 @@ from reconciliation_contract.corrected_jdd import (
     DATETIME_COLUMNS,
     HEADERS,
     MAX_DATA_ROWS,
+    MONETARY_COLUMNS,
     NUMBER_COLUMNS,
     SHEET_NAME,
     IncompleteJdd,
@@ -81,6 +82,17 @@ def write_corrected_jdd(
                         "Précision temporelle incompatible avec Excel : millisecondes requises."
                     )
                 if isinstance(value, Decimal):
+                    if header in MONETARY_COLUMNS:
+                        try:
+                            with localcontext() as context:
+                                # Assez de chiffres pour les valeurs représentables,
+                                # sans allocation excessive pour un exposant aberrant.
+                                context.prec = max(28, min(312, value.adjusted() + 4))
+                                value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        except InvalidOperation as exc:
+                            raise IncompleteJdd(
+                                f"Précision incompatible avec un nombre Excel pour {header}."
+                            ) from exc
                     # Excel garantit quinze chiffres significatifs. Refuser une
                     # perte de précision au lieu de changer un montant en texte.
                     digits = "".join(str(digit) for digit in value.as_tuple().digits).rstrip("0")
@@ -99,6 +111,8 @@ def write_corrected_jdd(
                     )
                 elif header in DATETIME_COLUMNS:
                     cell.number_format = "dd/mm/yyyy hh:mm:ss"
+                elif header in MONETARY_COLUMNS:
+                    cell.number_format = "0.00"
                 elif header in NUMBER_COLUMNS:
                     cell.number_format = "0.00####"
                 cells.append(cell)

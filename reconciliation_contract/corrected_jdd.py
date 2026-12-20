@@ -54,6 +54,7 @@ NUMBER_COLUMNS = frozenset(
     )
 )
 MAX_DATA_ROWS = 1_048_575
+MONETARY_COLUMNS = NUMBER_COLUMNS - {"Nb unités prévues"}
 SHEET_NAME = "JDD Retraité"
 
 

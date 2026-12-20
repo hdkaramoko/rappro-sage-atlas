@@ -6,10 +6,10 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 from openpyxl import load_workbook
-
 from reconciliation_contract.corrected_jdd import (
     HEADERS,
     MAX_DATA_ROWS,
+    MONETARY_COLUMNS,
     SHEET_NAME,
     IncompleteJdd,
     missing_columns,
@@ -67,7 +67,7 @@ class CorrectedJddExcelTests(SimpleTestCase):
             self.assertEqual(sheet["Q2"].value, -100)
             self.assertEqual(sheet["R2"].value, 0)
             self.assertIsNone(sheet["S2"].value)
-            self.assertEqual(sheet["Z2"].value, 1.123456)
+            self.assertEqual(sheet["Z2"].value, 1.12)
             self.assertEqual(sheet["Y2"].value, 2.5)
             self.assertEqual(sheet["N2"].value, datetime(2026, 12, 13))
             self.assertEqual(sheet["AB2"].value, datetime(2026, 12, 1, 10, 11, 12))
@@ -131,10 +131,43 @@ class CorrectedJddExcelTests(SimpleTestCase):
             self.assertEqual(workbook.active.max_column, 31)
             workbook.close()
 
-    def test_precision_loss_is_rejected_instead_of_silently_rounding_money(self):
-        for amount in ("12345678901234.56", "1e-999", "1e999"):
+    def test_precision_still_incompatible_after_rounding_is_rejected(self):
+        for amount in ("12345678901234.56", "1e999"):
             with self.subTest(amount=amount), self.assertRaisesMessage(IncompleteJdd, "Précision"):
                 write_corrected_jdd(
                     [{**example_row(), "Total charges projet (€)": amount}],
                     row_count=1,
                 )
+
+    def test_monetary_rounding_numeric_cells_and_nonmonetary_precision(self):
+        cases = (
+            ("332.6705", "332.67"), ("125.123456789123456789", "125.12"),
+            ("100.005", "100.01"), ("-100.005", "-100.01"),
+            ("1700", "1700"), ("0", "0"), ("1e-999", "0"),
+            (None, None), ("", None),
+        )
+        sources = [
+            {**example_row(), **dict.fromkeys(MONETARY_COLUMNS, value),
+             "Nb unités prévues": "1.12345678912345"}
+            for value, _ in cases
+        ]
+        snapshots = [source.copy() for source in sources]
+        with write_corrected_jdd(iter(sources), row_count=len(sources)) as output:
+            workbook = load_workbook(output)
+            sheet = workbook.active
+            for index, (_, expected) in enumerate(cases, 2):
+                for header in MONETARY_COLUMNS:
+                    cell = sheet.cell(index, HEADERS.index(header) + 1)
+                    self.assertEqual(cell.number_format, "0.00")
+                    if expected is None:
+                        self.assertIsNone(cell.value)
+                    else:
+                        self.assertEqual(Decimal(str(cell.value)), Decimal(expected))
+                        self.assertEqual(cell.data_type, "n")
+                self.assertEqual(sheet.cell(index, 25).value, 1.12345678912345)
+            workbook.close()
+        self.assertEqual(sources, snapshots)
+        with self.assertRaisesMessage(IncompleteJdd, "Précision"):
+            write_corrected_jdd(
+                [{**example_row(), "Nb unités prévues": "1.123456789123456789"}], row_count=1
+            )

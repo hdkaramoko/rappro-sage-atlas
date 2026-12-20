@@ -360,22 +360,27 @@ class IntercampaignTests(TestCase):
         self.assertTrue(old.reviews.get().decision["current"])
 
     def test_historical_details_are_hidden_outside_authorized_portfolio(self):
-        inventory = self.changed_atlas()
-        event = pending_event(inventory)
         secret = "CONFIDENTIEL-HORS-PORTEFEUILLE"
-        old_source = {**event.after["source"], "project_code": "PRIVATE"}
-        private = CampaignInventory.objects.create(
-            campaign_id=event.after["origin_campaign"],
-            business_key="PRIVATE::2026::1",
-            project_code="PRIVATE",
-            fiscal_year=2026,
-            source_id="1",
-            data=old_source,
-        )
-        event.after.update(source=old_source, origin_inventory=private.pk)
-        event.after["adjustment"]["comment"] = secret
-        event.after["link"] = {"allocations": [{"document": secret, "amount": "2000"}]}
-        event.save(update_fields=["after"])
+        create = CampaignAction.objects.create
+
+        def create_private_pending(**kwargs):
+            # Préparer la fixture avant le scellement, comme un nouvel événement.
+            if kwargs.get("kind") == "CARRY_PENDING":
+                after = kwargs["after"]
+                old_source = {**after["source"], "project_code": "PRIVATE"}
+                private = CampaignInventory.objects.create(
+                    campaign_id=after["origin_campaign"],
+                    business_key="PRIVATE::2026::1", project_code="PRIVATE",
+                    fiscal_year=2026, source_id="1", data=old_source,
+                )
+                after.update(source=old_source, origin_inventory=private.pk)
+                after["adjustment"]["comment"] = secret
+                after["link"] = {"allocations": [{"document": secret, "amount": "2000"}]}
+            return create(**kwargs)
+
+        with patch.object(CampaignAction.objects, "create", side_effect=create_private_pending):
+            inventory = self.changed_atlas()
+        event = pending_event(inventory)
         response = self.client.get(reverse("reconciliation:inventory-detail", args=[inventory.pk]))
         self.assertNotContains(response, secret)
         self.assertNotContains(response, "Reconduire explicitement la correction précédente")

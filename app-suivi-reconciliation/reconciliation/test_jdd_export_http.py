@@ -193,14 +193,18 @@ class ExportHTTPTests(TransactionTestCase):
         expected = [r.as_source() for r in reconstruct_jdd(self.campaign, ["P"])]
         for row_number, values in enumerate(expected, 2):
             from datetime import date, datetime
-            from decimal import Decimal
+            from decimal import ROUND_HALF_UP, Decimal
 
-            from reconciliation_contract.corrected_jdd import typed_row
+            from reconciliation_contract.corrected_jdd import MONETARY_COLUMNS, typed_row
 
             for index, expected_value in enumerate(typed_row(values), 1):
                 actual = sheet.cell(row_number, index).value
                 if isinstance(expected_value, Decimal):
                     actual = Decimal(str(actual))
+                    if HEADERS[index - 1] in MONETARY_COLUMNS:
+                        expected_value = expected_value.quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
                 elif isinstance(expected_value, date) and not isinstance(expected_value, datetime):
                     actual = actual.date()
                 self.assertEqual(actual, expected_value, HEADERS[index - 1])

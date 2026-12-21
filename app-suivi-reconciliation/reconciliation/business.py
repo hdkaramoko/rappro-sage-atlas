@@ -248,7 +248,7 @@ def manual_link_snapshot(link) -> dict | None:
             "entries": [a["ref"] for a in allocations], "allocations": allocations}
 
 
-def _finish(inventory, user, key, fingerprint, kind, before, keys):
+def _finish(inventory, user, key, fingerprint, kind, before, keys, *, workflow_request_hash=None):
     """Incrémente la révision métier, recalcule les anciennes/nouvelles cibles et audite.
 
     Appel interne atomique : retourne la ligne actualisée ; une erreur de calcul
@@ -260,6 +260,8 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     batch = _COLLECTIVE_CHANGES.get()
     if batch is not None:
         after = _snapshot(inventory)
+        if workflow_request_hash is not None:
+            after["workflow_request_hash"] = workflow_request_hash
         before = {**before, "financial_phase": "OPERATION_INITIAL"}
         after["financial_phase"] = "OPERATION_FINAL"
         after["business_state_phase"] = "AFTER_ACTION"
@@ -269,6 +271,8 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys):
     signatures = recalculate(inventory.campaign, keys | affected_keys(inventory))
     inventory.refresh_from_db(fields=["control_key"])
     after = {**_snapshot(inventory), "control_signatures": signatures, "actor_name": str(user) if user else "Automatique"}
+    if workflow_request_hash is not None:
+        after["workflow_request_hash"] = workflow_request_hash
     CampaignAction.objects.create(inventory=inventory, request_id=key, request_hash=fingerprint,
                                  kind=kind, before=before, after=after, actor=user)
     return inventory
@@ -503,7 +507,8 @@ def _assert_capacity(campaign, keys):
 
 @transaction.atomic
 def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_version: int,
-                           replace_existing: bool = False, request_id=None, amounts=None):
+                           replace_existing: bool = False, request_id=None, amounts=None,
+                           workflow_request_hash=None):
     """Confirme des parts de l'inventaire, indépendamment du moteur.
 
     Verrouille la campagne, vérifie droits/versions, unicité, montants EUR et
@@ -513,6 +518,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     recalcul et audit. Une répétition du même UUID est idempotente.
     Un incomplet compare explicitement la référence de revue ; aucune donnée source
     n'est complétée et tout écart hors tolérance exige une correction séparée.
+    workflow_request_hash est fourni par le service d'orchestration : il est
+    enregistré à la création de LINK, avant le scellement de sa preuve.
     """
     inventory = _locked_inventory(pk, user)
     ids = sorted(str(v) for v in entry_ids)
@@ -557,7 +564,8 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
         raise ValidationError("Cette écriture vient d'être affectée. Actualisez la page.") from exc
     _mirror_link(inventory, link, user)
     keys.update(e.control_key for e in entries)
-    result = _finish(inventory, user, key, fingerprint, "LINK", before, keys)
+    result = _finish(inventory, user, key, fingerprint, "LINK", before, keys,
+                     workflow_request_hash=workflow_request_hash)
     if _COLLECTIVE_CHANGES.get() is None:
         # Le recalcul peut libérer/recléer un groupe ODG. Les instances de la
         # sélection portent alors encore son ancienne clé : relire les cibles

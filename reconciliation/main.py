@@ -6,6 +6,7 @@ import os
 from tempfile import TemporaryDirectory
 from contextlib import ExitStack
 from pathlib import Path
+from reconciliation.performance import PerformanceRun, Phase, record_duration
 
 from reconciliation.loaders.atlas import load_atlas
 from reconciliation.loaders.common import LoaderError
@@ -52,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
                         default="total_sage_charges",
                         help="Montant individuel des Comptabilisé (défaut : total_sage_charges, confirmé métier)")
     parser.add_argument("--multiple-tolerance", default="0.01", help="Tolérance en euros du contrôle des multiples")
-    parser.add_argument("--year", type=int, help="Année Atlas et année de la date comptable SAGE (2000–2200)")
+    parser.add_argument("--year", type=int, help="Exercice de campagne : cascade Atlas et dates comptables SAGE (2000–2200)")
+    parser.add_argument("--annual-normalization-output", help="CSV technique des années Atlas normalisées (avec --year)")
     parser.add_argument("--campaign-scope", default="atlas-complet", help="Périmètre cumulatif stable de l'extraction")
     args = parser.parse_args(argv)
     if args.legacy_review_output:
@@ -68,9 +70,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--multiple-tolerance doit être un montant positif ou nul")
     if args.year is not None and not 2000 <= args.year <= 2200:
         parser.error("--year doit être compris entre 2000 et 2200")
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
+    if args.annual_normalization_output and args.year is None:
+        parser.error("--annual-normalization-output exige --year")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s - %(message)s")
     try:
-        with ExitStack() as stack:
+        with PerformanceRun(), ExitStack() as stack:
             return run(args, stack)
     except (LoaderError, TransformationError, ExportError, TraceError, OSError) as exc:
         logging.getLogger(__name__).error("Chargement interrompu : %s", exc)
@@ -91,17 +95,30 @@ def run(args, stack):
     matrix_projects = None
     if args.review_output:
         from reconciliation.matrix import read_matrix
-        matrix_projects = read_matrix(args.matrix_projects, sheet=args.matrix_sheet, column=args.matrix_column)
+        with Phase("Enrichissement Matrice", level=0):
+            matrix_projects = read_matrix(args.matrix_projects, sheet=args.matrix_sheet, column=args.matrix_column)
     frames = {}
     for name, loader, transform, path in (
         ("Atlas", load_atlas, transform_atlas, args.atlas),
         ("Sage", load_sage, transform_sage, args.sage),
     ):
         logging.info("Chargement de l'extraction %s", name)
-        frame = loader(path, year=args.year) if args.year is not None else loader(path)
+        options = {"year": args.year} if args.year is not None else {}
+        if name == "Atlas" and args.year is not None:
+            options["normalization_output"] = normalization_path(args)
+        with Phase(f"Chargement {name}", level=0):
+            frame = loader(path, **options)
+        if name == "Atlas":
+            # Le CSV est déjà publié : ne pas propager sa liste détaillée dans
+            # les groupes pandas. Tous les autres attrs et colonnes restent.
+            frame.attrs.pop("year_normalization_trace", None)
+            annual = frame.attrs.get("annual_selection_summary")
+            if annual:
+                record_duration("Sélection annuelle Atlas", annual["selection_seconds"], level=1)
         summary = frame.attrs["load_summary"]
         logging.info("Normalisation de l'extraction %s", name)
-        frame = transform(frame)
+        with Phase(f"Transformation {name}", total=len(frame), level=0):
+            frame = transform(frame)
         print(f"{name} :")
         if summary["valid_sheets"] is not None:
             print(f"- {summary['valid_sheets']} feuilles valides chargées")
@@ -116,16 +133,19 @@ def run(args, stack):
         frames[name] = frame
     if matrix_projects is not None:
         from reconciliation.matrix import report_matrix
-        report_matrix(matrix_projects, frames["Atlas"], frames["Sage"])
+        with Phase("Cadrage Matrice", level=0):
+            report_matrix(matrix_projects, frames["Atlas"], frames["Sage"])
     bap_history, bap_summary = None, None
     if args.bap_extract:
         from reconciliation.bap_history import history_context
-        bap_history, bap_summary = history_context(args.bap_extract, frames["Atlas"])
+        with Phase("Enrichissement historique BAP", level=0):
+            bap_history, bap_summary = history_context(args.bap_extract, frames["Atlas"])
         logging.info("Bilan historique BAP : %s", bap_summary)
     departments, department_summary, staging = None, None, None
     if args.atlas_projects:
         from reconciliation.departments import project_context
-        departments, department_summary = project_context(frames["Atlas"], frames["Sage"], args.atlas_projects, args.department_mapping)
+        with Phase("Enrichissement projets et départements", level=0):
+            departments, department_summary = project_context(frames["Atlas"], frames["Sage"], args.atlas_projects, args.department_mapping)
         logging.info("Bilan projets/départements : %s", department_summary)
         parent = Path(args.review_output).resolve().parent
         parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +154,8 @@ def run(args, stack):
     if trace_path and any(Path(trace_path).resolve() == Path(p).resolve() for p in (args.atlas, args.sage, args.output) if p):
         raise TraceError("Le journal ne doit pas remplacer une source ou le classeur de sortie")
     logging.info("Recherche des correspondances Atlas / SAGE")
-    result = match_reconciliations(frames["Atlas"], frames["Sage"], trace_path=trace_path, trace_mode=args.trace_mode)
+    with Phase("Rapprochement", level=0):
+        result = match_reconciliations(frames["Atlas"], frames["Sage"], trace_path=trace_path, trace_mode=args.trace_mode)
     if args.year is not None:
         result.attrs["population_summary"]["fiscal_year"] = args.year
     print("Rapprochement :")
@@ -146,6 +167,7 @@ def run(args, stack):
             raise ExportError("Le fichier de validation doit être distinct des sources et autres sorties")
         try:
             logging.info("Ecriture des propositions pour validation")
+            export_phase = Phase("Génération JSONL", level=0)
             from reconciliation.multiples import build_controls
             from reconciliation.config import SAGE_EXCLUDED_PREFIXES
             controls = build_controls(frames['Atlas'], frames['Sage'], result,
@@ -167,16 +189,20 @@ def run(args, stack):
                                            **({"Projets Atlas": args.atlas_projects, "Transcodification": args.department_mapping}
                                               if args.atlas_projects else {}),
                                            **({"Historique BAP": args.bap_extract} if args.bap_extract else {})})
+            export_phase.finish()
         except (ValueError, OSError) as exc:
             raise ExportError(str(exc)) from exc
         if not staging:
             print(f"Propositions pour validation : {path}")
     if args.output:
+        excel_phase = Phase("Classeur de rapprochement", level=0)
         path = export_reconciliation(frames["Atlas"], result, staging / Path(args.output).name if staging else args.output,
                                      source_paths={"Atlas": args.atlas, "Sage": args.sage})
         if not staging:
             print(f"Classeur de rapprochement : {path}")
+        excel_phase.finish()
     if staging:
+        annex_phase = Phase("Fichiers annexes et publication finale", level=0)
         from reconciliation.departments import project_exports
         inventories = project_exports(frames["Atlas"], frames["Sage"], departments, staging, Path(args.review_output).stem)
         sources = {Path(p).resolve() for p in (args.atlas, args.sage, args.atlas_projects, args.department_mapping)}
@@ -192,7 +218,19 @@ def run(args, stack):
             print(f"Classeur de rapprochement : {args.output}")
         os.replace(staging / Path(args.review_output).name, args.review_output)
         print(f"Propositions pour validation : {args.review_output}")
+        annex_phase.finish()
     return 0
+
+
+def normalization_path(args):
+    """Restitution technique à côté des exports, sans écrire près du JDD brut."""
+    if args.year is None:
+        return None
+    explicit = getattr(args, "annual_normalization_output", None)
+    if explicit:
+        return Path(explicit)
+    parent = Path(args.review_output or args.output or "data/outputs/result.xlsx").parent
+    return parent / f"atlas_normalisation_annee_{args.year}.csv"
 
 
 def validate_output_paths(args):
@@ -204,6 +242,8 @@ def validate_output_paths(args):
     sources = {Path(p).resolve() for p in (args.atlas, args.sage, args.atlas_projects, args.department_mapping, args.bap_extract, args.matrix_projects) if p}
     trace = args.trace or (str(Path(args.output).with_suffix(".tentatives.jsonl")) if args.output else None)
     outputs = [Path(p).resolve() for p in (args.output, args.review_output, trace) if p]
+    if normalization_path(args) is not None:
+        outputs.append(normalization_path(args).resolve())
     if args.atlas_projects:
         target = Path(args.review_output).resolve()
         outputs += [target.parent / f"{prefix}_{target.stem}.xlsx" for prefix in ("projets_jdd_atlas", "projets_sage_absents_jdd")]

@@ -71,6 +71,7 @@ def main():
     assert len(cron) == 1 and cron[0].startswith("*/15 * * * * ")
     assert "/bin/bash -l -c" in cron[0] and "purge_exports" in cron[0]
     assert "sh clevercloud/export-process.sh" in cron[0]
+    assert '${EQUINOXE_EXPORT_CRON_ENABLED:-1}' in cron[0]
     print("Clever Cloud: cron JSON valide, purge indépendante toutes les 15 minutes")
 
 

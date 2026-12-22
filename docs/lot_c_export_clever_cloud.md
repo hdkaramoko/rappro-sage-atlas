@@ -1,5 +1,9 @@
 # Procédure Clever Cloud — Export
 
+La [procédure de continuité](deploiement-clever-cloud.md) complète cette note
+pour la restauration Onyxia et fixe désormais la limite Clever Cloud à 500 Mo.
+Elle prévaut pour l'ordre de bascule et la préservation des bases existantes.
+
 Configuration préparée uniquement. Aucune application, offre, variable distante,
 ressource payante ou base distante n'a été modifiée. Les commandes d'écriture
 ci-dessous sont réservées à une mise à jour explicitement validée.
@@ -73,13 +77,13 @@ clever env set CC_WORKER_COMMAND_0 'uv run --frozen --no-dev python app-suivi-re
 clever env set CC_WORKER_COMMAND_1 'sh clevercloud/export-process.sh export_worker --poll-seconds 5'
 clever env set CC_WORKER_RESTART always
 clever env set CC_WORKER_RESTART_DELAY 5
-clever env set CC_PYTHON_UV_RUN_COMMAND 'uv run --frozen --no-dev gunicorn --chdir app-suivi-reconciliation config.wsgi:application --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 2 --worker-class gthread --no-control-socket --timeout 600 --graceful-timeout 60'
+clever env set CC_PYTHON_UV_RUN_COMMAND 'sh clevercloud/web-process.sh'
 clever env set EXPORT_STORAGE_BACKEND s3
 clever env set EXPORT_S3_BUCKET '<BUCKET_PRIVE_EXISTANT>'
 clever env set EXPORT_ROOT /tmp/equinoxe-export-results
 clever env set EXPORT_TEMP_ROOT /tmp/equinoxe-export-tmp
 clever env set EXPORT_MAX_ROWS 1048575
-clever env set EXPORT_MAX_BYTES 700000000
+clever env set EXPORT_MAX_BYTES 500000000
 clever env set EXPORT_MAX_SECONDS 3600
 clever env set EXPORT_TEMP_BYTES 16106127360
 clever env set EXPORT_STORAGE_BYTES 3221225472
@@ -161,8 +165,8 @@ Vérifier un petit export, l'annulation et le retéléchargement ; puis, après
 validation de la recette distante, **un seul export d'au moins 300 000 lignes**
 avec mesure de la génération et du téléchargement. Pas de série de volumes.
 
-Le proxy documente une limite de **180 secondes** par requête. À 700 Mo, il
-faut environ 31,1 Mbit/s utiles pour tenir ce délai ; un fichier de 300k lignes
+Le proxy documente une limite de **180 secondes** par requête. À 500 Mo, il
+faut environ 22,2 Mbit/s utiles pour tenir ce délai ; un fichier de 300k lignes
 mesuré autour de 44 Mo exige environ 2 Mbit/s. La génération asynchrone évite
 l'attente de fabrication, mais pas ce plafond de transfert. Vérifier le
 parcours réel depuis le poste utilisateur avant de déclarer la capacité validée.

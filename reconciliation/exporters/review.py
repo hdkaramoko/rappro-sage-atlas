@@ -253,6 +253,9 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             for values in result.itertuples(index=False, name=None):
                 record = dict(zip(result.columns, values))
                 rows = canonical.iloc[list(record["atlas_source_positions"])].to_dict("records")
+                from reconciliation_contract.projection_lengths import validate_projection_text
+                for row in rows:
+                    validate_projection_text(row, number=count + 1, context="Proposition")
                 for row in rows:
                     value = row.get("Date comptable")
                     if hasattr(value, "date") and str(value) != "NaT":

@@ -155,7 +155,30 @@ def _parse_new(values: dict, row_number: int) -> dict:
         except ValueError as exc:
             raise ImportValidationError(f"Ligne {row_number}, colonne {column} : {exc}") from exc
         data[field] = Decimal(value) if value is not None else None
+    validate_projection_lengths(data, row_number)
     return data
+
+
+def validate_projection_lengths(data, row_number):
+    """Contrôle aussi les alias construits, sans tronquer ni exposer leur contenu."""
+    projected = {**data, "reference": data["source_id"], "label": data.get("atlas_label", ""),
+                 "atlas_status_source": data.get("bap_status", ""),
+                 "business_key": build_business_key(data["project_code"], data["source_id"], data.get("fiscal_year"))}
+    for field in ReconciliationTransaction._meta.concrete_fields:
+        maximum = getattr(field, "max_length", None)
+        if maximum and field.name in projected:
+            observed = len(str(projected[field.name] or ""))
+            if observed > maximum:
+                raise ImportValidationError(
+                    f"Ligne {row_number}, champ {field.name} : longueur {observed}, maximum {maximum}; "
+                    f"identifiant={data['source_id'][:40]!r}."
+                )
+    project_maximum = Project._meta.get_field("code").max_length
+    if len(data["project_code"].upper()) > project_maximum:
+        raise ImportValidationError(
+            f"Ligne {row_number}, champ Project.code : longueur {len(data['project_code'].upper())}, "
+            f"maximum {project_maximum}; identifiant={data['source_id'][:40]!r}."
+        )
 
 
 def _parse_legacy(values: dict, row_number: int) -> dict:

@@ -1,0 +1,351 @@
+{
+  "source": "data\\outputs\\campagne_test_22122026_1.jsonl",
+  "size": 1915169713,
+  "sha256": "0a129b17aad5e69e7ef3af95471844fbeaadca0a32f6c8aa7d2360d1f7b4ba2c",
+  "lines": 1437521,
+  "counts": {
+    "campaign": 1,
+    "inventory": 421018,
+    "bap_history": 38889,
+    "sage_inventory": 606468,
+    "odg_plan": 985,
+    "proposal": 15881,
+    "control": 354278,
+    "footer": 1
+  },
+  "seconds": 24.65241199999582,
+  "fields": {
+    "Campaign.name": {
+      "limit": 200,
+      "maximum_observed": 31,
+      "occurrences": 1,
+      "exceedances": 0,
+      "examples": []
+    },
+    "Campaign.scope": {
+      "limit": 200,
+      "maximum_observed": 13,
+      "occurrences": 1,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignDepartment.project_code": {
+      "limit": 100,
+      "maximum_observed": 10,
+      "occurrences": 1585,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignDepartment.source": {
+      "limit": 255,
+      "maximum_observed": 55,
+      "occurrences": 1585,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignDepartment.consolidated": {
+      "limit": 255,
+      "maximum_observed": 11,
+      "occurrences": 1585,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignDepartment.pole": {
+      "limit": 255,
+      "maximum_observed": 35,
+      "occurrences": 1585,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignDepartment.pole_source": {
+      "limit": 255,
+      "maximum_observed": 89,
+      "occurrences": 1585,
+      "exceedances": 0,
+      "examples": []
+    },
+    "Project.code": {
+      "limit": 50,
+      "maximum_observed": 15,
+      "occurrences": 1045278,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignInventory.project_code": {
+      "limit": 100,
+      "maximum_observed": 10,
+      "occurrences": 438650,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignInventory.source_id": {
+      "limit": 120,
+      "maximum_observed": 7,
+      "occurrences": 438650,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignInventory.business_key": {
+      "limit": 255,
+      "maximum_observed": 25,
+      "occurrences": 438650,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.project_code": {
+      "limit": 100,
+      "maximum_observed": 10,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.bap_sage_number": {
+      "limit": 100,
+      "maximum_observed": 15,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.bap_created_at": {
+      "limit": 40,
+      "maximum_observed": 26,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.bap_created_by": {
+      "limit": 255,
+      "maximum_observed": 42,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.bap_modified_at": {
+      "limit": 40,
+      "maximum_observed": 26,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignBapHistory.bap_modified_by": {
+      "limit": 255,
+      "maximum_observed": 20,
+      "occurrences": 38889,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignSageEntry.project_code": {
+      "limit": 100,
+      "maximum_observed": 15,
+      "occurrences": 606468,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignSageEntry.document": {
+      "limit": 100,
+      "maximum_observed": 16,
+      "occurrences": 606468,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignSageEntry.record_id": {
+      "limit": 64,
+      "maximum_observed": 64,
+      "occurrences": 606468,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignSageEntry.control_key": {
+      "limit": 64,
+      "maximum_observed": 64,
+      "occurrences": 606468,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignOdgPlan.project_code": {
+      "limit": 100,
+      "maximum_observed": 10,
+      "occurrences": 985,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReviewGroup.key": {
+      "limit": 64,
+      "maximum_observed": 64,
+      "occurrences": 15881,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReviewGroup.rule": {
+      "limit": 40,
+      "maximum_observed": 21,
+      "occurrences": 15881,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReviewGroup.match_status": {
+      "limit": 30,
+      "maximum_observed": 9,
+      "occurrences": 15881,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.source_id": {
+      "limit": 120,
+      "maximum_observed": 7,
+      "occurrences": 35264,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.source_project_label": {
+      "limit": 255,
+      "maximum_observed": 30,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.activity": {
+      "limit": 255,
+      "maximum_observed": 134,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.budget_line_code": {
+      "limit": 255,
+      "maximum_observed": 313,
+      "occurrences": 17632,
+      "exceedances": 1,
+      "examples": [
+        {
+          "line": 1074669,
+          "project": "23SAN0C279",
+          "id": "1959959",
+          "length": 313,
+          "source": "Code ligne budgétaire",
+          "offset": 1322552725
+        }
+      ]
+    },
+    "ReconciliationTransaction.atlas_label": {
+      "limit": 500,
+      "maximum_observed": 42,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.atlas_expense_nature": {
+      "limit": 255,
+      "maximum_observed": 55,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.sage_third_party_code": {
+      "limit": 100,
+      "maximum_observed": 15,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.third_party_name": {
+      "limit": 255,
+      "maximum_observed": 110,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.sage_bap_number": {
+      "limit": 100,
+      "maximum_observed": 15,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.bap_status": {
+      "limit": 100,
+      "maximum_observed": 11,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.payment_location": {
+      "limit": 255,
+      "maximum_observed": 37,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.payment_method": {
+      "limit": 100,
+      "maximum_observed": 14,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.sage_document_number": {
+      "limit": 100,
+      "maximum_observed": 13,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.suggestion_bap_status": {
+      "limit": 100,
+      "maximum_observed": 0,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.suggestion_sage_document_number": {
+      "limit": 100,
+      "maximum_observed": 0,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.business_key": {
+      "limit": 255,
+      "maximum_observed": 25,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.label": {
+      "limit": 255,
+      "maximum_observed": 42,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.reference": {
+      "limit": 100,
+      "maximum_observed": 7,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "ReconciliationTransaction.atlas_status_source": {
+      "limit": 80,
+      "maximum_observed": 11,
+      "occurrences": 17632,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignGlobalControl.key": {
+      "limit": 64,
+      "maximum_observed": 64,
+      "occurrences": 354278,
+      "exceedances": 0,
+      "examples": []
+    },
+    "CampaignGlobalControl.project_code": {
+      "limit": 100,
+      "maximum_observed": 10,
+      "occurrences": 354278,
+      "exceedances": 0,
+      "examples": []
+    }
+  },
+  "scope": "Destinations varchar du flux et alias construits ; hors données historiques et schéma distant non accessibles"
+}

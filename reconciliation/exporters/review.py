@@ -7,6 +7,7 @@ import logging
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from reconciliation.performance import Phase
 from tempfile import NamedTemporaryFile
 
 from reconciliation.exporters.excel import canonical_atlas
@@ -62,6 +63,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     bap_history ajoute des contextes dédupliqués après l'inventaire Atlas en v3 ;
     le compteur final et l'empreinte couvrent ces enregistrements facultatifs.
     """
+    preparation = Phase("Préparation des index et projections JSONL")
     from reconciliation_contract.sage_inventory import CAPABILITY, exclusion_policy
     from reconciliation_contract.odg_plan import CAPABILITY as ODG_CAPABILITY
     from reconciliation_contract.odg import POLICY as ODG_POLICY
@@ -88,7 +90,8 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     validate_matrix({"schema_version": 3 if controls is not None else 2, **matrix_header})
     from reconciliation.piece_coherence import build_piece_checks
     from reconciliation_contract.piece_coherence import identifier
-    piece_checks = build_piece_checks(atlas, sage)
+    with Phase("Diagnostics de cohérence des pièces", level=2):
+        piece_checks = build_piece_checks(atlas, sage)
     from reconciliation import config
     piece_active = config.PIECE_COHERENCE["enabled"] and config.PIECE_COHERENCE["mode"] == "ACTIVE"
     if piece_active and controls is None:
@@ -103,19 +106,22 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
         FIELD as JDD_FIELD, RAW_COLUMN, manifest, complement, inventory_projection, validate_complement,
     )
     jdd_manifest = None
+    jdd_phase = Phase("Préparation des compléments JDD", total=len(atlas), level=2)
     if controls is not None and RAW_COLUMN in atlas:
         from reconciliation_contract.corrected_jdd import HEADERS
         available = set(HEADERS)
         previous_columns = None
-        for raw in atlas[RAW_COLUMN]:
+        for number, raw in enumerate(atlas[RAW_COLUMN], 1):
             columns = set(json.loads(raw))
             if previous_columns is not None and columns != previous_columns:
                 raise ValueError("Schémas JDD différents entre feuilles : disponibilité non univoque")
             previous_columns = columns
             available.intersection_update(columns)
+            jdd_phase.tick(number)
         jdd_manifest = manifest(available, conflicting_ids=max(
             atlas.attrs.get("jdd_identity_conflicts", 0),
             atlas.attrs.get("load_summary", {}).get("conflicting_ids", 0)))
+    jdd_phase.finish(len(atlas) if jdd_manifest is not None else 0)
     for column in ATLAS_CONTEXT:
         canonical[column] = [context_number(json_value(value)) for value in atlas[column]] if column in atlas else None
     if controls is not None:
@@ -133,14 +139,29 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
     from reconciliation.multiples import inventory_rows
     from reconciliation_contract import entry_from_sage, money
     from reconciliation_contract.matching_policy import MATCHING_TOLERANCES, RESIDUAL_RULES, rule_tolerance
-    fuzzy_atlas = list(inventory_rows(atlas)) if result["match_rule"].isin(STRUCTURED_RULES).any() else []
+    safety_phase = Phase("Index des autorisations structurées", level=2)
+    structured = result["match_rule"].isin(STRUCTURED_RULES).any()
+    if structured:
+        safety_atlas = Phase("Sources Atlas des autorisations", total=len(atlas), level=3)
+        fuzzy_atlas = list(safety_atlas.observe(inventory_rows(atlas)))
+        safety_atlas.finish(len(fuzzy_atlas))
+    else:
+        fuzzy_atlas = []
     for row, bap in zip(fuzzy_atlas, canonical["N° BAP (SAGE)"] if fuzzy_atlas else []):
         row["sage_bap_number"] = json_value(bap)
     precise_atlas = [{**row, "total_project_charges": json_value(amount)} for row, amount in
         zip(fuzzy_atlas, canonical["Total charges projet (€)"] if fuzzy_atlas else [])]
     fuzzy_rows = (json_value(dict(zip(sage.columns, values))) for values in sage.itertuples(index=False, name=None))
-    fuzzy_safety = FuzzySafety(fuzzy_atlas, ({**entry_from_sage(raw), "matching_reference": raw.get("Référence")}
-        for raw in fuzzy_rows), precise_atlas=precise_atlas) if fuzzy_atlas else None
+    if fuzzy_atlas:
+        safety_sage = Phase("Sources SAGE des autorisations", total=len(sage), level=3)
+        fuzzy_safety = FuzzySafety(fuzzy_atlas, safety_sage.observe(
+            {**entry_from_sage(raw), "matching_reference": raw.get("Référence")} for raw in fuzzy_rows),
+            precise_atlas=precise_atlas)
+        safety_sage.finish(len(sage))
+    else:
+        fuzzy_safety = None
+    safety_phase.finish()
+    preparation.finish()
     handle = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
     temporary = Path(handle.name)
     count = 0
@@ -175,6 +196,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                   "year": year,
                   "scope": scope, "generated_at": now,
                   "sources": {name: Path(path).name for name, path in (source_paths or {}).items()}})
+            atlas_phase = Phase("Écriture inventaire Atlas", total=len(canonical))
             if version == 3:
                 from reconciliation.multiples import INVENTORY, inventory_rows
                 context_rows = canonical[list(ATLAS_CONTEXT)].itertuples(index=False, name=None)
@@ -188,12 +210,16 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                                                       inventory_projection(raw), jdd_manifest)
                         validate_complement(extra[JDD_FIELD], inventory_projection(raw), jdd_manifest)
                     emit({"type": "inventory", "atlas": raw, **extra})
+                    atlas_phase.tick(position + 1)
             else:
                 columns = (*INVENTORY_COLUMNS, *ATLAS_CONTEXT)
-                for values in canonical[list(columns)].itertuples(index=False, name=None):
+                for position, values in enumerate(canonical[list(columns)].itertuples(index=False, name=None), 1):
                     emit({"type": "inventory", "atlas": dict(zip(columns, values))})
+                    atlas_phase.tick(position)
+            atlas_phase.finish(len(canonical))
             bap_count = 0
             if bap_history is not None:
+                history_phase = Phase("Écriture historiques BAP", unit="historiques")
                 seen_baps = set()
                 for history in bap_history:
                     validate_bap_history(history)
@@ -203,22 +229,33 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                     seen_baps.add(key)
                     emit({"type": "bap_history", "data": history})
                     bap_count += 1
+                    history_phase.tick(bap_count)
+                history_phase.finish(bap_count)
             sage_count = 0
             if include_sage_inventory:
+                sage_phase = Phase("Écriture inventaire SAGE", total=len(sage))
                 from reconciliation.sage_inventory import inventory_records
                 for data in inventory_records(sage, policy):
                     emit({"type": "sage_inventory", "data": data})
                     sage_count += 1
+                    sage_phase.tick(sage_count)
+                sage_phase.finish(sage_count)
             odg_count = 0
             if include_sage_inventory:
+                odg_phase = Phase("Plans ODG et préparation sur disque", unit="plans")
                 from reconciliation.odg_export import iter_plans
                 for plan in iter_plans(inventory_rows(atlas), inventory_records(sage, policy),
                                        enabled=amount_field == "total_sage_charges"):
                     emit({"type": "odg_plan", "data": plan})
                     odg_count += 1
+                odg_phase.finish(odg_count)
+            proposal_phase = Phase("Écriture propositions et preuves", total=len(result), unit="propositions")
             for values in result.itertuples(index=False, name=None):
                 record = dict(zip(result.columns, values))
                 rows = canonical.iloc[list(record["atlas_source_positions"])].to_dict("records")
+                from reconciliation_contract.projection_lengths import validate_projection_text
+                for row in rows:
+                    validate_projection_text(row, number=count + 1, context="Proposition")
                 for row in rows:
                     value = row.get("Date comptable")
                     if hasattr(value, "date") and str(value) != "NaT":
@@ -288,13 +325,21 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                     payload.pop("auto_validation", None)
                 emit(payload)
                 count += 1
+                proposal_phase.tick(count)
+            proposal_phase.finish(count)
             control_count = 0
             statuses = Counter()
             if controls is not None:
+                # L'itérateur est consommé ici : préparation et émissions sont
+                # incluses, pas seulement la création du générateur dans main.
+                control_phase = Phase("Construction et émission des contrôles multiples", unit="contrôles")
                 for control in controls:
                     emit({"type": "control", "data": control})
                     control_count += 1
                     statuses[control['status']] += 1
+                    control_phase.tick(control_count)
+                control_phase.finish(control_count)
+            publication = Phase("Finalisation et publication JSONL")
             emit({"complete": count, "inventory_count": len(canonical),
                   **({"bap_history_count": bap_count} if bap_history is not None else {}),
                   **({"sage_inventory_count": sage_count, "odg_plan_count": odg_count,
@@ -303,6 +348,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             if version == 3:
                 logging.info('Contrôles multiples : %s', dict(statuses))
         os.replace(temporary, target)
+        publication.finish()
     finally:
         if temporary.exists():
             temporary.unlink()

@@ -2,11 +2,13 @@
 
 import logging
 import json
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 
 from reconciliation import config
+from reconciliation.annual_selection import TRACE_COLUMNS, select_annual, write_normalization_csv
 from reconciliation.loaders.common import (
     LoaderError, record_summary, type_columns, validate_columns, validate_path,
 )
@@ -26,19 +28,25 @@ def validate_atlas_columns(columns: pd.Index) -> None:
         raise AtlasLoaderError(str(exc)) from exc
 
 
-def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
-    """Charge `path` XLSX, filtre `year` puis conserve le premier exemplaire de chaque Id.
+def load_atlas(path: str | Path, *, year: int | None = None,
+               normalization_output: str | Path | None = None) -> pd.DataFrame:
+    """Sélectionne par cascade, normalise Année puis conserve le premier Id.
 
     Retourne un DataFrame typé, ses compteurs de doublons/conflits et deux
     colonnes décimales sources privées pour les charges EUR de l'inventaire.
     Ces colonnes évitent un passage par float dans les calculs comptables sans
     changer les colonnes historiques du matching. Lève AtlasLoaderError si
-    fichier invalide, Id absent ou population annuelle vide. Lecture seule.
+    fichier invalide, Id absent ou population annuelle vide. Source en lecture
+    seule ; CSV technique facultatif via normalization_output.
     """
     try:
         source = validate_path(path, ".xlsx")
+        if normalization_output is not None and Path(normalization_output).resolve() == source.resolve():
+            raise AtlasLoaderError("Le CSV de normalisation ne doit pas remplacer le JDD source")
         frames = []
         source_rows = 0
+        selected_criteria, normalization_traces = [], []
+        selected_rows, undetermined, selection_seconds = 0, 0, 0.0
         with pd.ExcelFile(source, engine="openpyxl") as workbook:
             for sheet in workbook.sheet_names:
                 header = pd.read_excel(workbook, sheet_name=sheet, nrows=0)
@@ -52,7 +60,23 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
                     workbook, sheet_name=sheet, dtype=object, keep_default_na=False,
                     na_values=[""],
                 ).dropna(how="all")
-                # Avant coercition texte, arrondis et déduplication : uniquement
+                source_rows += len(frame)
+                if year is not None:
+                    if "Année" not in frame:
+                        raise AtlasLoaderError(f"Feuille '{sheet}' : colonne Année requise pour --year")
+                    frame, criteria, trace, selection = select_annual(frame, year, sheet=sheet)
+                    if not trace.empty:
+                        trace["_position"] = frame.index.get_indexer(trace.index) + selected_rows
+                        normalization_traces.append(trace)
+                    selected_criteria.append(criteria.reset_index(drop=True))
+                    selected_rows += len(frame)
+                    undetermined += selection["undetermined"]
+                    selection_seconds += selection["seconds"]
+                if frame.empty:
+                    continue
+                # Année est déjà normalisée : le complément descriptif et le
+                # canonique porteront donc le même exercice. Avant coercition,
+                # arrondis et déduplication : uniquement
                 # en mémoire ; le JSONL ne recevra que le complément B optimisé.
                 from reconciliation_contract.jdd_source import RAW_COLUMN, encode
                 from reconciliation_contract.corrected_jdd import HEADERS
@@ -77,15 +101,6 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
                               for values in frame[list(source_origins.values())].itertuples(index=False, name=None)]
                 frame = frame.astype("string")
                 frame[RAW_COLUMN] = raw_values
-                source_rows += len(frame)
-                if year is not None:
-                    if "Année" not in frame:
-                        raise AtlasLoaderError(f"Feuille '{sheet}' : colonne Année requise pour --year")
-                    years = pd.to_numeric(frame["Année"].str.replace(r"[ \u00a0\u202f]", "", regex=True), errors="coerce")
-                    invalid = int(years.isna().sum())
-                    if invalid:
-                        logger.warning("Atlas '%s' : %s années absentes/invalides exclues", sheet, invalid)
-                    frame = frame.loc[years.eq(year)].copy()
                 if not frame.empty:
                     frames.append(frame)
         if not frames:
@@ -135,6 +150,7 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
             result, config.ATLAS_TEXT_COLUMNS, config.ATLAS_DATE_COLUMNS,
             config.ATLAS_NUMERIC_COLUMNS, config.ATLAS_INTEGER_COLUMNS,
         )
+        kept_positions = result.index[~result.duplicated(subset=["Id"], keep="first")]
         result = result.drop_duplicates(subset=["Id"], keep="first", ignore_index=True)
         record_summary(result, "Atlas", rows_read, valid_sheets)
         result.attrs['jdd_identity_conflicts'] = jdd_conflicting_ids
@@ -144,6 +160,18 @@ def load_atlas(path: str | Path, *, year: int | None = None) -> pd.DataFrame:
             result.attrs["load_summary"].update(rows_read=source_rows,
                 rows_excluded_by_year=source_rows - rows_read, fiscal_year=year)
             logger.info("Atlas : %s lignes hors année %s exclues", source_rows - rows_read, year)
+            criteria = pd.concat(selected_criteria, ignore_index=True).loc[kept_positions]
+            trace = pd.concat(normalization_traces, ignore_index=True) if normalization_traces else pd.DataFrame(columns=(*TRACE_COLUMNS, "_position"))
+            trace = trace.loc[trace["_position"].isin(kept_positions)].drop(columns="_position").reset_index(drop=True)
+            summary = {"year": year, "retained": len(result), "by_criterion": dict(Counter(criteria)),
+                       "normalized": len(trace), "undetermined": undetermined,
+                       "selection_seconds": round(selection_seconds, 6)}
+            result.attrs["annual_selection_summary"] = summary
+            result.attrs["year_normalization_trace"] = trace.astype(object).where(trace.notna(), None).to_dict("records")
+            if normalization_output is not None:
+                write_normalization_csv(trace, normalization_output)
+                summary["normalization_csv"] = str(Path(normalization_output))
+            logger.info("Atlas sélection annuelle : %s", summary)
         return result
     except AtlasLoaderError:
         raise

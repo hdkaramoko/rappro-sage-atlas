@@ -145,6 +145,8 @@ class CampaignTests(TestCase):
         second = self.load(year=2025, inventory=[older], proposals=[other])
         self.assertIsNone(second.previous_id)
         self.assertEqual(second.inventory.count(), 1)
+        self.assertNotEqual(second.inventory.get().business_key, first.inventory.get().business_key)
+        self.assertNotEqual(second.reviews.get().decision.get("state"), "VALIDATED")
         current = self.load(year=2026)
         self.assertEqual(current.previous_id, first.pk)
         self.assertEqual(current.reviews.get().comparison, "CARRIED")

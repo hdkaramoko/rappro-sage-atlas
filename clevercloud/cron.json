@@ -1,3 +1,3 @@
 [
-  "*/15 * * * * /bin/bash -l -c 'cd $ROOT && sh clevercloud/export-process.sh purge_exports'"
+  "*/15 * * * * /bin/bash -l -c 'cd $ROOT && if [ \"${EQUINOXE_EXPORT_CRON_ENABLED:-1}\" = \"1\" ]; then sh clevercloud/export-process.sh purge_exports; fi'"
 ]

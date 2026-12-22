@@ -1,0 +1,144 @@
+{
+  "python": "3.12.0",
+  "pandas": "2.3.3",
+  "measurements": [
+    {
+      "groups": 25,
+      "trace_records": 0,
+      "seconds": 0.02124309999999241,
+      "business_result_equal": true
+    },
+    {
+      "groups": 25,
+      "trace_records": 20,
+      "seconds": 0.0377277999996295,
+      "business_result_equal": true
+    },
+    {
+      "groups": 25,
+      "trace_records": 1821,
+      "seconds": 1.9352536000005784,
+      "business_result_equal": true
+    },
+    {
+      "groups": 50,
+      "trace_records": 0,
+      "seconds": 0.01679560000047786,
+      "business_result_equal": true
+    },
+    {
+      "groups": 50,
+      "trace_records": 20,
+      "seconds": 0.05870320000030915,
+      "business_result_equal": true
+    },
+    {
+      "groups": 50,
+      "trace_records": 1821,
+      "seconds": 3.638596700000562,
+      "business_result_equal": true
+    },
+    {
+      "groups": 100,
+      "trace_records": 0,
+      "seconds": 0.026797099999384955,
+      "business_result_equal": true
+    },
+    {
+      "groups": 100,
+      "trace_records": 20,
+      "seconds": 0.10639280000032159,
+      "business_result_equal": true
+    },
+    {
+      "groups": 100,
+      "trace_records": 1821,
+      "seconds": 10.032323200000974,
+      "business_result_equal": true
+    }
+  ],
+  "bundles": [
+    {
+      "name": "campagne_test_22122026.jsonl",
+      "size_bytes": 1813443362,
+      "generated_at": "2026-12-22T00:51:18.147974+00:00",
+      "file_mtime_utc": "2026-12-22T00:59:51.065002+00:00",
+      "year": 2026,
+      "footer": {
+        "complete": 14808,
+        "inventory_count": 407159,
+        "bap_history_count": 40170,
+        "sage_inventory_count": 553756,
+        "odg_plan_count": 996,
+        "stream_sha256": "7fb2524438c9a7e365233c6a49e530d7e3490e2b8e9fecd558621ae89a199c3f",
+        "control_count": 341106,
+        "control_statuses": {
+          "BALANCED": 321038,
+          "UNKNOWN": 10058,
+          "SHORTFALL": 9938,
+          "EXCESS": 72
+        }
+      }
+    },
+    {
+      "name": "campagne_15122026.jsonl",
+      "size_bytes": 1807925503,
+      "generated_at": "2026-12-15T22:39:59.315705+00:00",
+      "file_mtime_utc": "2026-12-15T22:48:10.461626+00:00",
+      "year": 2026,
+      "footer": {
+        "complete": 14808,
+        "inventory_count": 405338,
+        "bap_history_count": 39098,
+        "sage_inventory_count": 553756,
+        "odg_plan_count": 996,
+        "stream_sha256": "fce036dff9dbd8fde0dccc67ea4a6e7813eb1d4c07182424e8bc3af6cd3b0a26",
+        "control_count": 340033,
+        "control_statuses": {
+          "BALANCED": 319962,
+          "UNKNOWN": 10058,
+          "SHORTFALL": 9943,
+          "EXCESS": 70
+        }
+      }
+    }
+  ],
+  "profile_deepcopy": [
+    {
+      "file": "generic.py",
+      "line": 6258,
+      "function": "__finalize__",
+      "primitive_calls": 88,
+      "calls": 88,
+      "self_seconds": 0.0034817000000000003,
+      "cumulative_seconds": 6.0765985
+    },
+    {
+      "file": "copy.py",
+      "line": 118,
+      "function": "deepcopy",
+      "primitive_calls": 74,
+      "calls": 3369368,
+      "self_seconds": 3.2242598,
+      "cumulative_seconds": 6.0716521000000006
+    }
+  ],
+  "microbenchmark_wall_seconds": 22.047440700000152,
+  "metadata_flow": {
+    "metadata_trace_lengths": {
+      "source": 1821,
+      "prepared": 1821,
+      "pending": 1821,
+      "aggregate": 0
+    },
+    "added_document_prefixes": {
+      "FAF": 1242,
+      "NDF": 553,
+      "TUF": 23,
+      "AVF": 1,
+      "ODG": 2
+    }
+  },
+  "revision": "0be6b69",
+  "method": "One unprofiled pass per synthetic combination; separate profiled ten-group call. No full real matching or Excel read."
+}

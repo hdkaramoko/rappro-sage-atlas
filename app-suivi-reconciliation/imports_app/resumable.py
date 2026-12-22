@@ -245,6 +245,13 @@ def _stage_batch(campaign, job, rows, state):
                 raise ValidationError("Schéma de proposition incompatible")
             keys.append(ImportIdentity(job=job, section="groups", key=identity(payload.get("key"))))
             for raw in payload.get("atlas", []):
+                # Ces colonnes et alias sont projetés seulement à la publication.
+                # Les vérifier dès le lot évite un staging complet voué à échouer.
+                from imports_app.services import _parse_new, ImportValidationError
+                try:
+                    _parse_new(raw, number)
+                except ImportValidationError as exc:
+                    raise ValidationError(str(exc)) from exc
                 data = normalize_inventory(raw, extended=metadata["schema_version"] == 3,
                                            ods_label_policy=metadata.get("ods_label_policy"))
                 keys.append(ImportIdentity(job=job, section="lines", key=identity(inventory_key(data))))

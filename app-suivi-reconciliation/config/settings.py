@@ -147,6 +147,9 @@ if all([db_host, db_name, db_user, db_password]):
             "PORT": db_port,
         }
     }
+    db_sslmode = get_db_env("SSLMODE")
+    if db_sslmode:
+        DATABASES["default"]["OPTIONS"] = {"sslmode": db_sslmode}
 else:
     if os.getenv("DJANGO_ENV", "development").lower() != "development":
         raise ImproperlyConfigured(
@@ -178,10 +181,19 @@ TIME_ZONE = "Europe/Paris"
 USE_I18N = True
 USE_TZ = True
 FORCE_SCRIPT_NAME = os.getenv("FORCE_SCRIPT_NAME", None)
-STATIC_URL = "/proxy/8000/static/"
+STATIC_URL = os.getenv("DJANGO_STATIC_URL", "/proxy/8000/static/")
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = Path(os.getenv("DJANGO_STATIC_ROOT", str(BASE_DIR / "staticfiles")))
+# Django récent utilise STORAGES ; activation explicite pour conserver les
+# paramètres historiques des déploiements qui ne définissent pas cette variable.
+if os.getenv("DJANGO_STATICFILES_STORAGE"):
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": os.environ["DJANGO_STATICFILES_STORAGE"]},
+    }
+SESSION_COOKIE_SECURE = os.getenv("DJANGO_SESSION_COOKIE_SECURE", "false").lower() == "true"
+CSRF_COOKIE_SECURE = os.getenv("DJANGO_CSRF_COOKIE_SECURE", "false").lower() == "true"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "login"

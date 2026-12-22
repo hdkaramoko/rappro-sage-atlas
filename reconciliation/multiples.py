@@ -1,6 +1,7 @@
 """Contrôles indépendants du préfiltre de matching, ciblés par clés Atlas utiles."""
 
 from collections import defaultdict
+from reconciliation.performance import Phase
 
 from reconciliation.matching.trace import json_value
 from reconciliation_contract import (
@@ -77,10 +78,13 @@ def build_controls(atlas, sage, result, *, amount_field="total_sage_charges", to
     Aucun accès SQL ni écriture de fichier ; mémoire proportionnelle aux clés utiles.
     Les nouvelles clés ODS assimilent NA et vide sans modifier les champs sources.
     """
+    preparation = Phase("Construction des index de contrôles multiples", level=2)
     identities, accounted, evidence = {}, defaultdict(list), defaultdict(list)
     from reconciliation_contract.sage_inventory import exclusion_policy
     exclusions = exclusion_policy([] if excluded_prefixes is None else excluded_prefixes)["prefixes"]
-    for row in inventory_rows(atlas):
+    atlas_phase = Phase("Sources Atlas des contrôles", total=len(atlas), level=3)
+    for number, row in enumerate(inventory_rows(atlas), 1):
+        atlas_phase.tick(number - 1)
         if row["bap_status"] not in ("Comptabilisé", "Envoyé SAGE"):
             continue
         identity = control_identity(row)
@@ -88,6 +92,7 @@ def build_controls(atlas, sage, result, *, amount_field="total_sage_charges", to
         identities[key] = identity
         if row["bap_status"] == "Comptabilisé":
             accounted[key].append(row)
+    atlas_phase.finish(len(atlas))
     candidates = {g["group_id"]: g for g in result.attrs["sage_candidates"]}
     positions = {
         p
@@ -100,13 +105,17 @@ def build_controls(atlas, sage, result, *, amount_field="total_sage_charges", to
         identity = control_identity(entry, sage=True)
         identities[digest(identity)] = identity
     uncertain_projects = set()
-    for raw in sage.itertuples(index=False, name=None):
+    sage_phase = Phase("Sources SAGE des contrôles", total=len(sage), level=3)
+    for number, raw in enumerate(sage.itertuples(index=False, name=None), 1):
         entry = entry_from_sage(json_value(dict(zip(sage.columns, raw))))
         if not entry["fiscal_year"] or not entry["document"]:
             uncertain_projects.add(entry["project_code"])
         key = digest(control_identity(entry, sage=True))
         if key in identities:
             evidence[key].append(entry)
+        sage_phase.tick(number)
+    sage_phase.finish(len(sage))
+    preparation.finish()
     summary = atlas.attrs.get("load_summary", {})
     for key, identity in sorted(identities.items()):
         reasons = []

@@ -2,6 +2,8 @@
 
 from dataclasses import asdict, fields
 import logging
+from time import perf_counter
+from reconciliation.performance import Phase, record_duration
 
 import pandas as pd
 
@@ -46,10 +48,13 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
     la cascade ; leurs preuves individuelles enrichissent le catalogue existant.
     """
     options = options or MatchingConfig()
+    projection = Phase("Projection Atlas", total=len(atlas_df))
     atlas = prepare_matching(atlas_df, "ATLAS")
+    projection.finish(len(atlas))
     selected = atlas.source_status.eq(ATLAS_STATUS_SENT_TO_SAGE).fillna(False)
     atlas = atlas.loc[selected]
     logger.info("%s lignes Atlas au statut %s", len(atlas), ATLAS_STATUS_SENT_TO_SAGE)
+    confirmation = Phase("Preuves directes Atlas", total=len(atlas))
     confirmed = confirmed_atlas_mask(atlas)
     results = [confirmed_result(row) for row in atlas.loc[confirmed].to_dict("records")]
     for result in results:
@@ -57,18 +62,33 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
         trace.skipped(result, {"PREUVE_ATLAS"}, "Preuve Atlas suffisante")
     logger.info("%s lignes validées directement depuis Atlas", len(results))
     pending = atlas.loc[~confirmed]
+    confirmation.finish(len(atlas))
     sage_groups = pd.DataFrame()
     sage_rows_retained, sage_groups_total = 0, 0
     extra_candidates = []
     if not pending.empty:
+        projection = Phase("Projection SAGE", total=len(sage_df))
+        prepared_sage = prepare_matching(sage_df, "SAGE")
+        projection.finish(len(prepared_sage))
+        restriction = Phase("Restriction SAGE", total=len(prepared_sage))
         scoped_sage, sage_groups_total = restrict_sage(
-            prepare_matching(sage_df, "SAGE"), pending, enabled=options.prefilter_sage,
+            prepared_sage, pending, enabled=options.prefilter_sage,
         )
+        del prepared_sage
+        restriction.finish(len(scoped_sage))
         sage_rows_retained = len(scoped_sage)
         logger.info("Périmètre Sage : %s lignes conservées sur %s", sage_rows_retained, len(sage_df))
-        sage_groups = aggregate(scoped_sage, "SAGE")
-        index = CandidateIndex(sage_groups)
-        for group in aggregate(pending, "ATLAS").to_dict("records"):
+        with Phase("Agrégation SAGE", total=len(scoped_sage)):
+            sage_groups = aggregate(scoped_sage, "SAGE")
+        with Phase("Index des candidats SAGE", total=len(sage_groups), unit="groupes"):
+            index = CandidateIndex(sage_groups)
+        aggregation = Phase("Agrégation Atlas", total=len(pending))
+        atlas_groups = aggregate(pending, "ATLAS").to_dict("records")
+        aggregation.finish(len(pending))
+        logger.info("Agrégation Atlas : %s groupes produits", len(atlas_groups))
+        cascade = Phase("Cascade principale", total=len(atlas_groups), unit="groupes")
+        exact_seconds = fuzzy_seconds = 0.0
+        for group_number, group in enumerate(atlas_groups, 1):
             result = base_result(group)
             executed = {"PREUVE_ATLAS"}
             trace.add(result, "PREUVE_ATLAS", "REJETE", "Preuve Atlas absente ou incomplète", atlas=group)
@@ -84,7 +104,9 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
                 trace.add(result, "FILTRE_MONTANT", "EXECUTE", "Montant complet et compatible avec la tolérance",
                           before=block_count, after=len(candidates), atlas=group)
                 executed.update(("FILTRE_STRUCTURE", "FILTRE_MONTANT", "MATCH_EXACT"))
+                started = perf_counter()
                 rule, chosen = exact_candidates(group, candidates)
+                exact_seconds += perf_counter() - started
                 trace.candidates(result, "MATCH_EXACT", group, candidates, chosen if rule == "MATCH_EXACT" else [])
                 if rule != "MATCH_EXACT":
                     executed.add("MATCH_AMOUNT")
@@ -93,7 +115,9 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
                 if rule is None and options.enable_fuzzy:
                     executed.add("FUZZY")
                     audit_scores = {} if trace.enabled else None
+                    started = perf_counter()
                     rule, chosen, scores = fuzzy_candidates(group, candidates, options, audit_scores=audit_scores)
+                    fuzzy_seconds += perf_counter() - started
                     trace.candidates(result, "FUZZY", group, candidates, chosen, audit_scores)
                 if rule is None and options.enable_without_label and candidates:
                     executed.add("MATCH_WITHOUT_LABEL")
@@ -109,12 +133,22 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
                 executed.update(("MATCH_BAP", "MATCH_INDIVIDUAL"))  # Journalisés par les recours différés.
             trace.skipped(result, executed, "Prérequis absent ou cascade déjà arrêtée")
             results.append(result)
-        resolve_shared_candidates(results)
+            cascade.tick(group_number)
+        cascade.finish(len(atlas_groups))
+        del atlas_groups
+        record_duration("Calcul cumulé Exact/Amount (cascade)", exact_seconds, level=2)
+        record_duration("Calcul cumulé Fuzzy (cascade)", fuzzy_seconds, level=2)
+        logger.info("Cascade principale : calculs cumulés Exact/Amount %.6f s, Fuzzy %.6f s (inclus)", exact_seconds, fuzzy_seconds)
+        with Phase("Candidats partagés, premier passage", total=len(results), unit="propositions"):
+            resolve_shared_candidates(results)
         if options.enable_residual:
             from reconciliation.matching.residual import final_matches
-            results, extra_candidates = final_matches(atlas_df, sage_df, results,
-                {group["group_id"]: group for group in sage_groups.to_dict("records")}, options, trace)
-            resolve_shared_candidates(results)
+            with Phase("Recours résiduels"):
+                results, extra_candidates = final_matches(atlas_df, sage_df, results,
+                    {group["group_id"]: group for group in sage_groups.to_dict("records")}, options, trace)
+            with Phase("Candidats partagés, second passage", total=len(results), unit="propositions"):
+                resolve_shared_candidates(results)
+    finalization = Phase("Finalisation des résultats", total=len(results), unit="propositions")
     for result in results:
         trace.add(result, "DECISION_FINALE", result.match_status, result.reason,
                   before=result.candidate_count, after=result.candidate_count)
@@ -140,4 +174,5 @@ def _match_reconciliations(atlas_df, sage_df, options, trace):
     output.attrs["trace_id"] = trace.trace_id
     for rule, count in output.attrs["matching_summary"].items():
         logger.info("%s résultats %s", count, rule)
+    finalization.finish(len(output))
     return output

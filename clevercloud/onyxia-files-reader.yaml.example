@@ -1,0 +1,39 @@
+# Préparation uniquement : appliquer une copie renseignée APRÈS arrêt du Deployment.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: equinoxe-files-reader
+  namespace: <namespace-onyxia>
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+  containers:
+    - name: reader
+      image: postgres:18
+      command: ["sleep", "86400"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+      volumeMounts:
+        - name: imports
+          mountPath: /imports
+          readOnly: true
+        - name: exports
+          mountPath: /exports
+          readOnly: true
+  volumes:
+    - name: imports
+      persistentVolumeClaim:
+        claimName: <pvc-imports>
+        readOnly: true
+    - name: exports
+      persistentVolumeClaim:
+        claimName: <pvc-exports>
+        readOnly: true

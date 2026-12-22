@@ -5,6 +5,7 @@ from collections import defaultdict, Counter
 from decimal import Decimal
 
 from reconciliation import config
+from reconciliation.performance import Phase
 from reconciliation.multiples import inventory_rows
 from reconciliation.matching.trace import json_value
 from reconciliation.matching.models import UNMATCHED, MATCH_BAP, MATCH_INDIVIDUAL
@@ -57,10 +58,16 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
     pending = {p for result in results if result.match_status == UNMATCHED for p in result.atlas_source_positions}
     if not pending:
         return results, []
+    preparation = Phase("Inventaires et réservations résiduels", level=2)
     for result in results:
         if result.match_status == UNMATCHED:
             trace.add(result, MATCH_BAP, "EXECUTE", "Contrôle du bloc BAP résiduel après les règles prioritaires")
-    atlas = list(inventory_rows(atlas_frame))
+    atlas_phase = Phase("Inventaire Atlas résiduel", total=len(atlas_frame), level=3)
+    atlas = []
+    for row in inventory_rows(atlas_frame):
+        atlas.append(row)
+        atlas_phase.tick(len(atlas))
+    atlas_phase.finish(len(atlas))
     for row, bap in zip(atlas, atlas_frame.get("N° BAP (SAGE)", [None] * len(atlas))):
         row["sage_bap_number"] = json_value(bap)
     amounts = atlas_frame.get("_total_project_decimal", atlas_frame.get("Total charges projet (€)", [None] * len(atlas)))
@@ -76,6 +83,7 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
             reserved[(row["project_code"], row.get("sage_document_number"), str(row.get("accounting_date") or "")[:10])].append(money(row.get("total_sage_charges")))
     by_block, source_entries, amounts_by_document = defaultdict(list), [], defaultdict(list)
     prefixes = set(config.SAGE_EXCLUDED_PREFIXES)
+    sage_phase = Phase("Inventaire SAGE résiduel", total=len(sage_frame), level=3)
     for position, values in enumerate(sage_frame.itertuples(index=False, name=None)):
         raw = json_value(dict(zip(sage_frame.columns, values)))
         entry = {**entry_from_sage(raw), "matching_reference": raw.get("Référence")}
@@ -83,6 +91,8 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
         source_entries.append((position, entry))
         if amount is not None:
             amounts_by_document[(entry["project_code"], entry["document"], entry["date"])].append(amount)
+        sage_phase.tick(position + 1)
+    sage_phase.finish(len(source_entries))
     uncertain_documents, reserved_amounts = set(), {}
     for document, claims in reserved.items():
         amounts = sorted(amounts_by_document.get(document, []))
@@ -113,6 +123,7 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
             left[key].append(position)
     additions, output, handled = [], [], set()
     tolerance = rule_tolerance(MATCH_BAP, MATCHING_TOLERANCES)
+    preparation.finish()
 
     def propose(positions, entries, rule, *, unique):
         """Ajoute une proposition traçable, jamais une réservation ou une décision métier.
@@ -135,7 +146,9 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
         additions.append(proof); output.append(result); handled.update(positions)
         trace.add(result, rule, "RETENU" if unique else "A_EXAMINER", result.reason, before=len(entries), after=len(entries))
 
-    for key, positions in left.items():
+    bap_phase = Phase("Recours BAP", total=len(left), unit="blocs", level=2)
+    for block_number, (key, positions) in enumerate(left.items(), 1):
+        bap_phase.tick(block_number - 1)
         entries = by_block.get(key, [])
         if not key[-1] or not entries:
             continue
@@ -162,6 +175,8 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
                 propose([position], matches, MATCH_BAP, unique=True)
         else:
             propose(positions, entries, MATCH_BAP, unique=False)
+    bap_phase.finish(len(left))
+    index_phase = Phase("Index du recours individuel", total=len(by_block), unit="blocs", level=2)
     indexes, by_prefix = {}, defaultdict(list)
     for key, entries in by_block.items():
         ordered = sorted(entries, key=lambda item: money(item[1]["amount"]))
@@ -171,6 +186,8 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
     for prefix, entries in by_prefix.items():
         ordered = sorted(entries, key=lambda item: money(item[1]["amount"]))
         prefix_indexes[prefix] = ([money(e["amount"]) for _, e in ordered], ordered)
+    index_phase.finish(len(by_block))
+    individual_phase = Phase("Recours individuel", total=len(left), unit="blocs", level=2)
     # Recherche individuelle résiduelle, seulement après la tentative BAP.
     reserved_positions = {p for c in additions for p in c["source_positions"]}
     for result in results:
@@ -178,7 +195,8 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
             remains = set(result.atlas_source_positions) - handled
             trace.add(result, MATCH_INDIVIDUAL, "EXECUTE" if remains else "NON_EXECUTE",
                       "Recherche des écritures individuelles restantes" if remains else "Proposition BAP déjà retenue")
-    for key, positions in left.items():
+    for block_number, (key, positions) in enumerate(left.items(), 1):
+        individual_phase.tick(block_number - 1)
         buckets = defaultdict(list)
         for position in positions:
             if position not in handled:
@@ -191,6 +209,8 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
                 # Tous les concurrents sont gardés dans les preuves ; aucun premier choix arbitraire.
                 propose(remaining_positions, matches, MATCH_INDIVIDUAL,
                         unique=len(remaining_positions) == len(matches) == 1 and bool(key[-1]))
+    individual_phase.finish(len(left))
+    completion = Phase("Assemblage des recours", total=len(results), unit="propositions", level=2)
     remaining = []
     for result in results:
         if result.match_status != UNMATCHED or not set(result.atlas_source_positions).intersection(handled):
@@ -200,4 +220,5 @@ def final_matches(atlas_frame, sage_frame, results, catalogue, options, trace):
                 if position not in handled:
                     remaining.append(base_result(dict(group_id=f"ATLAS_RESIDUAL:{position}", source_ids=(atlas[position]["source_id"],),
                         source_positions=(position,), row_count=1, amount=money(atlas[position]["total_project_charges"]))))
+    completion.finish(len(results))
     return remaining + output, additions

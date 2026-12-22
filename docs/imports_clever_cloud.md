@@ -1,5 +1,10 @@
 # Imports reprenables sur Clever Cloud
 
+Pour la mise à niveau complète et la restauration Onyxia, suivre désormais
+[la procédure de continuité](deploiement-clever-cloud.md), qui coordonne les
+deux workers, les fichiers et le rollback. Les sections ci-dessous décrivent
+aussi les étapes historiques de livraison des imports.
+
 Le paramètre web `SESSION_IDLE_TIMEOUT_SECONDS` vaut `1800` par défaut. Il peut
 être déclaré dans les variables Clever Cloud puis appliqué au redémarrage de
 toutes les instances web. Le stockage de session reste la base PostgreSQL partagée ;
@@ -164,7 +169,7 @@ Le projet racine et son `uv.lock` contiennent les dépendances Django/S3.
 Application web, `CC_PYTHON_UV_RUN_COMMAND` :
 
 ```sh
-uv run --frozen --no-dev gunicorn --chdir app-suivi-reconciliation config.wsgi:application --bind 0.0.0.0:${PORT:-8080}
+sh clevercloud/web-process.sh
 ```
 
 Worker permanent, `CC_WORKER_COMMAND` :

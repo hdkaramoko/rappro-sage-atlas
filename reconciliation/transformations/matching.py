@@ -15,6 +15,12 @@ def prepare_matching(df: pd.DataFrame, source: str) -> pd.DataFrame:
     required = ["project_code", "label", "reference", "accounting_document", "accounting_date"]
     if df.columns.has_duplicates or not set(required).issubset(df.columns):
         raise TransformationError("Matching : appeler les transformations sur un schéma sans doublons")
+    if "year_normalization_trace" in df.attrs:
+        # Enveloppe sans copie de données, avant toute projection susceptible
+        # de recopier les attrs. L'objet fourni par l'appelant reste intact.
+        working = pd.DataFrame(df, copy=False)
+        working.attrs = {key: value for key, value in df.attrs.items() if key != "year_normalization_trace"}
+        df = working
     result = df[required].copy().reset_index(drop=True)
     result["source_position"] = range(len(df))
     result["source_id"] = df["Id"].to_numpy() if source == "ATLAS" and "Id" in df else result.source_position

@@ -52,7 +52,8 @@ def main(argv: list[str] | None = None) -> int:
                         default="total_sage_charges",
                         help="Montant individuel des Comptabilisé (défaut : total_sage_charges, confirmé métier)")
     parser.add_argument("--multiple-tolerance", default="0.01", help="Tolérance en euros du contrôle des multiples")
-    parser.add_argument("--year", type=int, help="Année Atlas et année de la date comptable SAGE (2000–2200)")
+    parser.add_argument("--year", type=int, help="Exercice de campagne : cascade Atlas et dates comptables SAGE (2000–2200)")
+    parser.add_argument("--annual-normalization-output", help="CSV technique des années Atlas normalisées (avec --year)")
     parser.add_argument("--campaign-scope", default="atlas-complet", help="Périmètre cumulatif stable de l'extraction")
     args = parser.parse_args(argv)
     if args.legacy_review_output:
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--multiple-tolerance doit être un montant positif ou nul")
     if args.year is not None and not 2000 <= args.year <= 2200:
         parser.error("--year doit être compris entre 2000 et 2200")
+    if args.annual_normalization_output and args.year is None:
+        parser.error("--annual-normalization-output exige --year")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
     try:
         with ExitStack() as stack:
@@ -98,7 +101,10 @@ def run(args, stack):
         ("Sage", load_sage, transform_sage, args.sage),
     ):
         logging.info("Chargement de l'extraction %s", name)
-        frame = loader(path, year=args.year) if args.year is not None else loader(path)
+        options = {"year": args.year} if args.year is not None else {}
+        if name == "Atlas" and args.year is not None:
+            options["normalization_output"] = normalization_path(args)
+        frame = loader(path, **options)
         summary = frame.attrs["load_summary"]
         logging.info("Normalisation de l'extraction %s", name)
         frame = transform(frame)
@@ -195,6 +201,17 @@ def run(args, stack):
     return 0
 
 
+def normalization_path(args):
+    """Restitution technique à côté des exports, sans écrire près du JDD brut."""
+    if args.year is None:
+        return None
+    explicit = getattr(args, "annual_normalization_output", None)
+    if explicit:
+        return Path(explicit)
+    parent = Path(args.review_output or args.output or "data/outputs/result.xlsx").parent
+    return parent / f"atlas_normalisation_annee_{args.year}.csv"
+
+
 def validate_output_paths(args):
     """Refuse toute collision entre sources et sorties avant lecture/écriture.
 
@@ -204,6 +221,8 @@ def validate_output_paths(args):
     sources = {Path(p).resolve() for p in (args.atlas, args.sage, args.atlas_projects, args.department_mapping, args.bap_extract, args.matrix_projects) if p}
     trace = args.trace or (str(Path(args.output).with_suffix(".tentatives.jsonl")) if args.output else None)
     outputs = [Path(p).resolve() for p in (args.output, args.review_output, trace) if p]
+    if normalization_path(args) is not None:
+        outputs.append(normalization_path(args).resolve())
     if args.atlas_projects:
         target = Path(args.review_output).resolve()
         outputs += [target.parent / f"{prefix}_{target.stem}.xlsx" for prefix in ("projets_jdd_atlas", "projets_sage_absents_jdd")]

@@ -24,7 +24,34 @@ def global_controls_for(user):
     """
     return CampaignGlobalControl.objects.filter(campaign__published=True,
         project_code__in=projects_for(user).values("code")).select_related("campaign").annotate(
-            result=Coalesce("current_data", "data"), pending=F("has_pending"))
+            result=Coalesce("current_data", "data"), pending=F("has_pending"),
+            financial_state=Case(
+                When(accounting__data__generated_salary__0__isnull=False,
+                    then=Case(When(current_state__in=['INDETERMINE', 'EXCLU'], then=F('current_state')),
+                              When(accounting__state='CADRE', then=Value('EQUILIBRE')),
+                              default=Value('ECART'), output_field=CharField())),
+                default=F('current_state'), output_field=CharField()))
+
+
+def financial_result(control):
+    """Ajoute les contributions générées sans altérer la preuve source du matching."""
+    from decimal import Decimal
+    from reconciliation_contract import money
+    accounting = getattr(control, 'accounting', None)
+    generated = accounting.data.get('generated_salary', []) if accounting else []
+    if generated:
+        result = dict(control.result)
+        total = sum((money(row['amount']) for row in generated), Decimal(0))
+        result['generated_total'] = str(total)
+        if money(result.get('accounted_total')) is not None:
+            result['accounted_total'] = str(money(result['accounted_total']) + total)
+        if money(result.get('gap')) is not None:
+            gap = money(result['gap']) + total
+            result['gap'] = str(gap)
+            if result['state'] not in ('INDETERMINE', 'EXCLU'):
+                result['state'] = 'EQUILIBRE' if abs(gap) <= money(control.campaign.metadata.get('tolerance', '.01')) else 'ECART'
+        control.result = result
+    return control
 
 
 def with_piece_type(rows):
@@ -79,13 +106,13 @@ def control_workspace(request):
     legacy = {"ANOMALY": ["ECART", "INDETERMINE"], "RECONCILED": ["EQUILIBRE"], "EXCLUDED": ["EXCLU"]}
     chosen = selections(request.GET, "control_state", [key for key, _ in states] + list(legacy), ("ECART", "INDETERMINE"))
     if chosen:
-        condition = Q(current_state__in=[value for value in chosen if value not in legacy])
+        condition = Q(financial_state__in=[value for value in chosen if value not in legacy])
         if "ANOMALY" in chosen:
-            condition |= Q(current_state__in=["ECART", "INDETERMINE"]) | Q(has_pending=True)
+            condition |= Q(financial_state__in=["ECART", "INDETERMINE"]) | Q(has_pending=True)
         if "RECONCILED" in chosen:
-            condition |= Q(current_state="EQUILIBRE", has_pending=False)
+            condition |= Q(financial_state="EQUILIBRE", has_pending=False)
         if "EXCLUDED" in chosen:
-            condition |= Q(current_state="EXCLU", has_pending=False)
+            condition |= Q(financial_state="EXCLU", has_pending=False)
         rows = rows.filter(condition)
     chosen = list(dict.fromkeys(state for value in chosen for state in legacy.get(value, [value])))
     origins = [("atlas", "Atlas uniquement"), ("sage", "Sage uniquement"), ("both", "Présentes dans les deux")]
@@ -129,7 +156,7 @@ def control_workspace(request):
     rows = rows.order_by("project_code", "pk")
     page = Paginator(rows.values_list("pk", flat=True), 50).get_page(request.GET.get("page"))
     identifiers = list(page.object_list)
-    controls = {row.pk: row for row in with_piece_type(global_controls_for(request.user).filter(pk__in=identifiers))}
+    controls = {row.pk: financial_result(row) for row in with_piece_type(global_controls_for(request.user).filter(pk__in=identifiers)).select_related('accounting')}
     page.object_list = [controls[pk] for pk in identifiers if pk in controls]
     return render(request, "reconciliation/global_controls.html", {"active_view": "controls", "control_channel": "financial", "campaign": campaign,
         **organization_context, **column_context(request, column_states), "origin_shortcuts": shortcuts,
@@ -157,6 +184,7 @@ def global_control_detail(request, pk):
     Les défauts source sont détaillés sur la page Atlas bornée, avec lien de recherche.
     """
     control = get_object_or_404(with_piece_type(global_controls_for(request.user)).select_related("accounting"), pk=pk)
+    financial_result(control)
     if control.campaign.inventory_state != "FULL":
         from .reduced_views import unavailable
         return unavailable(control.campaign)
@@ -191,7 +219,16 @@ def global_control_detail(request, pk):
                                 for row in sage_page.object_list]
     else:
         sage_page = Paginator(legacy.data.get("entries", []) if legacy else [], 25).get_page(request.GET.get("sage_page"))
+    from .models import SalaryContribution
+    from .salary_actions import line_token
+    generated = list(SalaryContribution.objects.filter(campaign=control.campaign,
+        project_code=control.project_code, entry__control_key=control.key).select_related('line').order_by('pk'))
+    for contribution in generated:
+        contribution.token = line_token(contribution.line, control.campaign, contribution)
+    from .financial_views import generation_candidates
     return render(request, "reconciliation/global_control_detail.html", {"control": control, "page": page,
+        "generated_contributions": generated,
+        "can_generate": control.campaign.is_current and generation_candidates(control).exists(),
         **column_context(request, column_states),
         "legacy": legacy, "sage_page": sage_page,
         "sage_page_range": sage_page.paginator.get_elided_page_range(sage_page.number),

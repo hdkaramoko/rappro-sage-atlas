@@ -29,6 +29,13 @@ from .reexamination import pending_event, resolution_context
 
 
 class ReexaminationForm(BusinessActionForm):
+    treatment = forms.ChoiceField(
+        label="Comment souhaitez-vous traiter cette ligne ?", required=False,
+        choices=[("PREVIOUS", "Reprendre la validation précédente"),
+                 ("MODIFY", "Modifier le rapprochement"),
+                 ("NONE", "Laisser la ligne non rapprochée")],
+        widget=forms.RadioSelect,
+    )
     comment = forms.CharField(
         label="Justification de la résolution",
         max_length=2000,
@@ -60,7 +67,20 @@ class ReexaminationForm(BusinessActionForm):
     )
 
     def __init__(self, *args, inventory, pending, history_visible=True, **kwargs):
+        # Les champs masqués d'une autre action ne doivent ni bloquer ni altérer
+        # la décision choisie. Les anciens clients restent pris en charge.
+        if args and args[0] is not None and args[0].get("treatment") in ("PREVIOUS", "NONE"):
+            data = args[0].copy()
+            data["correction_action"], data["review_action"], data["amount"] = "SOURCE", "NONE", ""
+            args = (data, *args[1:])
+        elif args and args[0] is not None and args[0].get("correction_action") != "SET":
+            data = args[0].copy()
+            data["amount"] = ""
+            args = (data, *args[1:])
         super().__init__(*args, **kwargs)
+        self.inventory, self.pending = inventory, pending
+        self.previous_available = False
+        self.fields["replace_existing"].label = "Je confirme le remplacement de la décision actuelle."
         if inventory.data.get("bap_status") not in ("Envoyé SAGE", "Comptabilisé"):
             self.fields["correction_action"].choices = [("SOURCE", "Retenir la source courante")]
             self.fields["review_action"].choices = [("NONE", "Ne pas confirmer d'affectation Sage")]
@@ -81,6 +101,19 @@ class ReexaminationForm(BusinessActionForm):
 
     def clean(self):
         values = super().clean()
+        treatment = values.get("treatment")
+        if treatment == "PREVIOUS":
+            if not self.previous_available:
+                self.add_error("treatment", "La reprise est indisponible. Choisissez une autre action.")
+            values["review_action"] = "PREVIOUS"
+            values["correction_action"] = "KEEP" if self.pending.after.get("adjustment") else "SOURCE"
+        elif treatment == "NONE":
+            values["review_action"] = "NONE"
+            adjustment = getattr(self.inventory, "adjustment", None)
+            values["correction_action"] = "SET" if adjustment and adjustment.active else "SOURCE"
+            values["amount"] = business.retained_amount(self.inventory)
+        elif treatment == "MODIFY" and values.get("review_action") == "PREVIOUS":
+            self.add_error("review_action", "Choisissez une nouvelle sélection ou une correction sans rapprochement.")
         if values.get("correction_action") == "SET" and values.get("amount") is None:
             self.add_error("amount", "Renseignez le nouveau montant corrigé.")
         return values
@@ -200,6 +233,7 @@ def resolve_reexamination(
     review_action,
     amount=None,
     entry_ids=(),
+    amounts=None,
 ):
     inventory = business._locked_inventory(pk, user)
     if not comment.strip():
@@ -223,6 +257,8 @@ def resolve_reexamination(
             cls=DjangoJSONEncoder,
         )
     )
+    if amounts is not None:
+        payload["amounts"] = json.loads(json.dumps(amounts, cls=DjangoJSONEncoder))
     fingerprint = digest(payload)
     previous = CampaignAction.objects.filter(request_id=key).first()
     if previous:
@@ -317,7 +353,7 @@ def resolve_reexamination(
                 pk,
                 user,
                 entry_ids=plan[4] if plan else entry_ids,
-                amounts=plan[4] if plan else None,
+                amounts=plan[4] if plan else amounts,
                 comment=comment,
                 expected_version=inventory.business_version,
                 replace_existing=True,

@@ -1,0 +1,15 @@
+.reexamination { scroll-margin-top: 2rem; }
+.reexamination > h3, .reexamination form > section { margin-top: 1.5rem; }
+.reex-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; border: 0; padding: 1rem 0; margin: 1rem 0; }
+.reex-actions legend { font-weight: 700; font-size: 1.1rem; }
+.reex-action { display: grid; grid-template-columns: auto 1fr; gap: .6rem; padding: 1rem; border: 1px solid var(--border, #d6dfe8); border-radius: .75rem; cursor: pointer; align-content: start; }
+.reex-action input { width: auto; margin: .25rem 0; }
+.reex-action span, .reex-action small { grid-column: 2; }
+.reex-action:has(input:checked) { border-color: var(--primary, #246b76); background: #f0f7f7; }
+.reex-action:has(input:disabled) { background: #f5f6f7; color: #536171; cursor: default; }
+.reex-action:focus-within { outline: 2px solid var(--primary, #246b76); outline-offset: 3px; }
+.reex-comparison .reex-changed { background: #fff8e9; }
+.reex-comparison caption { text-align: left; padding-bottom: .6rem; }
+.reexamination [hidden] { display: none !important; }
+.reexamination .field textarea { max-width: 100%; }
+@media (max-width: 850px) { .reex-actions { grid-template-columns: 1fr; } }

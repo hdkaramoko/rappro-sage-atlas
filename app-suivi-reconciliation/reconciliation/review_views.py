@@ -368,7 +368,7 @@ def review_detail(request, pk):
                     return redirect(reverse("reconciliation:inventory-detail", args=[inventory.pk]) + "?" +
                                     urlencode({"return": return_url}) + "#search")
                 return redirect(request.get_full_path())
-    elif request.method == "POST" and actions["confirmed"] and not (
+    elif request.method == "POST" and line.state == "VALIDATED" and not (
             request.POST.get("action") == "VALIDATED" and request.POST.get("request_id") and inventory):
         form.add_error(None, "Utilisez Réviser le rapprochement pour modifier une validation existante.")
     elif request.method == "POST" and form.is_valid():
@@ -491,6 +491,9 @@ def review_detail(request, pk):
             "missing": missing,
             "gap": total - line.group.sage_total if line.group.sage_total is not None else None,
             "stale": bool(line.version and not is_current(line)),
+            "auto_control_invalidated": bool(line.validation_source == "AUTO" and campaign_snapshot
+                                             and campaign_snapshot.comparison == "CARRIED"
+                                             and campaign_snapshot.fingerprint == signature(line)),
             "campaign_snapshot": campaign_snapshot,
             "candidates": candidates,
             "events": list(history_rows(line.events.select_related("actor")[:50])),

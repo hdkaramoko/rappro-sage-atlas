@@ -67,16 +67,17 @@ def line_actions(line, inventory):
     Ne décide ni ne valide. Les droits proviennent de la vue portefeuille ; les
     écritures sont à nouveau protégées par les services transactionnels au POST.
     Correction proposée sur montant absent/incohérent ou correction déjà active.
+    Une ancienne validation, même obsolète, exige une révision avant toute saisie.
     """
     from .review import is_current
     confirmed = line.state == "VALIDATED" and is_current(line)
     writable = bool(line.campaign is None or line.campaign.is_current and line.campaign.published)
     usable = (line.group.match_status == "MATCHED" and
               (any(c.get("rows") for c in line.group.evidence) or line.group.rule == "MATCH_CONFIRMED_ATLAS"))
-    manual = bool(inventory and not confirmed and (not usable or line.state == "REJECTED"))
+    manual = bool(inventory and line.state != "VALIDATED" and (not usable or line.state == "REJECTED"))
     amount = line.transaction.total_project_charges
     anomaly = (amount is None or line.group.sage_total is not None and amount != line.group.sage_total
                or inventory and getattr(inventory, "adjustment", None) and inventory.adjustment.active)
     return {"confirmed": confirmed, "can_revise": writable and line.state == "VALIDATED",
-            "show_decision": writable and not confirmed,
+            "show_decision": writable and line.state != "VALIDATED",
             "show_search": writable and manual, "show_correction": writable and manual and bool(anomaly)}

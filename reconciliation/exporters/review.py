@@ -135,7 +135,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
             if origin in atlas:
                 canonical[column] = atlas[origin]
     candidates = {g["group_id"]: g for g in result.attrs["sage_candidates"]}
-    from reconciliation_contract.fuzzy_safety import STRUCTURED_RULES, FuzzySafety
+    from reconciliation_contract.fuzzy_safety import STRUCTURED_RULES, DISTINCT_ACCOUNTED_RULES, FuzzySafety
     from reconciliation.multiples import inventory_rows
     from reconciliation_contract import entry_from_sage, money
     from reconciliation_contract.matching_policy import MATCHING_TOLERANCES, RESIDUAL_RULES, rule_tolerance
@@ -303,7 +303,7 @@ def export_review_bundle(atlas, sage, result, output_path, *, campaign_name=None
                         check((precise_atlas if residual else fuzzy_atlas)[record["atlas_source_positions"][0]],
                               {**entry_from_sage(json_value(proofs[0])), "matching_reference": proofs[0].get("Référence")},
                               tolerance=rule_tolerance(record["match_rule"], MATCHING_TOLERANCES), precise=residual,
-                              **({"distinct_accounted": True} if record["match_rule"] == "MATCH_FUZZY_HIGH" else {}))
+                              **({"distinct_accounted": True} if record["match_rule"] in DISTINCT_ACCOUNTED_RULES else {}))
                     except ValueError:
                         metadata = None
                 if metadata and record["match_rule"] == "MATCH_EXACT" and len(rows) > 1:

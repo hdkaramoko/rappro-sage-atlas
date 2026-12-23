@@ -1,0 +1,10 @@
+﻿key,line_id,rule,before,after,state,current,validation_source
+23REX0C071::2026::1587622,4133,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+24EDI0C002::2026::1856914,2959,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+20GDH0C171::2026::1892991,6075,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,VALIDATED,False,AUTO
+22GOV0C192::2026::1993912,17744,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+22GOV0C192::2026::1993941,17766,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+25EDI0C089::2026::1915799,5806,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+23EDI0C190::2026::1969829,6459,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+25EDI0C089::2026::1969962,6217,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL
+24DDU0C011::2026::1975304,10734,MATCH_WITHOUT_LABEL,Correspondance non unique dans les deux sens,AUTHORIZED,DRAFT,False,MANUAL

@@ -5,6 +5,7 @@ from . import accounting_views, business_views, campaign_views, global_views, mu
 from .database_export import database_export
 from . import incomplete_views
 from . import salary_views
+from . import financial_views
 from . import export_views
 from . import export_async_views
 from .history_views import event_detail
@@ -28,6 +29,7 @@ urlpatterns = [
     path("cadrage/", accounting_views.accounting_list, name="accounting-list"),
     path("cadrage/projet/<int:pk>/", accounting_views.accounting_detail, name="accounting-detail"),
     path("validation/controles/<int:pk>/", global_views.global_control_detail, name="global-control-detail"),
+    path("validation/controles/<int:pk>/actions/", financial_views.control_actions, name="financial-actions"),
     path("campagnes/inventaire/<int:pk>/", business_views.inventory_detail, name="inventory-detail"),
     path("administration/export-json/", database_export, name="database-export"),
     path("campagnes/<int:pk>/multiples/", multiple_views.control_list, name="multiples"),

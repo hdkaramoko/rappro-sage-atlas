@@ -1,0 +1,10 @@
+{% load review_ui %}
+<form data-financial-form data-financial-title="{% if operation %}Générer des écritures Atlas{% else %}Confirmer le rapprochement{% endif %}">{% csrf_token %}
+{% if operation %}<input type="hidden" name="action" value="generate_confirm"><input type="hidden" name="preview" value="{{ operation.pk }}">
+{% for row in operation.selection %}<p>{{ row.document }} · {{ row.label }} · {{ row.amount|euros }}</p>{% endfor %}
+{% else %}<input type="hidden" name="action" value="match_confirm"><input type="hidden" name="token" value="{{ token }}">
+{% for plan in plans %}<p>Dépense Atlas {{ plan.id }} · montant retenu {{ plan.amount|euros }}</p><ul>{% for entry, amount in plan.parts %}<li>{{ entry.document }} · {{ entry.label }} · part rapprochée {{ amount|euros }}</li>{% endfor %}</ul>{% endfor %}
+{% endif %}
+<dl class="financial-totals"><div><dt>Total retenu</dt><dd>{{ total|euros }}</dd></div><div><dt>Écart prévisionnel</dt><dd>{{ gap|euros }}</dd></div></dl>
+<footer class="financial-dialog-actions"><button type="button" class="button ghost" data-close-financial>Annuler</button><button class="button" type="submit">{% if operation %}Confirmer la génération{% else %}Confirmer le rapprochement{% endif %}</button></footer>
+</form>

@@ -28,6 +28,11 @@ def entry_balances(inventory, entries):
     ).exclude(link__inventory=inventory):
         used[allocation.entry_id] += allocation.amount
     blocked = set()
+    # Une ligne créée dans Équinoxe consomme déjà sa référence SAGE.
+    # Son annulation doit précéder un nouveau rapprochement manuel.
+    from .models import GeneratedSalaryLine
+    blocked.update(GeneratedSalaryLine.objects.filter(active=True,
+        entry_ref__in=[e.entry_ref for e in entries]).values_list('entry_ref', flat=True))
     contributions = (
         ControlContribution.objects.filter(
             control__campaign=inventory.campaign,

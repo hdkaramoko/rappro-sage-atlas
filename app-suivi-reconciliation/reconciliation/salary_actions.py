@@ -36,7 +36,7 @@ def lock_current(campaign_id, *, require_complete=True):
 
 
 @transaction.atomic
-def preview(user, campaign, rows, *, individual=False, scope=None):
+def preview(user, campaign, rows, *, individual=False, scope=None, allow_review=False):
     serialize_sqlite()
     campaign = lock_current(campaign.pk)
     selected = list(rows.select_related('entry').order_by('pk'))
@@ -46,7 +46,7 @@ def preview(user, campaign, rows, *, individual=False, scope=None):
     if individual and len(selected) != 1:
         raise ValidationError('Un examen individuel porte sur une seule écriture.')
     for a in selected:
-        if a.state != 'READY' and not (individual and a.state == 'REVIEW'):
+        if a.state != 'READY' and not ((individual or allow_review) and a.state == 'REVIEW'):
             raise ValidationError('La sélection contient des écritures non générables.')
     refs = {a.entry.entry_ref for a in selected}
     if GeneratedSalaryLine.objects.filter(entry_ref__in=refs, active=True).exists():
@@ -55,7 +55,7 @@ def preview(user, campaign, rows, *, individual=False, scope=None):
                       amount=a.entry.data['entry']['amount'], project=a.project_code,
                       document=a.entry.document, label=a.entry.data['entry'].get('label', '')) for a in selected]
     return SalaryPreview.objects.create(campaign=campaign, actor=user, selection=selection,
-        scope={**(scope or {}), 'individual': individual,
+        scope={**(scope or {}), 'individual': individual, 'allow_review': allow_review,
                'total': str(sum((money(a['amount']) for a in selection), Decimal(0)))})
 
 
@@ -82,7 +82,13 @@ def confirm(user, preview_id):
     created, rejected = [], []
     from .accounting import refresh_project
     for project, selected in by_project.items():
-        refresh_assessments(campaign, project)
+        from .models import CampaignGlobalControl
+        financial = operation.scope.get('financial_control')
+        control = CampaignGlobalControl.objects.filter(pk=financial, campaign=campaign,
+            project_code=project).first() if financial else None
+        if financial and not control:
+            raise ValidationError('Le contrôle financier a changé. Actualisez la sélection.')
+        refresh_assessments(campaign, project, control_key=control.key if control else None)
         assessments = {a.pk: a for a in SalaryAssessment.objects.filter(pk__in=[r['id'] for r in selected], campaign=campaign).select_related('entry')}
         existing = set(GeneratedSalaryLine.objects.filter(active=True, entry_ref__in=[r['ref'] for r in selected]).values_list('entry_ref', flat=True))
         additions = []
@@ -92,7 +98,7 @@ def confirm(user, preview_id):
             if row['ref'] in existing:
                 rejected.append({'ref': row['ref'], 'reason': 'Une génération active existe déjà.'})
             elif (not a or a.fingerprint != row['fingerprint'] or a.entry.entry_ref != row['ref']
-                  or a.state not in (('READY', 'REVIEW') if operation.scope.get('individual') else ('READY',))):
+                  or a.state not in (('READY', 'REVIEW') if operation.scope.get('individual') or operation.scope.get('allow_review') else ('READY',))):
                 rejected.append({'ref': row['ref'], 'reason': 'Situation modifiée : actualisez et examinez les nouvelles preuves avant confirmation.'})
             else:
                 additions.append(GeneratedSalaryLine(entry_ref=row['ref'], project_code=project,

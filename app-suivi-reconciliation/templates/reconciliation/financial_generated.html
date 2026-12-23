@@ -1,0 +1,8 @@
+{% load review_ui %}
+{% if generated_contributions %}<h3>Écritures générées dans Équinoxe</h3>
+{% for contribution in generated_contributions %}
+<p>{{ contribution.line.source.entry.document }} · {{ contribution.amount|euros }} · {{ contribution.reason }}
+<small class="cell-sub">Créée le {{ contribution.line.created_at|date:'d/m/Y H:i' }} · <a href="{% url 'reconciliation:salary-detail' contribution.line_id %}?return={{ request.get_full_path|urlencode }}">Examiner l’écriture et son historique</a></small></p>
+{% if contribution.line.active and control.campaign.is_current %}
+<form data-financial-form>{% csrf_token %}<input type="hidden" name="action" value="delete_generated"><input type="hidden" name="line" value="{{ contribution.line_id }}"><input type="hidden" name="token" value="{{ contribution.token }}"><label><input type="checkbox" required> Confirmer l’annulation de cette génération</label><button type="submit" class="button">Annuler la génération</button></form>
+{% endif %}{% endfor %}{% endif %}

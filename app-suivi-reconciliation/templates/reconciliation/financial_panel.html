@@ -1,0 +1,43 @@
+{% load review_ui l10n %}
+{% if mode == 'generation' %}
+{% if documents|length > 1 %}<form data-generation-search><label>Pièce SAGE <select name="document">{% for choice in documents %}<option value="{{ choice }}"{% if choice == document %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select></label><button type="submit">Afficher la pièce</button></form>{% endif %}
+<form data-financial-form>{% csrf_token %}<input type="hidden" name="action" value="generate_preview">
+<p>Pièce {{ document }} : une écriture sera créée dans Équinoxe pour chaque ligne sélectionnée.</p>
+<label><input type="checkbox" data-select-all> Sélectionner toutes les lignes éligibles de cette pièce</label>
+<div class="table-scroll"><table class="work-table"><thead><tr><th>Sélection</th><th>Pièce / date</th><th>Tiers / BAP</th><th>Libellé / nature</th><th>Montant</th><th>Correspondances à vérifier</th></tr></thead><tbody>
+{% for row in generation_rows %}<tr><td><input type="checkbox" name="sage" value="{{ row.entry_id }}" data-generation-amount="{{ row.entry.amount|unlocalize }}" aria-label="Sélectionner {{ row.entry.document }} ligne {{ row.entry_id }}"></td><td>{{ row.entry.document }}<small class="cell-sub">{{ row.entry.data.entry.date|date_fr }}</small></td><td>{{ row.entry.data.entry.third_party|default:"—" }}<small class="cell-sub">{{ row.entry.data.attributes.Référence|default:"—" }}</small></td><td>{{ row.entry.data.entry.label }}<small class="cell-sub">{{ row.nature|default:"—" }}</small></td><td>{{ row.entry.amount|euros }}</td><td>{{ row.reason }}{% for candidate in row.evidence.candidates %}<small class="cell-sub"><a href="{% url 'reconciliation:inventory-detail' candidate.id %}" target="_blank" rel="noopener">Atlas {{ candidate.source_id }}</a> · {{ candidate.status }} · {{ candidate.amount|euros }} · {{ candidate.label }}</small>{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="6">Aucune ligne SAGE éligible. Les lignes déjà rapprochées, réservées ou générées sont exclues.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if has_review %}<label><input type="checkbox" name="review_checked" value="yes"> J’ai examiné les correspondances Atlas proposées et vérifié que les dépenses sélectionnées doivent être créées.</label>{% endif %}
+<div class="financial-totals" data-selection-summary aria-live="polite"><div><span>Total retenu</span><strong data-selection-total>0,00 €</strong></div><div><span>Écart prévisionnel</span><strong data-selection-gap>—</strong></div></div>{% if generation_rows and editable %}<footer class="financial-dialog-actions"><button class="button" type="submit">Préparer la génération</button></footer>{% endif %}
+</form>
+{% else %}
+<h3 id="financial-atlas-step">1. Sélectionner les dépenses Atlas</h3>
+<form class="filter-bar financial-search" data-financial-search>
+<div class="field financial-search-query"><label for="financial-search-query">Rechercher un BAP, un tiers ou un libellé</label><input id="financial-search-query" name="q" value="{{ search }}" type="search"></div>
+<div class="field financial-search-party"><label for="financial-search-party">Tiers</label><input id="financial-search-party" name="third_party" value="{{ third_party }}"></div>
+<div class="filter-actions"><button type="submit" class="button">Rechercher</button></div>
+</form>
+<form data-financial-form>{% csrf_token %}<input type="hidden" name="action" value="match_preview"><input type="hidden" name="request_id" value="{{ request_id }}">
+<section aria-labelledby="financial-atlas-step">
+<p class="financial-selection-count" data-atlas-selection-count role="status">0 dépense sélectionnée</p>
+<div class="table-scroll"><table class="work-table financial-atlas-table"><thead><tr><th scope="col">Sélection</th><th scope="col">BAP</th><th scope="col">Tiers</th><th scope="col">Libellé</th><th scope="col" class="numeric">Montant initial Atlas</th><th scope="col" class="numeric">Montant retenu</th></tr></thead><tbody>
+{% for row in page %}<tr><td><input type="checkbox" name="atlas" value="{{ row.pk }}" {% if row.linked or not editable %}disabled{% endif %} aria-label="Sélectionner {{ row.bap }}">{% if row.linked %}Déjà rapprochée{% endif %}</td><td>{{ row.bap }}</td><td>{{ row.data.sage_third_party_code|default:"—" }}</td><td>{{ row.data.atlas_label|default:row.data.sage_label }}</td><td class="numeric">{{ row.initial_amount|euros }}</td><td class="numeric"><input type="text" inputmode="decimal" name="amount_{{ row.pk }}" value="{{ row.retained|floatformat:2 }}" data-original-exact="{{ row.retained|unlocalize }}" aria-label="Montant retenu pour {{ row.bap }}" {% if row.linked or not editable %}disabled{% endif %}></td></tr>
+{% empty %}<tr><td colspan="6" class="empty-state">Aucune dépense Envoyé SAGE ne correspond aux critères. Modifiez la recherche ou le filtre Tiers.</td></tr>{% endfor %}
+</tbody></table></div>
+<div data-sent-pagination>{% include 'components/pagination.html' with page_parameter='sent_page' %}</div>
+</section>
+<section class="financial-step" aria-labelledby="financial-sage-step">
+<h3 id="financial-sage-step">2. Sélectionner les écritures SAGE à rapprocher</h3>
+<div class="table-scroll"><table class="work-table financial-sage-table"><thead><tr><th scope="col">Sélection</th><th scope="col">Numéro de pièce</th><th scope="col">Date comptable</th><th scope="col">Tiers</th><th scope="col">Libellé</th><th scope="col" class="numeric">Montant disponible</th></tr></thead><tbody>
+{% for entry in sage_entries %}<tr><td><input type="checkbox" name="sage" value="{{ entry.pk }}" data-sage-available="{{ entry.entry_available|unlocalize }}" aria-label="Sélectionner {{ entry.document }} ligne {{ entry.pk }}"></td><td>{{ entry.document }}</td><td>{{ entry.data.entry.date|date_fr }}</td><td>{{ entry.data.entry.third_party|default:'—' }}</td><td>{{ entry.data.entry.label|default:'—' }}</td><td class="numeric">{{ entry.entry_available|euros }}</td></tr>
+{% empty %}<tr><td colspan="6" class="empty-state">Aucune écriture SAGE éligible pour cette pièce.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+<section class="financial-step financial-justification"><label for="financial-comment">Justification du rapprochement et des montants retenus</label><textarea id="financial-comment" name="comment" required maxlength="2000" rows="2"></textarea></section>
+<section class="financial-step" aria-labelledby="financial-summary-title"><h3 id="financial-summary-title">Récapitulatif financier</h3>
+<div class="financial-totals financial-matching-totals" data-selection-summary aria-live="polite"><div><span>Montant SAGE sélectionné</span><strong data-selection-sage>0,00 €</strong></div><div><span>Total retenu Atlas</span><strong data-selection-total>0,00 €</strong></div><div data-gap-indicator><span>Écart prévisionnel de la pièce</span><strong data-selection-gap>—</strong><small data-gap-label></small></div></div>
+</section>
+{% if editable %}<footer class="financial-dialog-actions"><button class="button" type="submit">Préparer le rapprochement</button></footer>{% endif %}
+</form>
+{% endif %}

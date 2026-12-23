@@ -1,7 +1,7 @@
 ﻿{% extends 'base.html' %}{% load review_ui %}
 {% block content %}<div class="salary-focus">{% include 'components/control_channels.html' %}
-<a class="back-link" href="{{ return_url }}">← Lignes générées</a>
-<section class="card"><h1>Réaffectation générée</h1><dl>
+<a class="back-link" href="{{ return_url }}">← {% if financial_generated %}Retour aux contrôles financiers{% else %}Lignes générées{% endif %}</a>
+<section class="card"><h1>{% if financial_generated %}Écriture générée{% else %}Réaffectation générée{% endif %}</h1><dl>
 <dt>Origine de l’écriture</dt><dd>SAGE X3 · {{ line.source.entry.document }}</dd>
 <dt>Code projet</dt><dd>{{ line.project_code }}</dd>
 <dt>Tiers</dt><dd>{{ line.source.entry.third_party|default:'—' }}</dd>

@@ -4,7 +4,7 @@ from django.db import transaction
 from .history import historical_batch
 from reconciliation_contract.auto_validation import AUTO_VALIDATION_RULES
 from reconciliation_contract import compare, control_identity, digest, entry_from_sage
-from reconciliation_contract.fuzzy_safety import STRUCTURED_RULES, INDIVIDUAL_RULES, FuzzySafety
+from reconciliation_contract.fuzzy_safety import STRUCTURED_RULES, INDIVIDUAL_RULES, DISTINCT_ACCOUNTED_RULES, FuzzySafety
 from reconciliation_contract.matching_policy import RESIDUAL_RULES, precise_source, rule_tolerance
 from reconciliation_contract.ods_party import party_context
 from .models import ControlContribution, LineReview, ReviewEvent
@@ -86,7 +86,7 @@ def automatic_blockers(campaign):
                 source = precise_source(frozen.source, data.get("matching_source_amounts")) if residual else frozen.source
                 check(source, {**exact_entry(line), "matching_reference": proofs[0].get("Référence")},
                       tolerance=rule_tolerance(data.get("rule"), campaign.metadata.get("matching_tolerances")), precise=residual,
-                      **({"distinct_accounted": True} if data.get("rule") == "MATCH_FUZZY_HIGH" else {}))
+                      **({"distinct_accounted": True} if data.get("rule") in DISTINCT_ACCOUNTED_RULES else {}))
             except (ValueError, ValidationError) as exc:
                 blocked[line.pk] = str(exc)
         if (not exact or not data.get("auto_validation") or LOCAL_BUSINESS_REVIEW_REASON in frozen.reasons

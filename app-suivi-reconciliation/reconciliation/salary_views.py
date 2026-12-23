@@ -23,7 +23,7 @@ LABELS = {'READY': 'À générer', 'REVIEW': 'À vérifier', 'BLOCKED': 'Génér
 
 def visible_assessments(user, campaign):
     generated = GeneratedSalaryLine.objects.filter(active=True, entry_ref=OuterRef('entry__entry_ref'))
-    return SalaryAssessment.objects.filter(campaign=campaign, project_code__in=projects_for(user).values('code')).annotate(generated=Exists(generated))
+    return SalaryAssessment.objects.filter(campaign=campaign, entry__in=salary_entries(campaign), project_code__in=projects_for(user).values('code')).annotate(generated=Exists(generated))
 
 
 def confirmation_context(operation, *, page_number=1):
@@ -215,7 +215,7 @@ def preview_detail(request, pk):
 @require_http_methods(['GET', 'POST'])
 def generated_list(request):
     campaign = Campaign.objects.filter(is_current=True).first()
-    rows = GeneratedSalaryLine.objects.filter(active=True, project_code__in=projects_for(request.user).values('code'))
+    rows = GeneratedSalaryLine.objects.filter(active=True, source__entry__document__istartswith='ODS', project_code__in=projects_for(request.user).values('code'))
     candidates = visible_assessments(request.user, campaign).filter(Q(generated=True) | ~Q(state='COVERED'))
     from .organization_cascade import cascade_filters
     codes = sorted(set(rows.values_list('project_code', flat=True)) | set(candidates.values_list('project_code',flat=True)))
@@ -289,6 +289,7 @@ def generated_detail(request, pk):
     return_url = safe_return(request.GET.get('return', ''), reverse('reconciliation:salary-generated'))
     line = get_object_or_404(GeneratedSalaryLine.objects.select_related('actor', 'origin_campaign').filter(
         project_code__in=projects_for(request.user).values('code')), pk=pk)
+    financial_generated = not str(line.source.get('entry', {}).get('document', '')).strip().upper().startswith('ODS')
     campaign = Campaign.objects.filter(is_current=True).first()
     contribution = SalaryContribution.objects.filter(campaign=campaign, line=line).select_related('entry').first()
     if request.method == 'POST':
@@ -312,8 +313,9 @@ def generated_detail(request, pk):
             'EDIT':'Modification du montant', 'KEEP':'Montant confirmé', 'UPDATE':'Actualisation au montant SAGE'}.get(event.action, 'Décision enregistrée')
     assessment = SalaryAssessment.objects.filter(campaign=campaign, entry__entry_ref=line.entry_ref).first()
     return render(request, 'reconciliation/salary_detail.html', dict(line=line, contribution=contribution, return_url=return_url,
+        financial_generated=financial_generated,
         assessment=assessment, campaign=campaign, token=line_token(line, campaign, contribution) if campaign else '',
         source_amount_differs=line.amount != Decimal(str(line.source['entry']['amount'])),
         source_date=date.fromisoformat(line.source['entry']['date']) if line.source['entry'].get('date') else None,
         manual_amount=line.events.filter(action='EDIT').exists(),
-        page=page, control_channel='salary', page_range=page.paginator.get_elided_page_range(page.number)))
+        page=page, control_channel='financial' if financial_generated else 'salary', page_range=page.paginator.get_elided_page_range(page.number)))

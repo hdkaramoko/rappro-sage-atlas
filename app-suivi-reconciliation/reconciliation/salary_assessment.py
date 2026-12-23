@@ -2,11 +2,12 @@
 from collections import Counter, defaultdict
 from decimal import Decimal
 from django.db.models.functions import Trim, Upper
+from django.db.models import Max, Q
 from reconciliation_contract import digest, label, money, text
 from reconciliation_contract.sage_inventory import CAPABILITY
 from rapidfuzz import process, fuzz
 from .models import (CampaignInventory, CampaignSageEntry, ControlContribution,
-                     ManualAllocation, SalaryAssessment, SalaryContribution, GeneratedSalaryLine)
+                     ManualAllocation, SalaryAssessment, SalaryContribution, GeneratedSalaryLine, SalaryEvent)
 
 POLICY = 'salary-focus-v1'
 
@@ -21,9 +22,16 @@ def salary_entries(campaign, project=None):
     return rows.filter(project_code=project) if project is not None else rows
 
 
-def refresh_assessments(campaign, project):
+def refresh_assessments(campaign, project, *, persist=True, control_key=None):
     """L'appelant détient le verrou campagne. Lots SQL et index projet/période/tiers."""
-    entries = list(salary_entries(campaign, project))
+    # ODS garde son périmètre. Une pièce financière n'est évaluée qu'à la
+    # demande ou lorsqu'une génération active nécessite sa reprise.
+    scope = Q(pk__in=salary_entries(campaign, project).values('pk')) | Q(
+        entry_ref__in=GeneratedSalaryLine.objects.filter(project_code=project,
+            fiscal_year=campaign.fiscal_year, active=True).values('entry_ref'))
+    if control_key is not None:
+        scope |= Q(control_key=control_key)
+    entries = list(CampaignSageEntry.objects.filter(campaign=campaign, project_code=project).filter(scope))
     if not entries:
         return []
     controls, covered, linked = {}, set(), set()
@@ -124,8 +132,9 @@ def refresh_assessments(campaign, project):
         fingerprint = digest([state, reason, evidence])
         assessments.append(SalaryAssessment(entry=entry, campaign=campaign, project_code=project,
             state=state, reason=reason, evidence=evidence, fingerprint=fingerprint))
-    SalaryAssessment.objects.bulk_create(assessments, update_conflicts=True, unique_fields=['entry'],
-        update_fields=['state', 'reason', 'evidence', 'fingerprint'], batch_size=200)
+    if persist:
+        SalaryAssessment.objects.bulk_create(assessments, update_conflicts=True, unique_fields=['entry'],
+            update_fields=['state', 'reason', 'evidence', 'fingerprint'], batch_size=200)
     return assessments
 
 
@@ -138,7 +147,16 @@ def sync_contributions(campaign, project):
     for a in assessments:
         by_ref[a.entry.entry_ref].append(a)
     rows = []
-    for line in GeneratedSalaryLine.objects.filter(project_code=project, fiscal_year=campaign.fiscal_year, active=True):
+    lines = list(GeneratedSalaryLine.objects.filter(project_code=project, fiscal_year=campaign.fiscal_year, active=True))
+    financial_ids = [line.pk for line in lines if not text(line.source.get('entry', {}).get('document')).upper().startswith('ODS')]
+    latest = SalaryEvent.objects.filter(line_id__in=financial_ids,
+        action__in=['GENERATE', 'KEEP', 'UPDATE', 'EDIT']).values('line_id').annotate(last=Max('pk')).values('last')
+    confirmed = {event.line_id: event.data.get('evidence', {})
+                 for event in SalaryEvent.objects.filter(pk__in=latest)}
+    def candidate_identities(evidence):
+        return {digest([candidate.get(key) for key in ('source_id', 'status', 'document', 'amount')])
+                for candidate in evidence.get('candidates', [])}
+    for line in lines:
         options = by_ref.get(line.entry_ref, [])
         a = options[0] if len(options) == 1 else None
         included, state = bool(a and a.state in ('READY', 'REVIEW')), 'ACTIVE'
@@ -148,6 +166,9 @@ def sync_contributions(campaign, project):
         elif a.fingerprint != line.review_fingerprint and (a.state == 'REVIEW' or money(a.entry.data['entry'].get('amount')) != line.amount):
             state = 'REVIEW'
             reason = 'À vérifier : indices Atlas ou montant SAGE modifié ; dernière contribution confirmée conservée.'
+            if line.pk in financial_ids and candidate_identities(a.evidence) - candidate_identities(confirmed.get(line.pk, {})):
+                included, state = False, 'SUSPENDED'
+                reason = 'Nouvelle correspondance Atlas : génération suspendue pour éviter une double comptabilisation. Réexaminez la dépense.'
         rows.append(SalaryContribution(campaign=campaign, line=line, entry=a.entry if a else None,
             project_code=project, amount=line.amount, included=included, state=state, reason=reason,
             fingerprint=digest([a.fingerprint if a else None, line.version])))

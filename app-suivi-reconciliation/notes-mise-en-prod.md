@@ -1386,3 +1386,49 @@ Valider la fonctionnalité et la stabilité, puis promouvoir vers l'environnemen
 ---
 
 Base de cette procédure : installation Onyxia déjà validée en DEV, procédures du lot C et correctif de démarrage Linux. Les workflows GitHub, les manifests futurs, les images publiées et les configurations distantes n'ont pas été inspectés pour ce guide ; vérifier les conventions et préconditions à chaque livraison. Ce guide n'est pas un script automatique et aucune commande distante n'a été exécutée.
+
+
+## Mise à jour des branches de la dev à la prod depuis la base locale
+```
+ENV='preprod'
+git switch $ENV 
+git fetch
+git pull --ff-only origin $ENV
+git merge --no-ff dev
+```
+```
+git push origin $ENV
+```
+
+```
+ENV='main'
+git switch $ENV 
+git fetch
+git pull --ff-only origin $ENV
+git merge --no-ff preprod
+```
+
+```
+git push origin $ENV
+```
+
+## Mise à jour des branches de la dev à la prod depuis onyxia
+```
+ENV='dev'
+git switch $ENV 
+git fetch
+git pull --ff-only origin $ENV
+```
+```
+ENV='preprod'
+git switch $ENV 
+git fetch
+git pull --ff-only origin $ENV
+```
+
+```
+ENV='main'
+git switch $ENV 
+git fetch
+git pull --ff-only origin $ENV
+```

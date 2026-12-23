@@ -127,12 +127,16 @@ def test_accounted_competitor_requires_distinct_identified_entry(problem):
             guard.verify_bap_balance(a, s)
 
 
-def test_export_fuzzy_high_ignores_proven_distinct_accounted(tmp_path):
-    """L'export réel autorise Libellé proche malgré une comptabilisée distincte."""
+@pytest.mark.parametrize("label,rule", [
+    ("JANVIER DUPONT FACTURE CONSULTANT", "MATCH_FUZZY_HIGH"),
+    ("TRAVAUX INDEPENDANTS XYZ", "MATCH_WITHOUT_LABEL"),
+])
+def test_export_fuzzy_high_ignores_proven_distinct_accounted(tmp_path, label, rule):
+    """L'export réel autorise Libellé proche et Sans libellé sur preuves distinctes."""
     left = [atlas_row(**{"Année": 2026}), atlas_row(**{
         "Id": "C", "Année": 2026, "Statut BAP": "Comptabilisé", "N° BAP (SAGE)": "",
         "N° pièce SAGE": "OTHER", "Date comptable": "2026-01-31", "Total charges SAGE (€)": "1000"})]
-    right = [sage_row(**{"Libellé pièce": "JANVIER DUPONT FACTURE CONSULTANT", "Journal": "ACH",
+    right = [sage_row(**{"Libellé pièce": label, "Journal": "ACH",
                         "N° de ligne comptable": "1", "N° de ligne Analytique": "1"}),
              sage_row(**{"Numéro pièce": "OTHER", "Référence": "OTHER", "Journal": "ACH",
                          "N° de ligne comptable": "1", "N° de ligne Analytique": "1"})]
@@ -142,5 +146,29 @@ def test_export_fuzzy_high_ignores_proven_distinct_accounted(tmp_path):
                                controls=build_controls(a, s, result), include_sage_inventory=True)
     proposal = next(row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())
                     if row.get("type") == "proposal" and row["atlas"][0]["Id"] == "001")
-    assert proposal["rule"] == "MATCH_FUZZY_HIGH"
+    assert proposal["rule"] == rule
     assert proposal["auto_validation"]["state"] == "VALIDATED"
+
+
+@pytest.mark.parametrize("problem", [None, "missing_proof", "conflict", "wrong_proof_bap", "real_competitor"])
+def test_without_label_distinct_proof_and_conservative_bap(problem):
+    """Le BAP d'affichage ne dispense ni de preuve distincte ni d'unicité réelle."""
+    a, s = pair()
+    s = {**s, "document": "TARGET", "date": "2026-01-01"}
+    accounted = {**a, "source_id": "C", "sage_bap_number": "", "display_bap": "OTHER",
+        "bap_status": "Comptabilisé", "total_sage_charges": "100",
+        "sage_document_number": "OTHER", "accounting_date": "2026-02-01"}
+    other = {**s, "ref": "OTHER", "document": "OTHER", "date": "2026-02-01", "matching_reference": "OTHER"}
+    if problem == "conflict":
+        accounted["sage_bap_number"] = "CONTRADICTORY"
+    if problem == "wrong_proof_bap":
+        accounted["display_bap"] = "CONTRADICTORY"
+    left = [a, accounted]
+    if problem == "real_competitor":
+        left.append({**a, "source_id": "OTHER_SENT"})
+    guard = FuzzySafety(left, [s] if problem == "missing_proof" else [s, other])
+    if problem is None:
+        guard.verify(a, s, distinct_accounted=True)
+    else:
+        with pytest.raises(ValueError, match="non unique"):
+            guard.verify(a, s, distinct_accounted=True)

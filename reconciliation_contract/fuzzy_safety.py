@@ -9,6 +9,15 @@ from . import money, text
 FUZZY_RULES = frozenset({"MATCH_FUZZY_HIGH", "MATCH_FUZZY_REVIEW"})
 STRUCTURED_RULES = FUZZY_RULES | {"MATCH_WITHOUT_LABEL", "MATCH_BAP", "MATCH_INDIVIDUAL"}
 INDIVIDUAL_RULES = STRUCTURED_RULES | {"MATCH_EXACT"}
+# BAP utilise verify_bap_balance(), qui active déjà ce même contrôle.
+DISTINCT_ACCOUNTED_RULES = frozenset({"MATCH_FUZZY_HIGH", "MATCH_WITHOUT_LABEL"})
+
+
+def _safety_bap(row):
+    """Un BAP contradictoire reste inconnu ; aucun repli sur le champ d'affichage."""
+    canonical = text(row.get("sage_bap_number")).upper()
+    display = text(row.get("display_bap")).upper()
+    return "" if canonical and display and canonical != display else canonical
 
 
 class FuzzySafety:
@@ -53,6 +62,10 @@ class FuzzySafety:
         """
         if row.get("bap_status") != "Comptabilisé":
             return False
+        source_bap = text(row.get("sage_bap_number")).upper()
+        display_bap = text(row.get("display_bap")).upper()
+        if source_bap and display_bap and source_bap != display_bap:
+            return False
         document = text(row.get("sage_document_number")).upper()
         date = text(row.get("accounting_date"))
         amount = money(row.get("total_sage_charges"))
@@ -69,6 +82,11 @@ class FuzzySafety:
         if len(matches) != 1:
             return False
         candidate = matches[0]
+        # Le BAP affiché ne partitionne pas les concurrents. Il peut seulement
+        # contredire une preuve distincte, jamais remplacer cette preuve.
+        known_bap = source_bap or display_bap
+        if known_bap and known_bap != text(candidate.get("matching_reference")).upper():
+            return False
         return bool(candidate.get("identity_complete") and candidate.get("ref")
                     and self._references[candidate["ref"]] == 1
                     and candidate["ref"] != entry["ref"]
@@ -91,7 +109,7 @@ class FuzzySafety:
                 "total_sage_charges" if row.get("bap_status") == "Comptabilisé" else "total_project_charges"))
             key = (text(row.get("project_code")).upper(),
                    text(row.get("third_party") if sage else row.get("sage_third_party_code")).upper(),
-                   row.get("fiscal_year"), text(row.get("matching_reference") if sage else row.get("sage_bap_number")).upper())
+                   row.get("fiscal_year"), text(row.get("matching_reference")).upper() if sage else _safety_bap(row))
             if amount is not None and all(v not in (None, "") for v in key[:3]):
                 blocks[key].append((amount, row))
         result = {}
@@ -129,11 +147,11 @@ class FuzzySafety:
         Ni le score ni le libellé ne départagent les concurrents. Lecture pure.
         `precise` choisit les sources exactes pour les seuls recours ; `tolerance`
         est le seuil vérifié de la règle, pas celui du contrôle comptable.
-        `distinct_accounted` réserve aux libellés proches et au BAP l'exclusion prouvée
+        `distinct_accounted` réserve aux règles autorisées l'exclusion prouvée
         des comptabilisées ; les autres catégories gardent leur comportement.
         """
         key = (text(atlas.get("project_code")).upper(), text(atlas.get("sage_third_party_code")).upper(),
-               atlas.get("fiscal_year"), text(atlas.get("sage_bap_number")).upper())
+               atlas.get("fiscal_year"), _safety_bap(atlas))
         other = (entry.get("project_code"), entry.get("third_party"), entry.get("fiscal_year"),
                  text(entry.get("matching_reference")).upper())
         amount, total = money(atlas.get("total_project_charges")), money(entry.get("amount"))

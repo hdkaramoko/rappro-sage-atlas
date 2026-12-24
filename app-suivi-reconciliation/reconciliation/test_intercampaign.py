@@ -178,7 +178,7 @@ class IntercampaignTests(TestCase):
         inventory = self.changed_atlas()
         url = reverse("reconciliation:inventory-detail", args=[inventory.pk])
         response = self.client.get(url)
-        self.assertContains(response, "Confirmer la résolution")
+        self.assertContains(response, "Comment souhaitez-vous traiter cette ligne ?")
         queue = reverse("reconciliation:reviews") + "?state=REEXAMINE"
         self.assertEqual(self.client.get(queue).context["page"].paginator.count, 1)
         request = self.resolution(inventory)

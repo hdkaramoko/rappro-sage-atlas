@@ -11,6 +11,31 @@
   let busy = false;
   const euro = value => Number.isFinite(value) ? new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'}).format(value) : 'Indéterminé';
   const number = value => String(value).trim() ? Number(String(value).replace(/[\s\u202f\u00a0]/g, '').replace(',', '.')) : NaN;
+  function matchingSummary(dirty = true) {
+    const editor = dialog.querySelector('[data-matching-editor]');
+    if (!editor) return;
+    const used = new Map();
+    editor.querySelectorAll('[data-matching-plan]').forEach(plan => {
+      let total = 0;
+      plan.querySelectorAll('[data-matching-part]').forEach(part => {
+        const id = part.querySelector('select').value;
+        const amount = number(part.querySelector('input').value);
+        total += amount;
+        used.set(id, (used.get(id) || 0) + amount);
+      });
+      plan.querySelector('[data-matching-unallocated]').textContent = `Reste Atlas à affecter : ${euro(number(plan.dataset.retained) - total)}`;
+    });
+    editor.querySelectorAll('[data-matching-entry]').forEach(entry => {
+      const available = number(entry.dataset.available);
+      entry.querySelector('[data-matching-remaining]').textContent = euro(available - (used.get(entry.dataset.matchingEntry) || 0));
+    });
+    if (dirty) {
+      const form = editor.closest('form');
+      form.querySelector('[name="action"]').value = 'match_revise';
+      form.querySelector('[data-matching-submit]').textContent = 'Vérifier les affectations';
+      editor.querySelector('[data-matching-message]').textContent = 'Affectations modifiées : vérifiez le plan avant de confirmer.';
+    }
+  }
   async function response(url, options) {
     const res = await fetch(url, options);
     const type = res.headers.get('content-type') || '';
@@ -91,10 +116,12 @@
     }
   });
   root.addEventListener('input', event => {
+    if (event.target.closest('[data-matching-editor]')) matchingSummary();
     if (event.target.name?.startsWith('amount_')) event.target.dataset.edited = 'yes';
     summary();
   });
   root.addEventListener('change', event => {
+    if (event.target.closest('[data-matching-editor]')) matchingSummary();
     if (event.target.matches('[data-select-all]')) {
       event.target.closest('form').querySelectorAll('[data-generation-amount]').forEach(input => { input.checked = event.target.checked; });
     }
@@ -102,6 +129,17 @@
   });
   document.addEventListener('click', async event => {
     if (!root.contains(event.target) && !event.target.closest('[data-financial-generation-actions]')) return;
+    const add = event.target.closest('[data-add-matching]');
+    const remove = event.target.closest('[data-remove-matching]');
+    if (add) {
+      const plan = add.closest('[data-matching-plan]');
+      const part = dialog.querySelector('[data-matching-template]').content.cloneNode(true);
+      part.querySelector('select').name = `row_${plan.dataset.matchingPlan}_sage`;
+      part.querySelector('input').name = `row_${plan.dataset.matchingPlan}_amount`;
+      plan.querySelector('[data-matching-parts]').append(part);
+      matchingSummary(); return;
+    }
+    if (remove) { remove.closest('[data-matching-part]').remove(); matchingSummary(); return; }
     const close = event.target.closest('[data-close-financial]');
     if (close) { dialog.close(); return; }
     const generate = event.target.closest('[data-open-generation]');
@@ -149,6 +187,7 @@
       const value = await response(endpoint, {method: 'POST', body: data});
       if (typeof value === 'string') {
         dialog.querySelector('[data-dialog-content]').innerHTML = value;
+        matchingSummary(false);
         dialogTitle.textContent = dialog.querySelector('[data-financial-title]')?.dataset.financialTitle || 'Générer des écritures Atlas';
         if (!dialog.open) dialog.showModal();
         status.textContent = '';

@@ -1,10 +1,27 @@
-{% load review_ui %}
+{% load review_ui l10n %}
 <form data-financial-form data-financial-title="{% if operation %}Générer des écritures Atlas{% else %}Confirmer le rapprochement{% endif %}">{% csrf_token %}
 {% if operation %}<input type="hidden" name="action" value="generate_confirm"><input type="hidden" name="preview" value="{{ operation.pk }}">
 {% for row in operation.selection %}<p>{{ row.document }} · {{ row.label }} · {{ row.amount|euros }}</p>{% endfor %}
-{% else %}<input type="hidden" name="action" value="match_confirm"><input type="hidden" name="token" value="{{ token }}">
+{% else %}<input type="hidden" name="action" value="{% if matching_editable and not matching_verified %}match_revise{% else %}match_confirm{% endif %}"><input type="hidden" name="token" value="{{ token }}">
+{% if matching_editable %}
+<section data-matching-editor aria-label="Affectations Atlas et SAGE">
+<p data-matching-message role="status">{% if matching_verified %}Affectations vérifiées. Vous pouvez confirmer ce plan.{% else %}La répartition proposée est modifiable. Choisissez les écritures et les montants pour chaque dépense.{% endif %}</p>
+<div class="table-scroll"><table class="work-table"><caption>Écritures SAGE sélectionnées</caption><thead><tr><th>Écriture</th><th>Tiers / BAP</th><th>Libellé / nature</th><th>Montant SAGE</th><th>Disponible avant ce rapprochement</th><th>Solde après affectations</th></tr></thead><tbody>
+{% for entry in matching_entries %}<tr data-matching-entry="{{ entry.pk }}" data-available="{{ entry.available|unlocalize }}"><td>{{ entry.document }}<small class="cell-sub">{{ entry.data.entry.date|date_fr }} · ligne {{ entry.pk }}</small></td><td>{{ entry.data.entry.third_party|default:'—' }}<small class="cell-sub">{{ entry.data.attributes.Référence|default:'—' }}</small></td><td>{{ entry.data.entry.label }}<small class="cell-sub">{{ entry.nature|default:'—' }}</small></td><td>{{ entry.amount|euros }}</td><td>{{ entry.available|euros }}</td><td data-matching-remaining>{{ entry.remaining|euros }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% for plan in plans %}<fieldset class="financial-allocation-plan" data-matching-plan="{{ plan.id }}" data-retained="{{ plan.amount }}"><legend>Atlas {{ plan.source.source_id }} · {{ plan.source.data.atlas_label }} · montant retenu {{ plan.amount|euros }}</legend>
+<div data-matching-parts>{% for ref, amount in plan.editor_parts %}<div class="financial-allocation-part" data-matching-part>
+<label>Écriture SAGE<select name="row_{{ plan.id }}_sage">{% for entry in matching_entries %}<option value="{{ entry.pk }}" {% if entry.pk|stringformat:'s' == ref %}selected{% endif %}>{{ entry.document }} · {{ entry.data.entry.label }} · {{ entry.data.entry.third_party }} · BAP {{ entry.data.attributes.Référence|default:'—' }} · {{ entry.amount|euros }} · ligne {{ entry.pk }}</option>{% endfor %}</select></label>
+<label>Montant affecté (€)<input type="text" inputmode="decimal" name="row_{{ plan.id }}_amount" value="{{ amount }}" required></label><button type="button" class="button ghost" data-remove-matching>Retirer</button>
+</div>{% endfor %}</div>
+<button type="button" class="button ghost compact" data-add-matching>Ajouter une affectation</button><p data-matching-unallocated role="status">Reste Atlas à affecter : 0,00 €</p>
+</fieldset>{% endfor %}
+<template data-matching-template><div class="financial-allocation-part" data-matching-part><label>Écriture SAGE<select>{% for entry in matching_entries %}<option value="{{ entry.pk }}">{{ entry.document }} · {{ entry.data.entry.label }} · {{ entry.data.entry.third_party }} · BAP {{ entry.data.attributes.Référence|default:'—' }} · {{ entry.amount|euros }} · ligne {{ entry.pk }}</option>{% endfor %}</select></label><label>Montant affecté (€)<input type="text" inputmode="decimal" required></label><button type="button" class="button ghost" data-remove-matching>Retirer</button></div></template>
+</section>
+{% else %}
 {% for plan in plans %}<p>Dépense Atlas {{ plan.id }} · montant retenu {{ plan.amount|euros }}</p><ul>{% for entry, amount in plan.parts %}<li>{{ entry.document }} · {{ entry.label }} · part rapprochée {{ amount|euros }}</li>{% endfor %}</ul>{% endfor %}
 {% endif %}
+{% endif %}
 <dl class="financial-totals"><div><dt>Total retenu</dt><dd>{{ total|euros }}</dd></div><div><dt>Écart prévisionnel</dt><dd>{{ gap|euros }}</dd></div></dl>
-<footer class="financial-dialog-actions"><button type="button" class="button ghost" data-close-financial>Annuler</button><button class="button" type="submit">{% if operation %}Confirmer la génération{% else %}Confirmer le rapprochement{% endif %}</button></footer>
+<footer class="financial-dialog-actions"><button type="button" class="button ghost" data-close-financial>Annuler</button><button class="button" type="submit" {% if matching_editable %}data-matching-submit{% endif %}>{% if operation %}Confirmer la génération{% elif matching_editable and not matching_verified %}Vérifier les affectations{% else %}Confirmer le rapprochement{% endif %}</button></footer>
 </form>

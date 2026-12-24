@@ -150,7 +150,14 @@
 [data-financial-control] [data-gap-state="balanced"] { color: var(--ok); }
 [data-financial-control] [data-gap-state="residual"] { color: var(--warning); }
 [data-financial-control] [data-gap-label] { display: block; margin-top: .2rem; font-size: .8rem; }
+[data-financial-control] .financial-allocation-plan { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin: 1rem 0; min-width: 0; }
+[data-financial-control] .financial-allocation-plan legend { font-weight: 650; max-width: 100%; }
+[data-financial-control] .financial-allocation-part { display: grid; grid-template-columns: minmax(0, 1fr) 11rem auto; align-items: end; gap: .75rem; margin-bottom: .75rem; }
+[data-financial-control] .financial-allocation-part label { min-width: 0; }
+[data-financial-control] .financial-allocation-part input { width: 100%; }
+[data-financial-control] [data-matching-unallocated] { margin: .5rem 0 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
+  [data-financial-control] .financial-allocation-part { grid-template-columns: minmax(0, 1fr); }
   [data-financial-control] dialog { padding: 1rem; }
   [data-financial-control] .financial-totals { grid-template-columns: 1fr; gap: .75rem; }
   #sage-lines .financial-generation-actions { flex-wrap: wrap; }

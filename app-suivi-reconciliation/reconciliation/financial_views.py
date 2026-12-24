@@ -12,10 +12,17 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_http_methods
 from reconciliation_contract import money
 
-from .financial_actions import sent_rows, prepare_matching, confirm_matching
-from .global_views import global_controls_for, financial_result
+from .financial_actions import (
+    confirm_matching,
+    matching_claim,
+    posted_matching,
+    prepare_matching,
+    revise_matching,
+    sent_rows,
+)
+from .global_views import financial_result, global_controls_for
 from .models import GeneratedSalaryLine, SalaryAssessment, SalaryPreview
-from .salary_actions import preview, confirm, lock_current, serialize_sqlite, change_line
+from .salary_actions import change_line, confirm, lock_current, preview, serialize_sqlite
 from .salary_assessment import refresh_assessments
 
 
@@ -46,6 +53,30 @@ def generation_rows(control):
     return rows
 
 
+def matching_context(control, user, claim, token, *, verified=False):
+    """Les références de l'éditeur restent bornées à la sélection signée initiale."""
+    from .partial_allocation import entry_balances
+    entries = list(control.campaign.sage_inventory.filter(
+        control_key=control.key, pk__in=claim['entries']).order_by('pk'))
+    rows = {r.pk: r for r in sent_rows(control, user).filter(pk__in=[p['id'] for p in claim['plans']])}
+    balances = entry_balances(rows[claim['plans'][0]['id']], entries)
+    used = {str(e.pk): sum((money(p['allocations'].get(str(e.pk), '0'))
+        for p in claim['plans']), Decimal(0)) for e in entries}
+    for entry in entries:
+        entry.nature = entry.data.get('attributes', {}).get('Nature de dépenses', '')
+        entry.available = balances[entry.pk]
+        entry.remaining = entry.available - used[str(entry.pk)] if entry.available is not None else None
+    by_id = {str(e.pk): e for e in entries}
+    for plan in claim['plans']:
+        plan['source'] = rows[plan['id']]
+        plan['parts'] = [(by_id[pk].data['entry'], amount) for pk, amount in plan['allocations'].items()]
+        plan['editor_parts'] = list(plan['allocations'].items())
+    total = sum((money(p['amount']) for p in claim['plans']), Decimal(0))
+    return dict(control=control, plans=claim['plans'], token=token, total=total,
+        matching_entries=entries, matching_editable=len(entries) > 1, matching_verified=verified,
+        gap=money(control.result['gap']) + total if money(control.result.get('gap')) is not None else None)
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def control_actions(request, pk):
@@ -60,14 +91,19 @@ def control_actions(request, pk):
                 claim, token = prepare_matching(control, request.user, request.POST.getlist('atlas'),
                     {key[7:]: value for key, value in request.POST.items() if key.startswith('amount_')},
                     request.POST.getlist('sage'), request.POST.get('comment', ''), request.POST.get('request_id'))
-                entries = {str(e.pk): e for e in control.campaign.sage_inventory.filter(control_key=control.key)}
-                for plan in claim['plans']:
-                    plan['parts'] = [(entries[pk].data['entry'], amount) for pk, amount in plan['allocations'].items()]
-                total = sum((money(p['amount']) for p in claim['plans']), Decimal(0))
                 return render(request, 'reconciliation/financial_confirmation.html',
-                    dict(control=control, plans=claim['plans'], token=token, total=total,
-                         gap=money(control.result['gap']) + total if money(control.result.get('gap')) is not None else None))
+                    matching_context(control, request.user, claim, token))
+            if action == 'match_revise':
+                claim, token = revise_matching(control, request.user, request.POST.get('token', ''), request.POST)
+                return render(request, 'reconciliation/financial_confirmation.html',
+                    matching_context(control, request.user, claim, token, verified=True))
             if action == 'match_confirm':
+                if any(key.startswith('row_') for key in request.POST):
+                    claim = matching_claim(control, request.user, request.POST.get('token', ''))
+                    posted = posted_matching(claim, request.POST)
+                    if any({k: money(v) for k,v in posted[str(p['id'])].items()} !=
+                           {k: money(v) for k,v in p['allocations'].items()} for p in claim['plans']):
+                        raise ValidationError('Les affectations ont changé. Vérifiez le plan avant de confirmer.')
                 count = confirm_matching(control, request.user, request.POST.get('token', ''))
                 return JsonResponse({'success': f'{count} dépense(s) rapprochée(s).'})
             if action == 'generate_preview':
@@ -129,7 +165,7 @@ def control_actions(request, pk):
         if third_party:
             rows = rows.filter(data__sage_third_party_code__icontains=third_party)
         page = Paginator(rows.order_by('source_id', 'pk'), 25).get_page(request.GET.get('sent_page'))
-        from .business import source_amount, retained_amount
+        from .business import retained_amount, source_amount
         from .presentation import inventory_baps
         baps = inventory_baps(list(page), control.campaign)
         for row in page:

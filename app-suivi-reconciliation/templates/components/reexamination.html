@@ -1,31 +1,46 @@
 {% load review_ui %}
-<section class="card notice warning" id="reexamination">
-  <h2>À réexaminer</h2>
-  {% for reason in carry_pending.after.reasons %}<p>{{ reason }}</p>{% endfor %}
+<section class="card reexamination" id="reexamination" data-reexamination>
+  <h2>Réexamen du rapprochement</h2>
+  <p>{{ reex_ui.message }}</p>
   {% if reex_history_visible %}
-  <div class="table-scroll"><table class="work-table"><thead><tr><th>Information</th><th>Campagne précédente</th><th>Campagne courante</th></tr></thead><tbody>
-    <tr><th>Statut source</th><td>{{ carry_pending.after.source.bap_status|default:"—" }}</td><td>{{ inventory.data.bap_status }}</td></tr>
-    <tr><th>Charges projet source</th><td>{{ carry_pending.after.source.total_project_charges|euros }}</td><td>{{ inventory.data.total_project_charges|euros }}</td></tr>
-    <tr><th>Charges Sage dans Atlas</th><td>{{ carry_pending.after.source.total_sage_charges|euros }}</td><td>{{ inventory.data.total_sage_charges|euros }}</td></tr>
-    <tr><th>Correction Atlas</th><td>{{ carry_pending.after.adjustment.amount|euros }}</td><td>{{ retained|euros }}</td></tr>
-    <tr><th>Sage affecté</th><td>{{ carry_pending.after.decision.effective.amount|euros }}</td><td>{% if confirmed %}Confirmation actuelle{% else %}Non confirmé{% endif %}</td></tr>
+  <p class="muted">{{ reex_ui.source_message }}</p>
+  <h3>Comparaison des campagnes</h3>
+  <div class="table-scroll"><table class="work-table reex-comparison"><caption class="muted">Données sources et décisions de rapprochement</caption><thead><tr><th scope="col">Information</th><th scope="col">Campagne précédente</th><th scope="col">Campagne actuelle</th></tr></thead><tbody>
+    {% for row in reex_ui.rows %}<tr {% if row.changed %}class="reex-changed"{% endif %}><th scope="row">{{ row.label }}{% if row.changed %}<small class="cell-sub">Source modifiée</small>{% endif %}</th><td>{% if row.money %}{{ row.before|euros }}{% else %}{{ row.before|default:"—" }}{% endif %}</td><td>{% if row.money %}{{ row.after|euros }}{% else %}{{ row.after|default:"—" }}{% endif %}</td></tr>{% endfor %}
+    <tr {% if reex_ui.correction.changed %}class="reex-changed"{% endif %}><th scope="row">Correction Atlas{% if reex_ui.correction.changed %}<small class="cell-sub">Décision modifiée</small>{% endif %}</th><td>{% if reex_ui.correction.before != None %}{{ reex_ui.correction.before|euros }}{% else %}Aucune{% endif %}</td><td>{% if reex_ui.correction.after != None %}{{ reex_ui.correction.after|euros }}{% else %}Aucune{% endif %}</td></tr>
+    <tr><th scope="row">Montant Atlas retenu</th><td>{{ reex_ui.retained.before|euros }}</td><td>{{ reex_ui.retained.after|euros }}</td></tr>
+    <tr {% if reex_ui.sage_changed %}class="reex-changed"{% endif %}><th scope="row">Montant Sage rapproché{% if reex_ui.sage_changed %}<small class="cell-sub">Rapprochement modifié</small>{% endif %}</th><td>{{ reex_ui.sage_before|euros }}</td><td>{% if reex_ui.sage_after != None %}{{ reex_ui.sage_after|euros }}{% else %}Non confirmé{% endif %}</td></tr>
   </tbody></table></div>
-  <p>Décision précédente : {{ carry_pending.after.decision.actor|default:"—" }} · {{ carry_pending.after.decision.updated_at|bap_datetime_fr }}.</p>
-  <p>{{ carry_pending.after.adjustment.comment }} {{ carry_pending.after.decision.comment }}</p>
-  {% for entry in carry_pending.after.decision.manual_assignment %}<p>Écriture précédente : {{ entry.document }} · {{ entry.date|date_fr }} · {{ entry.amount|euros }}.</p>{% endfor %}
-  {% if carry_pending.after.archive_record %}
-  <a href="{% url 'reconciliation:migration-history' carry_pending.after.archive_record %}">Consulter l'historique autorisé</a>
-  {% else %}
-  <a href="{% url 'reconciliation:inventory-detail' carry_pending.after.origin_inventory %}">Consulter l'historique autorisé</a>
-  {% endif %}
-  {% else %}<p>Les détails historiques appartiennent à un périmètre auquel vous n'avez pas accès.</p>{% endif %}
+  <p class="muted">Le montant retenu peut être identique à la source sans constituer une correction financière.</p>
+  <p>Décision précédente : {{ reex_ui.actor }} · {% if reex_ui.validated_at %}{{ reex_ui.validated_at|date:"d/m/Y à H:i T" }}{% else %}Date non renseignée{% endif %}.</p>
+  {% if carry_pending.after.archive_record %}<a href="{% url 'reconciliation:migration-history' carry_pending.after.archive_record %}">Consulter la décision précédente</a>
+  {% else %}<a href="{% url 'reconciliation:inventory-detail' carry_pending.after.origin_inventory %}">Consulter la décision précédente</a>{% endif %}
+  {% else %}<p>Les détails historiques appartiennent à un périmètre auquel vous n’avez pas accès.</p>{% endif %}
   {% if not readonly %}
-  <form method="post" data-prevent-double-submit>{% csrf_token %}
-    {{ reexamination.as_p }}
-    <details><summary>Choisir une nouvelle sélection Sage</summary><p>Utilisez les filtres de recherche ci-dessous pour trouver les écritures actuelles, puis choisissez « Confirmer une nouvelle sélection Sage ».</p>
-    {% for entry in page %}<label class="field"><input type="checkbox" name="entries" value="{{ entry.pk }}" {% if entry.occupied %}disabled{% endif %} {% if entry.reex_selected %}checked{% endif %}>{{ entry.document }} · {{ entry.data.entry.date|date_fr }} · {{ entry.data.entry.label }} · {{ entry.data.entry.amount|euros }}</label>{% empty %}<p>Aucune écriture dans la recherche actuelle.</p>{% endfor %}</details>
-    <p>Une résolution sans affectation retire l'alerte et laisse le rapprochement non confirmé. Les choix sont contrôlés de nouveau à la confirmation.</p>
-    <button class="button" name="action" value="resolve_reexamination">Confirmer la résolution</button>
+  <form method="get" id="reex-search" action="{{ request.path }}#reexamination"><input type="hidden" name="return" value="{{ return_url }}"></form>
+  <form method="post" data-reex-form data-reex-source="{{ source_amount|stringformat:'s' }}" data-reex-previous="{{ carry_pending.after.adjustment.amount|default_if_none:'' }}" data-prevent-double-submit>{% csrf_token %}
+    {% for hidden in reexamination.hidden_fields %}{{ hidden }}{% endfor %}
+    {{ reexamination.non_field_errors }}{{ reexamination.treatment.errors }}
+    <fieldset class="reex-actions"><legend>Comment souhaitez-vous traiter cette ligne ?</legend>
+      <label class="reex-action"><input type="radio" name="treatment" value="PREVIOUS" {% if not reex_ui.previous.available %}disabled{% endif %} {% if reexamination.treatment.value == 'PREVIOUS' and reex_ui.previous.available %}checked{% endif %}><strong>Reprendre la validation précédente</strong><span>Conserver le rapprochement réalisé lors de la dernière campagne.</span>{% if not reex_ui.previous.available %}<small>{{ reex_ui.previous.message }}</small>{% endif %}</label>
+      <label class="reex-action"><input type="radio" name="treatment" value="MODIFY" {% if reexamination.treatment.value == 'MODIFY' or not reexamination.treatment.value or reexamination.treatment.value == 'PREVIOUS' and not reex_ui.previous.available %}checked{% endif %}><strong>Modifier le rapprochement</strong><span>Rechercher une autre écriture Sage ou corriger le montant Atlas.</span></label>
+      <label class="reex-action"><input type="radio" name="treatment" value="NONE" {% if reexamination.treatment.value == 'NONE' %}checked{% endif %}><strong>Laisser la ligne non rapprochée</strong><span>Terminer le réexamen sans confirmer de correspondance Sage.</span></label>
+    </fieldset>
+    {% if reex_ui.previous.available %}<section data-reex-panel="PREVIOUS"><h3>Validation à reprendre</h3><dl class="summary-grid"><div><dt>Montant Atlas retenu</dt><dd>{{ reex_ui.previous.retained|euros }}</dd></div><div><dt>Montant Sage à rapprocher</dt><dd>{{ reex_ui.previous.sage_total|euros }}</dd></div><div><dt>Écart</dt><dd>{{ reex_ui.previous.gap|signed_euros }}</dd></div></dl><ul>{% for entry in reex_ui.previous.entries %}<li>{{ entry.document }} · {{ entry.date|date_fr }} · {{ entry.label }} · {{ entry.amount|euros }}</li>{% endfor %}</ul></section>{% endif %}
+    <section data-reex-panel="MODIFY"><h3>Recherche et correction</h3>
+      <div class="field">{{ reexamination.correction_action.label_tag }}{{ reexamination.correction_action }}{{ reexamination.correction_action.errors }}</div>
+      <div class="field" data-reex-amount>{{ reexamination.amount.label_tag }}{{ reexamination.amount }}{{ reexamination.amount.errors }}</div>
+      <div class="field">{{ reexamination.review_action.label_tag }}{{ reexamination.review_action }}{{ reexamination.review_action.errors }}</div>
+      <div data-reex-selection><h4>Rechercher des écritures Sage</h4><div class="filter-bar">{{ search.as_p }}<button class="button ghost" form="reex-search" type="submit">Rechercher</button></div>
+        <p data-reex-search-status role="status"></p><div data-reex-results>{% include 'components/reexamination_candidates.html' %}</div><div data-reex-saved>{% for entry in reex_offpage %}<label class="field"><input type="checkbox" name="entries" value="{{ entry.pk }}" data-amount="{{ entry.reex_amount }}" data-document="{{ entry.document }}" checked>{{ entry.document }} (conservée hors de cette page)<input name="allocation_{{ entry.pk }}" value="{{ entry.reex_amount }}" inputmode="decimal" aria-label="Montant à rapprocher sur {{ entry.document }}"></label>{% endfor %}</div><p data-reex-total role="status"></p>
+      </div>
+      <p>Avec « Ne pas confirmer d’affectation Sage », vous pouvez enregistrer uniquement une correction. Le réexamen sera terminé sans rapprochement.</p>
+    </section>
+    <section data-reex-panel="NONE"><h3>Terminer sans rapprochement</h3><p>L’alerte de réexamen sera levée. La ligne restera non rapprochée et la décision sera historisée. Le montant Atlas actuellement retenu sera conservé.</p></section>
+    <div class="field">{{ reexamination.comment.label_tag }}{{ reexamination.comment }}{{ reexamination.comment.errors }}</div>
+    {% if reexamination.replace_existing.field.required %}<p>{{ reexamination.replace_existing }} {{ reexamination.replace_existing.label_tag }}{{ reexamination.replace_existing.errors }}</p>{% endif %}
+    <p class="muted">La confirmation enregistre votre décision et revérifie la disponibilité des écritures Sage.</p>
+    <button class="button" name="action" value="resolve_reexamination" data-reex-submit>Confirmer la modification</button>
   </form>
   {% endif %}
 </section>

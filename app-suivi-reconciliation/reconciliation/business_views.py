@@ -63,17 +63,34 @@ def inventory_detail(request, pk):
     reexamination = ReexaminationForm(request.POST if action == "resolve_reexamination" else None,
         inventory=inventory, pending=pending, history_visible=history_visible,
         initial={**initial, "pending_id": pending.pk, "correction_action": "KEEP" if
-                 pending.after.get("adjustment") else "SOURCE", "review_action": "NONE"},
+                 pending.after.get("adjustment") and history_visible else "SOURCE", "review_action": "NONE",
+                 "treatment": "MODIFY"},
         auto_id="reexamination_%s") if pending else None
+    reex_ui = {}
+    if pending:
+        from .reexamination_ui import presentation
+        from .review import is_current
+        reex_line = line_for(inventory)
+        reex_link = getattr(inventory, "inventory_match", None)
+        reex_confirmed = bool(reex_line and reex_line.state == "VALIDATED" and is_current(reex_line)
+            or not reex_line and reex_link and reex_link.active)
+        reex_ui = presentation(inventory, pending, request.user, reexamination,
+                               history_visible, reex_confirmed, reex_line)
+        reexamination.previous_available = reex_ui["previous"]["available"]
+        if reex_line and reex_line.state in ("VALIDATED", "REJECTED") or reex_link and reex_link.active:
+            reexamination.fields["replace_existing"].required = True
     if action == "resolve_reexamination" and reexamination and reexamination.is_valid():
         values = reexamination.cleaned_data
         try:
+            from .partial_allocation import posted_amounts
             resolve_reexamination(pk, request.user, version=values["version"], pending_id=values["pending_id"],
                 request_id=values["request_id"], comment=values["comment"],
                 correction_action=values["correction_action"], review_action=values["review_action"],
-                amount=values["amount"], entry_ids=request.POST.getlist("entries"))
+                amount=values["amount"], entry_ids=request.POST.getlist("entries"),
+                amounts=posted_amounts(request.POST) if values["review_action"] == "SELECT" else None)
         except ValidationError as exc:
-            reexamination.add_error(None, exc)
+            from .reexamination_ui import resolution_error
+            reexamination.add_error(None, resolution_error(exc))
         else:
             messages.success(request, "Réexamen résolu et historisé.")
             return redirect(request.get_full_path())
@@ -176,6 +193,9 @@ def inventory_detail(request, pk):
         except ValidationError:
             pass
     search = SageSearchForm(request.GET, auto_id="search_%s")
+    if pending:
+        for field in search.fields.values():
+            field.widget.attrs["form"] = "reex-search"
     page, search_error = None, ""
     if inventory.campaign.is_current and search.is_valid():
         try:
@@ -214,6 +234,17 @@ def inventory_detail(request, pk):
         page.object_list = entries
         from .assignment_display import attach_validated_assignments
         attach_validated_assignments(entries, inventory.campaign, request.user)
+    reex_offpage = []
+    if pending and request.method == "POST":
+        visible_ids = {str(entry.pk) for entry in page.object_list} if page else set()
+        selected_ids = [value for value in selected_entries if value.isdecimal() and value not in visible_ids]
+        if selected_ids:
+            try:
+                reex_offpage = list(search_sage(inventory, request.user).filter(pk__in=selected_ids))
+            except ValidationError:
+                pass
+        for entry in reex_offpage:
+            entry.reex_amount = request.POST.get(f"allocation_{entry.pk}", str(entry.amount))
     line = line_for(inventory)
     from .presentation import inventory_baps
     inventory.atlas_bap = inventory_baps([inventory], inventory.campaign)[inventory.pk]
@@ -259,6 +290,8 @@ def inventory_detail(request, pk):
                          ("correct" if request.GET.get("mode") == "correct" else "search"),
         "carry_pending": pending, "carry_event": inventory.business_events.filter(kind="CARRY").first(),
         "reexamination": reexamination, "reex_history_visible": history_visible,
+        "reex_ui": reex_ui,
+        "reex_offpage": reex_offpage,
         "allocations": link.allocations.filter(active=True).select_related("entry") if link else [],
         "odg_group": odg_group,
         "requires_replace": bool(odg_group or preview and preview.get("requires_odg_replace")
@@ -272,7 +305,7 @@ def inventory_detail(request, pk):
     from .inventory_navigation import navigation_context
     if confirmed:
         context.update(navigation_context(request, inventory, line))
-    if enhanced:
+    if enhanced and not pending:
         from .incomplete_workflow import tolerance_for
         from .incomplete_accounting import current_manual_link
         visible_ids = {str(entry.pk) for entry in page.object_list} if page else set()

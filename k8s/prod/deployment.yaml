@@ -110,7 +110,7 @@ spec:
             # PostgreSQL
             - &postgres-host
               name: POSTGRESQL_ADDON_HOST
-              value: "postgresql-cnpg-159299-rw"
+              value: "postgresql-cnpg-702227-rw"
 
             - &postgres-port
               name: POSTGRESQL_ADDON_PORT
@@ -120,21 +120,21 @@ spec:
               name: POSTGRESQL_ADDON_DB
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-159299-app
+                  name: postgresql-cnpg-702227-app
                   key: dbname
 
             - &postgres-user
               name: POSTGRESQL_ADDON_USER
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-159299-app
+                  name: postgresql-cnpg-702227-app
                   key: username
 
             - &postgres-password
               name: POSTGRESQL_ADDON_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-159299-app
+                  name: postgresql-cnpg-702227-app
                   key: password
 
         # Sidecar supervisé : même pod et même PVC RWO que Gunicorn.

@@ -32,21 +32,21 @@ spec:
             - name: DJANGO_DEBUG
               value: "False"
             - name: POSTGRESQL_ADDON_HOST
-              value: postgresql-cnpg-555845-rw
+              value: postgresql-cnpg-695556-rw
             - name: POSTGRESQL_ADDON_PORT
               value: "5432"
             - name: POSTGRESQL_ADDON_DB
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-555845-app
+                  name: postgresql-cnpg-695556-app
                   key: dbname
             - name: POSTGRESQL_ADDON_USER
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-555845-app
+                  name: postgresql-cnpg-695556-app
                   key: username
             - name: POSTGRESQL_ADDON_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: postgresql-cnpg-555845-app
+                  name: postgresql-cnpg-695556-app
                   key: password

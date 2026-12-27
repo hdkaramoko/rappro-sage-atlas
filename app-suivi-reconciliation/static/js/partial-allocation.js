@@ -23,6 +23,14 @@
     return `${negative && cents ? '-' : ''}${whole},${String(cents % 100n).padStart(2, '0')}`;
   };
   function initialize() {
+    const error = document.querySelector('[data-correction-error]:not([data-error-presented])');
+    if (error) {
+      error.dataset.errorPresented = '1';
+      requestAnimationFrame(() => {
+        error.focus({preventScroll: true});
+        error.scrollIntoView({block: 'center', behavior: 'instant'});
+      });
+    }
     for (const form of document.querySelectorAll('[data-partial-selection]:not([data-partial-ready])')) {
     form.dataset.partialReady = '1';
     const atlas = units(form.dataset.atlasAmount);
@@ -129,14 +137,15 @@
   });
   // Run after native anchor/scroll restoration, only on the successful GET.
   // Preview and rejected POST responses keep their summary focus and scroll.
-  const completed = document.querySelector('[data-validation-complete]');
+  const completed = document.querySelector('[data-validation-complete], [data-correction-complete]');
   if (completed) {
     const restoration = history.scrollRestoration;
     history.scrollRestoration = 'manual';
     window.addEventListener('pageshow', () => {
       requestAnimationFrame(() => {
         completed.focus({preventScroll: true});
-        completed.scrollIntoView({block: 'start', behavior: 'instant'});
+        if (completed.hasAttribute('data-correction-complete')) window.scrollTo({top: 0, behavior: 'instant'});
+        else completed.scrollIntoView({block: 'start', behavior: 'instant'});
         history.scrollRestoration = restoration;
       });
     }, {once: true});

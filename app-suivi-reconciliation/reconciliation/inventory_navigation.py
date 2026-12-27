@@ -12,6 +12,31 @@ from django.urls import resolve, reverse
 from .journey import safe_return
 
 
+def financial_navigation(return_url):
+    """Expose les deux niveaux de retour existants sans perdre leurs paramètres."""
+    result = {}
+    current = safe_return(return_url)
+    for _ in range(2):
+        target = resolve(urlsplit(current).path)
+        if target.url_name in ("accounting-list", "accounting-detail"):
+            result["accounting_return_url"] = current
+            break
+        if target.url_name != "global-control-detail":
+            break
+        result["control_return_url"] = current
+        nested = QueryDict(urlsplit(current).query).get("return", "")
+        current = safe_return(nested)
+    return result
+
+
+def correction_redirect(request, *, cancelled=False):
+    """PRG avec ancre explicite pour remplacer un ancien #correct ou #search."""
+    query = request.GET.copy()
+    query["outcome"] = "correction_cancelled" if cancelled else "corrected"
+    query.pop("entries", None)
+    return redirect(request.path + "?" + query.urlencode() + "#inventory-heading")
+
+
 def confirmed_redirect(request, inventory):
     from .business import line_for
     from .review_views import validation_redirect

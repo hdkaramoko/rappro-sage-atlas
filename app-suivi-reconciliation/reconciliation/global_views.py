@@ -198,11 +198,13 @@ def global_control_detail(request, pk):
         Q(control_key=control.key) | Q(pk__in=assigned) | Q(business_key__in=related) | Q(business_key__in=contributions)).order_by("source_id", "pk")
     from .column_filters import SOURCE_COLUMNS, apply_columns, column_context
     rows, column_states = apply_columns(rows, request, SOURCE_COLUMNS[:1])
-    page = Paginator(rows, 25).get_page(request.GET.get("page"))
+    page = Paginator(rows.select_related("campaign", "adjustment", "inventory_match"), 25).get_page(request.GET.get("page"))
     from .presentation import inventory_baps
     atlas_rows = list(page.object_list)
     baps = inventory_baps(atlas_rows, control.campaign)
     for row in atlas_rows:
+        from .business import retained_amount
+        row.retained = retained_amount(row)
         row.atlas_bap = baps[row.pk]
         from .incomplete_accounting import missing_labels
         row.sage_missing_labels = missing_labels(row)
@@ -226,11 +228,13 @@ def global_control_detail(request, pk):
     for contribution in generated:
         contribution.token = line_token(contribution.line, control.campaign, contribution)
     from .financial_views import generation_candidates
+    from .inventory_navigation import financial_navigation
+    return_url = safe_return(request.GET.get("return", ""))
     return render(request, "reconciliation/global_control_detail.html", {"control": control, "page": page,
         "generated_contributions": generated,
         "can_generate": control.campaign.is_current and generation_candidates(control).exists(),
         **column_context(request, column_states),
         "legacy": legacy, "sage_page": sage_page,
         "sage_page_range": sage_page.paginator.get_elided_page_range(sage_page.number),
-        "return_url": safe_return(request.GET.get("return", "")),
+        "return_url": return_url, **financial_navigation(return_url),
         "page_range": page.paginator.get_elided_page_range(page.number)})

@@ -94,7 +94,8 @@ def inventory_detail(request, pk):
         else:
             messages.success(request, "Réexamen résolu et historisé.")
             return redirect(request.get_full_path())
-    correction = AdjustmentForm(request.POST if action == "correct" else None, initial=correction_initial, auto_id="correction_%s")
+    correction = AdjustmentForm(request.POST if action == "correct" else None, inventory=inventory,
+                                initial=correction_initial, auto_id="correction_%s")
     operation_class = ManualWorkflowForm if sent else BusinessActionForm
     operation = operation_class(request.POST if action and action != "correct" else None, initial=initial, auto_id="operation_%s")
     cancellation = CancelLinkForm(request.POST if action == "cancel_link" else None, initial=initial, auto_id="cancel_%s")
@@ -171,6 +172,11 @@ def inventory_detail(request, pk):
                         pass
             else:
                 if action != "preview":
+                    if action in ("correct", "cancel_correction"):
+                        messages.success(request, "Correction annulée. Les montants retenus ont été actualisés."
+                            if action == "cancel_correction" else "Correction financière enregistrée. Les contrôles concernés ont été actualisés.")
+                        from .inventory_navigation import correction_redirect
+                        return correction_redirect(request, cancelled=action == "cancel_correction")
                     messages.success(request, "Action enregistrée. Les contrôles concernés ont été actualisés.")
                     if action == "confirm":
                         from .inventory_navigation import confirmed_redirect
@@ -302,7 +308,12 @@ def inventory_detail(request, pk):
     }
     from .zero_incomplete import treated_zero_ids
     context["treated_zero"] = inventory.pk in treated_zero_ids([inventory], inventory.campaign)
-    from .inventory_navigation import navigation_context
+    from .inventory_navigation import financial_navigation, navigation_context
+    context.update(financial_navigation(context["return_url"]))
+    context["corrected_decision"] = {"decision_tone": "success", "decision_label": "Corrigée"}
+    context["correction_completed"] = bool(request.method == "GET" and adjustment and (
+        request.GET.get("outcome") == "corrected" and adjustment.active
+        or request.GET.get("outcome") == "correction_cancelled" and not adjustment.active))
     if confirmed:
         context.update(navigation_context(request, inventory, line))
     if enhanced and not pending:
@@ -338,5 +349,6 @@ def inventory_detail(request, pk):
                 target, template = "workspace", "components/incomplete_workspace.html"
             context["partial_response"] = True
             return JsonResponse({"target": target, "html": render_to_string(template, context, request=request),
-                                 "confirmed": context["confirmed"], "version": inventory.business_version})
+                                 "confirmed": context["confirmed"], "correction_completed": context["correction_completed"],
+                                 "version": inventory.business_version})
     return render(request, "reconciliation/inventory_detail.html", context)

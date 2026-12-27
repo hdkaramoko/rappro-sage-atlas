@@ -3,11 +3,30 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Q
 from reconciliation_contract import ODS, control_identity, money
 
 from .business import adjustment_version, retained_amount
 from .models import AtlasAdjustment, CampaignInventory, ManualAllocation
+
+
+def business_inventories(campaign, keys, business_keys):
+    """Sélectionne les identifiants par index avant de charger les JSON du lot.
+
+    Un OR entre les clés directes et une jointure inverse d'affectations oblige
+    PostgreSQL à parcourir l'inventaire de campagne à chaque lot. Chaque branche
+    retrouve ici ses seuls candidats ; UNION déduplique leurs identifiants en
+    base, sans charger l'inventaire en mémoire. Les liens inactifs et écritures
+    d'autres campagnes gardent exactement les filtres de la sélection initiale.
+    """
+    base = CampaignInventory.objects.filter(campaign=campaign, present=True)
+    selected = base.filter(control_key__in=keys).values("pk")
+    if business_keys:
+        selected = selected.union(base.filter(business_key__in=business_keys).values("pk"))
+    selected = selected.union(base.filter(
+        inventory_match__allocations__active=True,
+        inventory_match__allocations__entry__control_key__in=keys,
+    ).values("pk"))
+    return base.filter(pk__in=selected).distinct().select_related("adjustment", "inventory_match")
 
 
 def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots):
@@ -26,10 +45,7 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
     jamais dans la photographie Atlas persistée.
     """
     business_keys = {c.line.transaction.business_key for c in contributions}
-    inventories = list(CampaignInventory.objects.filter(campaign=campaign, present=True).filter(
-        Q(control_key__in=keys) | Q(business_key__in=business_keys) |
-        Q(inventory_match__allocations__active=True, inventory_match__allocations__entry__control_key__in=keys)
-    ).distinct().select_related("adjustment", "inventory_match"))
+    inventories = list(business_inventories(campaign, keys, business_keys))
     # The queryset fixes this FK; avoid returning a full immutable header per
     # inventory row (also used by global controls and accounting preparation).
     for inventory in inventories:

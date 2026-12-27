@@ -294,6 +294,10 @@ def resolve_reexamination(
             raise PermissionDenied
         amount = prior["amount"]
         reason = prior["reason"]
+        if reason == "SIGN_ERROR":
+            # Même si la source est devenue égale à l'ancienne cible, KEEP ne
+            # peut pas contourner l'éligibilité ni réinterpréter la correction.
+            business.validate_adjustment(inventory, reason=reason, amount=amount, comment=comment)
     else:
         reason = "AMOUNT"
     plan = _previous_plan(inventory, pending, user) if review_action == "PREVIOUS" else None

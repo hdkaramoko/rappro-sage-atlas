@@ -1,0 +1,51 @@
+{
+  "baseline_revision": "5aac6f45c7b7c9dbb49a1df160f4febc5d69ce33",
+  "files": [
+    "app-suivi-reconciliation/reconciliation/business_calculation.py",
+    "app-suivi-reconciliation/reconciliation/global_control.py",
+    "app-suivi-reconciliation/reconciliation/intercampaign.py",
+    "app-suivi-reconciliation/reconciliation/test_business_input_selection.py",
+    "app-suivi-reconciliation/reconciliation/test_global_control_initialization.py",
+    "app-suivi-reconciliation/reconciliation/test_prior_review_selection.py",
+    "docs/global_controls_atomic_visibility.json",
+    "docs/global_controls_benchmark.json",
+    "docs/global_controls_business_history.json",
+    "docs/global_controls_business_selection_benchmark.json",
+    "docs/global_controls_cursor_benchmark.json",
+    "docs/global_controls_cursor_stream_benchmark.json",
+    "docs/global_controls_execution_manifest.json",
+    "docs/global_controls_intercampaign_keys_benchmark.json",
+    "docs/global_controls_phases_benchmark.json",
+    "docs/global_controls_real_batch_plans.json",
+    "docs/global_controls_real_batch_plans_before.json",
+    "docs/global_controls_recipe.json",
+    "docs/global_controls_recipe_invariants.json",
+    "docs/global_controls_validation.json",
+    "docs/optimisation_finalisation_imports_postgresql.md",
+    "docs/passation_optimisation_imports_2026-12-26.md",
+    "docs/recette_finale_optimisations_imports_2026-12-27.md",
+    "tools/benchmark_business_input_selection.py",
+    "tools/benchmark_global_control_phases.py",
+    "tools/benchmark_global_controls.py",
+    "tools/benchmark_intercampaign_review_keys.py",
+    "tools/check_global_control_business_history.py",
+    "tools/inspect_global_control_recipe.py",
+    "tools/profile_global_control_batch.py",
+    "tools/recipe_global_controls_import.py",
+    "tools/validate_global_controls_recipe.py"
+  ],
+  "application_sha256": {
+    "app-suivi-reconciliation/reconciliation/global_control.py": "bd2eb1681fc9297e120f8d491503477e6cc9dffc43dbcb8f068b9457e6e01d9b",
+    "app-suivi-reconciliation/reconciliation/business_calculation.py": "509cc8c5cc306fd98aad281935550dc9ffa18935223962d1d1da622f419c1805",
+    "app-suivi-reconciliation/reconciliation/intercampaign.py": "8c17a004b2b9e496fe15340c6d45585923c4eb6988dbe4a432adebaea4318181"
+  },
+  "preexisting_excluded": [
+    "compose.local.yml"
+  ],
+  "application_changed_during_recipe": false,
+  "container": "equinoxe-global-controls-bench",
+  "database": "controls_recipe_2412",
+  "work_mem_mib": 4,
+  "container_stopped_after_recipe": true,
+  "bases_preserved": true
+}

@@ -30,6 +30,24 @@ class AdjustmentForm(BusinessActionForm):
     amount = forms.DecimalField(label="Montant corrigé (€)", max_digits=18, decimal_places=2,
                                 localize=True, required=False)
 
+    def __init__(self, *args, inventory=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sign_preview = None
+        self.sign_error_message = ""
+        if inventory is not None:
+            from django.core.exceptions import ValidationError
+            from .sign_error import sign_error_preview
+            try:
+                self.sign_preview = sign_error_preview(inventory)
+            except ValidationError as exc:
+                self.sign_error_message = " ".join(exc.messages)
+        if self.sign_preview is None:
+            self.fields["reason"].choices = [choice for choice in AtlasAdjustment.Reason.choices
+                                             if choice[0] != AtlasAdjustment.Reason.SIGN_ERROR]
+        elif self.is_bound and self.data.get("reason") == AtlasAdjustment.Reason.SIGN_ERROR:
+            self.fields["amount"].widget.attrs["readonly"] = True
+            self.fields["comment"].required = True
+
     def clean(self):
         """Retourne les valeurs nettoyées ; exige un montant pour Montant erroné.
 
@@ -39,6 +57,12 @@ class AdjustmentForm(BusinessActionForm):
         values = super().clean()
         if values.get("reason") == AtlasAdjustment.Reason.AMOUNT and values.get("amount") is None:
             self.add_error("amount", "Renseignez le montant corrigé.")
+        if values.get("reason") == AtlasAdjustment.Reason.SIGN_ERROR:
+            if not values.get("comment", "").strip():
+                self.add_error("comment", "Justifiez l'erreur de signe.")
+            # Le champ reste soumis : le serveur rejette aussi une cible falsifiée.
+            if self.sign_preview and values.get("amount") != self.sign_preview["target"]:
+                self.add_error("amount", "Le montant doit être l'opposé exact du montant source Atlas.")
         return values
 
 

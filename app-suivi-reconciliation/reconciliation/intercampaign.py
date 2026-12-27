@@ -11,7 +11,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.utils.dateparse import parse_datetime
 from reconciliation_contract import STANDARD, digest, is_ods, money
 
@@ -48,6 +48,20 @@ def action_key(campaign, inventory):
     return uuid5(NAMESPACE_URL, f"intercampaign:{campaign.pk}:{inventory.pk}")
 
 
+def _prior_review_candidates(campaign):
+    """Même sélection historique, sans matérialiser tous les identifiants Atlas.
+
+    Sous un OR, IN ne devient pas toujours une semi-jointure : à faible work_mem
+    le sous-plan peut être relu pour chaque décision automatique. EXISTS utilise
+    l'index unique (campaign, business_key). Une décision MANUAL validée reste
+    sélectionnée indépendamment de la présence et du statut Atlas courant.
+    """
+    current = campaign.inventory.filter(present=True).exclude(data__bap_status="Envoyé SAGE")
+    matching = current.filter(business_key=OuterRef("line__transaction__business_key"))
+    return campaign.previous.reviews.filter(decision__state="VALIDATED").filter(
+        Q(decision__validation_source="MANUAL") | Exists(matching))
+
+
 @measured("carry_identification")
 def _sources(campaign):
     from .history_sources import source_rows
@@ -59,11 +73,7 @@ def _sources(campaign):
         return _legacy_sources(campaign)
     nonstandard = set(ControlContribution.objects.filter(control__campaign=previous)
         .exclude(control__strategy=STANDARD).values_list('line__transaction__business_key', flat=True))
-    review_keys = set(previous.reviews.filter(decision__state="VALIDATED").filter(
-        Q(decision__validation_source="MANUAL") | Q(
-            line__transaction__business_key__in=campaign.inventory.filter(present=True)
-            .exclude(data__bap_status="Envoyé SAGE").values("business_key"))
-    ).values_list("line__transaction__business_key", flat=True))
+    review_keys = set(_prior_review_candidates(campaign).values_list("line__transaction__business_key", flat=True))
     result = {row.business_key: row for row in cached
               if (row.business_version > 0 or row.business_key in review_keys or row._history_pending)
               and row.data.get('bap_status') == 'Envoyé SAGE'
@@ -104,15 +114,7 @@ def _sources(campaign):
 def _legacy_sources(campaign):
     previous = campaign.previous
     reviews = list(
-        previous.reviews.filter(decision__state="VALIDATED")
-        .filter(
-            Q(decision__validation_source="MANUAL")
-            | Q(
-                line__transaction__business_key__in=campaign.inventory.filter(present=True)
-                .exclude(data__bap_status="Envoyé SAGE")
-                .values("business_key")
-            )
-        )
+        _prior_review_candidates(campaign)
         .select_related("line__transaction")
         .iterator(chunk_size=500)
     )

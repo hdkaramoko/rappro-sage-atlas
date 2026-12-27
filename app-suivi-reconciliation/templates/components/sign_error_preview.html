@@ -1,0 +1,13 @@
+{% load review_ui l10n %}
+{% if correction.sign_preview %}
+<div data-sign-error-preview data-target="{{ correction.sign_preview.target|unlocalize }}" hidden>
+<p>Erreur de signe : le montant est calculé depuis la source Atlas et ne peut pas être modifié. Cette correction ne confirme aucun rapprochement.</p>
+<dl class="summary-grid">
+<div><dt>Atlas initial</dt><dd>{{ correction.sign_preview.source|euros }}</dd></div>
+<div><dt>Atlas corrigé</dt><dd>{{ correction.sign_preview.target|euros }}</dd></div>
+<div><dt>Pièce SAGE</dt><dd>{{ correction.sign_preview.entry.document }}</dd></div>
+<div><dt>Montant SAGE</dt><dd>{{ correction.sign_preview.entry.amount|euros }}</dd></div>
+<div><dt>Écart avant</dt><dd>{{ correction.sign_preview.gap_before|euros }}</dd></div>
+<div><dt>Écart après</dt><dd>{{ correction.sign_preview.gap_after|euros }}</dd></div>
+</dl></div>
+{% elif correction.sign_error_message %}<p class="muted">Erreur de signe indisponible : {{ correction.sign_error_message }}</p>{% endif %}

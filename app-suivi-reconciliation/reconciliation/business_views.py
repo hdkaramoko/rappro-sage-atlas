@@ -94,7 +94,8 @@ def inventory_detail(request, pk):
         else:
             messages.success(request, "Réexamen résolu et historisé.")
             return redirect(request.get_full_path())
-    correction = AdjustmentForm(request.POST if action == "correct" else None, initial=correction_initial, auto_id="correction_%s")
+    correction = AdjustmentForm(request.POST if action == "correct" else None, inventory=inventory,
+                                initial=correction_initial, auto_id="correction_%s")
     operation_class = ManualWorkflowForm if sent else BusinessActionForm
     operation = operation_class(request.POST if action and action != "correct" else None, initial=initial, auto_id="operation_%s")
     cancellation = CancelLinkForm(request.POST if action == "cancel_link" else None, initial=initial, auto_id="cancel_%s")

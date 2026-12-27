@@ -65,7 +65,7 @@ def refresh_assessments(campaign, project, *, persist=True, control_key=None):
         witness = dict(id=row.pk, source_id=row.source_id, project=row.project_code, version=row.business_version, status=a.get('bap_status'), document=a.get('sage_document_number'),
                        label=a.get('sage_label'), party=a.get('sage_third_party_code'),
                        amount=a.get(campaign.metadata.get('amount_field', 'total_sage_charges')), date=a.get('accounting_date'))
-        if correction and correction.active and correction.reason == 'AMOUNT':
+        if correction and correction.active and correction.reason in ('AMOUNT', 'SIGN_ERROR'):
             witness['source_amount'] = witness['amount']
             witness['amount'] = str(correction.amount)
         bap = text(a.get('display_bap') or a.get('sage_bap_number')).upper()

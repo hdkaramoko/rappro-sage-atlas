@@ -1,6 +1,7 @@
 """Reprise explicite et auditée des actions métier sur des sources inchangées."""
 
 from collections import defaultdict
+from contextlib import nullcontext
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -89,6 +90,13 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
     plans = []
     for old in sources:
         target = current.get(old.business_key)
+        old_correction = getattr(old, "adjustment", None)
+        if target is None and old_correction and old_correction.active and old_correction.reason == "SIGN_ERROR":
+            # Une identité projet/exercice changée ne justifie jamais une reprise.
+            # Relier seulement un identifiant Atlas retrouvé sans ambiguïté pour exposer le réexamen.
+            candidates = list(campaign.inventory.filter(present=True, source_id=old.source_id)[:2])
+            if len(candidates) == 1:
+                target = candidates[0]
         if old.business_key in handled:
             continue
         if target is None or target.business_version or target.business_events.filter(kind__in=["CARRY", "CARRY_PENDING"]).exists():
@@ -106,6 +114,21 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                     "adjustment": {"reason": correction.reason, "amount": str(correction.amount) if correction.amount is not None else None,
                                    "comment": correction.comment} if correction else None,
                     "link": manual_link_snapshot(link)}
+        if correction and correction.reason == "SIGN_ERROR":
+            proposal["adjustment"].update(actor_id=correction.actor_id,
+                origin_date=correction.updated_at.isoformat())
+            from .sign_error import sign_error_preview
+            previous_action = CampaignAction.objects.filter(inventory_id=old.pk,
+                after__sign_error_proof__isnull=False).order_by("-pk").first()
+            try:
+                proof = sign_error_preview(target)["proof"]
+            except ValidationError:
+                proof = None
+            proposal["sign_error_proof"] = proof
+            sign_proof_same = bool(previous_action and proof
+                and previous_action.after["sign_error_proof"] == proof)
+        else:
+            sign_proof_same = True
         reasons, entries = [], {}
         old_source = {k: v for k, v in old.data.items() if k != "display_bap"}
         target_source = {k: v for k, v in target.data.items() if k != "display_bap"}
@@ -113,6 +136,12 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
             reasons.append("Les données Atlas ont changé.")
         if not policy_same:
             reasons.append("La politique de calcul a changé.")
+        if correction and correction.reason == "SIGN_ERROR":
+            if not sign_proof_same:
+                reasons.append("La preuve SAGE de l'erreur de signe est absente, modifiée ou indisponible.")
+            if any(previous.metadata.get(k) != campaign.metadata.get(k)
+                   for k in ("schema_version", "sage_amount_currency", "validation_policy", "matching_tolerances")):
+                reasons.append("La politique de la correction de signe a changé.")
         if correction and correction.reason == "DUPLICATE":
             witnesses = duplicate_witnesses(old)
             if not witnesses or witnesses != duplicate_witnesses(target):
@@ -147,8 +176,14 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                     if any(obj and (obj.actor is None or not obj.actor.is_active) for obj in (correction, link)):
                         raise PermissionDenied
                     if correction:
-                        target = correct_inventory(target.pk, correction.actor, reason=correction.reason,
-                            amount=correction.amount, comment=correction.comment, expected_version=target.business_version)
+                        from .sign_error import technical_carry
+                        context = technical_carry(correction, proposal) if correction.reason == "SIGN_ERROR" else nullcontext()
+                        with context:
+                            target = correct_inventory(target.pk, correction.actor, reason=correction.reason,
+                                amount=correction.amount, comment=correction.comment, expected_version=target.business_version)
+                        if correction.reason == "SIGN_ERROR":
+                            from .models import AtlasAdjustment
+                            AtlasAdjustment.objects.filter(inventory=target).update(updated_at=correction.updated_at)
                     if link:
                         target = confirm_inventory_link(target.pk, link.actor, entry_ids=entries, amounts=entries,
                             comment=link.comment, expected_version=target.business_version, replace_existing=True)

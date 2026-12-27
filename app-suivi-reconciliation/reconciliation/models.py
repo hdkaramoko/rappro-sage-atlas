@@ -624,13 +624,15 @@ class ReviewControlContext(models.Model):
 class AtlasAdjustment(models.Model):
     """Correction locale à une ligne de campagne, sans modifier la photographie source.
 
-    AMOUNT retient un montant EUR à deux décimales ; DUPLICATE exclut la ligne
+    AMOUNT retient un montant EUR à deux décimales ; SIGN_ERROR inverse exactement
+    la source d'une Comptabilisée complète avec preuve SAGE ; DUPLICATE exclut la ligne
     du calcul sans la supprimer. Les annulations conservent l'objet et l'audit.
     """
 
     class Reason(models.TextChoices):
         """Motifs métier centralisés des corrections financières du Lot 2."""
         AMOUNT = "AMOUNT", "Montant erroné"
+        SIGN_ERROR = "SIGN_ERROR", "Erreur de signe"
         DUPLICATE = "DUPLICATE", "Doublon"
 
     inventory = models.OneToOneField(CampaignInventory, on_delete=models.PROTECT, related_name="adjustment")

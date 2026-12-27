@@ -1,5 +1,6 @@
 {% load review_ui %}
 <h2>Corriger la ligne</h2><p>Cette action enregistre une correction indépendante. Elle ne confirme aucun rapprochement.</p>
+{% include "components/correction_error.html" %}
 {% if request.POST.action == 'cancel_correction' %}{{ operation.non_field_errors }}{% endif %}
 <form method="post" data-workflow-independent>{% csrf_token %}{{ correction.non_field_errors }}
 {% include "components/sign_error_preview.html" %}

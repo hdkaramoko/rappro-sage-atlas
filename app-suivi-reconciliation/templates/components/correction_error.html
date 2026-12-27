@@ -1,0 +1,3 @@
+{% if correction.errors or request.POST.action == 'cancel_correction' and operation.errors %}
+<p class="notice warning" role="alert" tabindex="-1" data-correction-error>La correction n’a pas été enregistrée. Vérifiez les informations ci-dessous ; vos saisies sont conservées.</p>
+{% endif %}

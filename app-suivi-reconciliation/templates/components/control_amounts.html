@@ -1,0 +1,14 @@
+{% load review_ui %}
+<section class="card" aria-labelledby="control-amounts-heading"><h2 id="control-amounts-heading">Montants retenus</h2>
+<dl class="summary-grid">
+{% if control.accounting %}
+<div><dt>Atlas retenu</dt><dd class="amount-emphasis">{{ control.accounting.atlas|euros }}</dd></div>
+<div><dt>SAGE</dt><dd class="amount-emphasis">{{ control.accounting.sage|euros }}</dd></div>
+<div><dt>Écart résiduel</dt><dd class="amount-emphasis">{{ control.accounting.gap|euros }}</dd></div>
+{% else %}
+<div><dt>Atlas retenu · Comptabilisé</dt><dd>{{ control.result.accounted_total|euros }}</dd></div>
+<div><dt>Envoyé SAGE confirmé</dt><dd>{{ control.result.confirmed_sent_total|euros }}</dd></div>
+<div><dt>SAGE</dt><dd>{{ control.result.sage_total|euros }}</dd></div>
+<div><dt>Écart résiduel</dt><dd>{{ control.result.gap|euros }}</dd></div>
+{% endif %}
+</dl></section>

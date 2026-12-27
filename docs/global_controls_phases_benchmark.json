@@ -1,0 +1,985 @@
+{
+  "baseline_revision": "5aac6f45c7b7c9dbb49a1df160f4febc5d69ce33",
+  "synthetic_keys": 5000,
+  "measurements": [
+    {
+      "stage": "source_controls",
+      "variant": "before",
+      "repetition": 0,
+      "seconds": 2.986235000003944,
+      "metrics": {
+        "label": "source_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.985217699999339,
+        "queries": 292,
+        "sql_seconds": 1.3847258999448968,
+        "peak_rss_bytes": 89661440,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "source_controls",
+      "variant": "after",
+      "repetition": 0,
+      "seconds": 2.8673795999930007,
+      "metrics": {
+        "label": "source_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.8663105000014184,
+        "queries": 292,
+        "sql_seconds": 1.2124775999836856,
+        "peak_rss_bytes": 89722880,
+        "phases": {
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 0.025609399992390536,
+            "queries": 4,
+            "sql_seconds": 0.019266300019808114,
+            "self_seconds": 0.025609399992390536,
+            "self_queries": 4,
+            "self_sql_seconds": 0.019266300019808114,
+            "cumulative_seconds": 0.028713899999274872
+          },
+          "global_control_key_selection": {
+            "calls": 39,
+            "seconds": 0.08848829995258711,
+            "queries": 1,
+            "sql_seconds": 0.0020074999920325354,
+            "self_seconds": 0.08848829995258711,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0020074999920325354,
+            "cumulative_seconds": 2.8173926000017673
+          },
+          "global_control_source_reads": {
+            "calls": 38,
+            "seconds": 0.5828986999840708,
+            "queries": 76,
+            "sql_seconds": 0.1744038999604527,
+            "self_seconds": 0.5828986999840708,
+            "self_queries": 76,
+            "self_sql_seconds": 0.1744038999604527,
+            "cumulative_seconds": 2.781608300007065
+          },
+          "global_control_ods_aggregations": {
+            "calls": 38,
+            "seconds": 0.3041698999295477,
+            "queries": 76,
+            "sql_seconds": 0.189590599926305,
+            "self_seconds": 0.3041698999295477,
+            "self_queries": 76,
+            "self_sql_seconds": 0.189590599926305,
+            "cumulative_seconds": 2.788449400002719
+          },
+          "global_control_project_quality": {
+            "calls": 38,
+            "seconds": 0.015465300006326288,
+            "queries": 4,
+            "sql_seconds": 0.006818799985921942,
+            "self_seconds": 0.015465300006326288,
+            "self_queries": 4,
+            "self_sql_seconds": 0.006818799985921942,
+            "cumulative_seconds": 2.7885295000014594
+          },
+          "global_control_contribution_reads": {
+            "calls": 38,
+            "seconds": 0.20957969999290071,
+            "queries": 38,
+            "sql_seconds": 0.11025719999452122,
+            "self_seconds": 0.20957969999290071,
+            "self_queries": 38,
+            "self_sql_seconds": 0.11025719999452122,
+            "cumulative_seconds": 2.7943207000062102
+          },
+          "global_control_contribution_validation": {
+            "calls": 38,
+            "seconds": 6.340003164950758e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 6.340003164950758e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.7943434000044363
+          },
+          "global_control_business_inputs": {
+            "calls": 38,
+            "seconds": 0.4953594999824418,
+            "queries": 76,
+            "sql_seconds": 0.28042830008780584,
+            "self_seconds": 0.4953594999824418,
+            "self_queries": 76,
+            "self_sql_seconds": 0.28042830008780584,
+            "cumulative_seconds": 2.805303500004811
+          },
+          "global_control_calculation": {
+            "calls": 3750,
+            "seconds": 0.4293616009672405,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.4293616009672405,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.8173460999969393
+          },
+          "global_control_incomplete_counts": {
+            "calls": 8,
+            "seconds": 0.05742650003230665,
+            "queries": 8,
+            "sql_seconds": 0.039602400007424876,
+            "self_seconds": 0.05742650003230665,
+            "self_queries": 8,
+            "self_sql_seconds": 0.039602400007424876,
+            "cumulative_seconds": 2.8240220000006957
+          },
+          "global_control_writes": {
+            "calls": 8,
+            "seconds": 0.49924569998984225,
+            "queries": 8,
+            "sql_seconds": 0.3875376000069082,
+            "self_seconds": 0.49924569998984225,
+            "self_queries": 8,
+            "self_sql_seconds": 0.3875376000069082,
+            "cumulative_seconds": 2.86570350000693
+          }
+        },
+        "counters": {
+          "global_control_batches": 38,
+          "global_control_keys": 3750,
+          "global_control_written": 3750
+        }
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "source_controls",
+      "variant": "after",
+      "repetition": 1,
+      "seconds": 2.6429672999947798,
+      "metrics": {
+        "label": "source_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.6423399000050267,
+        "queries": 292,
+        "sql_seconds": 1.095191700180294,
+        "peak_rss_bytes": 89722880,
+        "phases": {
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 0.028124300006311387,
+            "queries": 4,
+            "sql_seconds": 0.02047849999507889,
+            "self_seconds": 0.028124300006311387,
+            "self_queries": 4,
+            "self_sql_seconds": 0.02047849999507889,
+            "cumulative_seconds": 0.03139340000052471
+          },
+          "global_control_key_selection": {
+            "calls": 39,
+            "seconds": 0.0843565999675775,
+            "queries": 1,
+            "sql_seconds": 0.002814899999066256,
+            "self_seconds": 0.0843565999675775,
+            "self_queries": 1,
+            "self_sql_seconds": 0.002814899999066256,
+            "cumulative_seconds": 2.6108500999980606
+          },
+          "global_control_source_reads": {
+            "calls": 38,
+            "seconds": 0.5554066999611678,
+            "queries": 76,
+            "sql_seconds": 0.16292410004825797,
+            "self_seconds": 0.5554066999611678,
+            "self_queries": 76,
+            "self_sql_seconds": 0.16292410004825797,
+            "cumulative_seconds": 2.58767120000266
+          },
+          "global_control_ods_aggregations": {
+            "calls": 38,
+            "seconds": 0.29680300000472926,
+            "queries": 76,
+            "sql_seconds": 0.1806793000723701,
+            "self_seconds": 0.29680300000472926,
+            "self_queries": 76,
+            "self_sql_seconds": 0.1806793000723701,
+            "cumulative_seconds": 2.594200399995316
+          },
+          "global_control_project_quality": {
+            "calls": 38,
+            "seconds": 0.013903099941671826,
+            "queries": 4,
+            "sql_seconds": 0.006232399988221005,
+            "self_seconds": 0.013903099941671826,
+            "self_queries": 4,
+            "self_sql_seconds": 0.006232399988221005,
+            "cumulative_seconds": 2.594282399993972
+          },
+          "global_control_contribution_reads": {
+            "calls": 38,
+            "seconds": 0.1920454999199137,
+            "queries": 38,
+            "sql_seconds": 0.10028460001922213,
+            "self_seconds": 0.1920454999199137,
+            "self_queries": 38,
+            "self_sql_seconds": 0.10028460001922213,
+            "cumulative_seconds": 2.5985789999976987
+          },
+          "global_control_contribution_validation": {
+            "calls": 38,
+            "seconds": 5.900001269765198e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 5.900001269765198e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.5985928000009153
+          },
+          "global_control_business_inputs": {
+            "calls": 38,
+            "seconds": 0.4606252000812674,
+            "queries": 76,
+            "sql_seconds": 0.26077070004248526,
+            "self_seconds": 0.4606252000812674,
+            "self_queries": 76,
+            "self_sql_seconds": 0.26077070004248526,
+            "cumulative_seconds": 2.605300299997907
+          },
+          "global_control_calculation": {
+            "calls": 3750,
+            "seconds": 0.39547210026648827,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.39547210026648827,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.6108225000061793
+          },
+          "global_control_incomplete_counts": {
+            "calls": 8,
+            "seconds": 0.0732057999848621,
+            "queries": 8,
+            "sql_seconds": 0.033495200012112036,
+            "self_seconds": 0.0732057999848621,
+            "self_queries": 8,
+            "self_sql_seconds": 0.033495200012112036,
+            "cumulative_seconds": 2.6154704999935348
+          },
+          "global_control_writes": {
+            "calls": 8,
+            "seconds": 0.398195299989311,
+            "queries": 8,
+            "sql_seconds": 0.3248396000126377,
+            "self_seconds": 0.398195299989311,
+            "self_queries": 8,
+            "self_sql_seconds": 0.3248396000126377,
+            "cumulative_seconds": 2.6420458999928087
+          }
+        },
+        "counters": {
+          "global_control_batches": 38,
+          "global_control_keys": 3750,
+          "global_control_written": 3750
+        }
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "source_controls",
+      "variant": "before",
+      "repetition": 1,
+      "seconds": 2.5859939999936614,
+      "metrics": {
+        "label": "source_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.585409699997399,
+        "queries": 292,
+        "sql_seconds": 1.1380919999646721,
+        "peak_rss_bytes": 89829376,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "source_controls",
+      "variant": "before",
+      "repetition": 2,
+      "seconds": 2.2806506999913836,
+      "metrics": {
+        "label": "source_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.2800427000038326,
+        "queries": 292,
+        "sql_seconds": 0.9996358999487711,
+        "peak_rss_bytes": 90218496,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "source_controls",
+      "variant": "after",
+      "repetition": 2,
+      "seconds": 2.5217215000011493,
+      "metrics": {
+        "label": "source_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 2.521041400003014,
+        "queries": 292,
+        "sql_seconds": 1.0433070998697076,
+        "peak_rss_bytes": 90218496,
+        "phases": {
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 0.017871899995952845,
+            "queries": 4,
+            "sql_seconds": 0.013900599995395169,
+            "self_seconds": 0.017871899995952845,
+            "self_queries": 4,
+            "self_sql_seconds": 0.013900599995395169,
+            "cumulative_seconds": 0.02050299999245908
+          },
+          "global_control_key_selection": {
+            "calls": 39,
+            "seconds": 0.07411719995434396,
+            "queries": 1,
+            "sql_seconds": 0.001452099997550249,
+            "self_seconds": 0.07411719995434396,
+            "self_queries": 1,
+            "self_sql_seconds": 0.001452099997550249,
+            "cumulative_seconds": 2.4803281000058632
+          },
+          "global_control_source_reads": {
+            "calls": 38,
+            "seconds": 0.5353318000125,
+            "queries": 76,
+            "sql_seconds": 0.15638199998647906,
+            "self_seconds": 0.5353318000125,
+            "self_queries": 76,
+            "self_sql_seconds": 0.15638199998647906,
+            "cumulative_seconds": 2.4576029000018025
+          },
+          "global_control_ods_aggregations": {
+            "calls": 38,
+            "seconds": 0.2691611000773264,
+            "queries": 76,
+            "sql_seconds": 0.16666810000606347,
+            "self_seconds": 0.2691611000773264,
+            "self_queries": 76,
+            "self_sql_seconds": 0.16666810000606347,
+            "cumulative_seconds": 2.463707999995677
+          },
+          "global_control_project_quality": {
+            "calls": 38,
+            "seconds": 0.012100599953555502,
+            "queries": 4,
+            "sql_seconds": 0.005198200000450015,
+            "self_seconds": 0.012100599953555502,
+            "self_queries": 4,
+            "self_sql_seconds": 0.005198200000450015,
+            "cumulative_seconds": 2.4637910000019474
+          },
+          "global_control_contribution_reads": {
+            "calls": 38,
+            "seconds": 0.1912841000012122,
+            "queries": 38,
+            "sql_seconds": 0.10147510003298521,
+            "self_seconds": 0.1912841000012122,
+            "self_queries": 38,
+            "self_sql_seconds": 0.10147510003298521,
+            "cumulative_seconds": 2.467970300000161
+          },
+          "global_control_contribution_validation": {
+            "calls": 38,
+            "seconds": 5.960004637017846e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 5.960004637017846e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.4679813999973703
+          },
+          "global_control_business_inputs": {
+            "calls": 38,
+            "seconds": 0.4612916000332916,
+            "queries": 76,
+            "sql_seconds": 0.2586149998824112,
+            "self_seconds": 0.4612916000332916,
+            "self_queries": 76,
+            "self_sql_seconds": 0.2586149998824112,
+            "cumulative_seconds": 2.474919800006319
+          },
+          "global_control_calculation": {
+            "calls": 3750,
+            "seconds": 0.37783220008714125,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.37783220008714125,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 2.4803050000045914
+          },
+          "global_control_incomplete_counts": {
+            "calls": 8,
+            "seconds": 0.044993500006967224,
+            "queries": 8,
+            "sql_seconds": 0.03139479998208117,
+            "self_seconds": 0.044993500006967224,
+            "self_queries": 8,
+            "self_sql_seconds": 0.03139479998208117,
+            "cumulative_seconds": 2.486223300002166
+          },
+          "global_control_writes": {
+            "calls": 8,
+            "seconds": 0.3976264000084484,
+            "queries": 8,
+            "sql_seconds": 0.3060447999887401,
+            "self_seconds": 0.3976264000084484,
+            "self_queries": 8,
+            "self_sql_seconds": 0.3060447999887401,
+            "cumulative_seconds": 2.5207336000021314
+          }
+        },
+        "counters": {
+          "global_control_batches": 38,
+          "global_control_keys": 3750,
+          "global_control_written": 3750
+        }
+      },
+      "count": 3750,
+      "signature": "453f49a73ada314ab550d465b543a9f27aa033933fad5f3293e24f430b89a9fb"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "before",
+      "repetition": 0,
+      "seconds": 1.136247699992964,
+      "metrics": {
+        "label": "global_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.1355098000058206,
+        "queries": 113,
+        "sql_seconds": 0.5543800999439554,
+        "peak_rss_bytes": 90218496,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "after",
+      "repetition": 0,
+      "seconds": 1.7444621000031475,
+      "metrics": {
+        "label": "global_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.7437387999962084,
+        "queries": 114,
+        "sql_seconds": 0.43584370010648854,
+        "peak_rss_bytes": 90218496,
+        "phases": {
+          "global_control_residual_statistics": {
+            "calls": 1,
+            "seconds": 0.0050574000051710755,
+            "queries": 1,
+            "sql_seconds": 0.004326099995523691,
+            "self_seconds": 0.0050574000051710755,
+            "self_queries": 1,
+            "self_sql_seconds": 0.004326099995523691,
+            "cumulative_seconds": 0.008716700001969002
+          },
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 1.6999983927235007e-06,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 1.6999983927235007e-06,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 0.010851799990632571
+          },
+          "global_control_key_selection": {
+            "calls": 14,
+            "seconds": 0.7707171999500133,
+            "queries": 1,
+            "sql_seconds": 0.0030953000095905736,
+            "self_seconds": 0.7707171999500133,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0030953000095905736,
+            "cumulative_seconds": 1.7162895999936154
+          },
+          "global_control_source_reads": {
+            "calls": 13,
+            "seconds": 0.1891112999728648,
+            "queries": 26,
+            "sql_seconds": 0.05815120000625029,
+            "self_seconds": 0.1891112999728648,
+            "self_queries": 26,
+            "self_sql_seconds": 0.05815120000625029,
+            "cumulative_seconds": 1.687503299996024
+          },
+          "global_control_ods_aggregations": {
+            "calls": 13,
+            "seconds": 0.11908439999388065,
+            "queries": 26,
+            "sql_seconds": 0.06765360006829724,
+            "self_seconds": 0.11908439999388065,
+            "self_queries": 26,
+            "self_sql_seconds": 0.06765360006829724,
+            "cumulative_seconds": 1.6946440000028815
+          },
+          "global_control_project_quality": {
+            "calls": 13,
+            "seconds": 0.0049909999943338335,
+            "queries": 1,
+            "sql_seconds": 0.0021235000021988526,
+            "self_seconds": 0.0049909999943338335,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0021235000021988526,
+            "cumulative_seconds": 1.6947342999919783
+          },
+          "global_control_contribution_reads": {
+            "calls": 13,
+            "seconds": 0.0705965000379365,
+            "queries": 13,
+            "sql_seconds": 0.03725580002355855,
+            "self_seconds": 0.0705965000379365,
+            "self_queries": 13,
+            "self_sql_seconds": 0.03725580002355855,
+            "cumulative_seconds": 1.6992360000003828
+          },
+          "global_control_contribution_validation": {
+            "calls": 13,
+            "seconds": 2.0899969968013465e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 2.0899969968013465e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.6992481999914162
+          },
+          "global_control_business_inputs": {
+            "calls": 13,
+            "seconds": 0.1556053000240354,
+            "queries": 26,
+            "sql_seconds": 0.08811469997453969,
+            "self_seconds": 0.1556053000240354,
+            "self_queries": 26,
+            "self_sql_seconds": 0.08811469997453969,
+            "cumulative_seconds": 1.7065542999916943
+          },
+          "global_control_stored_reads": {
+            "calls": 13,
+            "seconds": 0.058941800030879676,
+            "queries": 13,
+            "sql_seconds": 0.04861100002017338,
+            "self_seconds": 0.058941800030879676,
+            "self_queries": 13,
+            "self_sql_seconds": 0.04861100002017338,
+            "cumulative_seconds": 1.7104309999995166
+          },
+          "global_control_calculation": {
+            "calls": 1250,
+            "seconds": 0.15150490033556707,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.15150490033556707,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.7162649999954738
+          },
+          "global_control_incomplete_counts": {
+            "calls": 3,
+            "seconds": 0.019092999995336868,
+            "queries": 3,
+            "sql_seconds": 0.013155499997083098,
+            "self_seconds": 0.019092999995336868,
+            "self_queries": 3,
+            "self_sql_seconds": 0.013155499997083098,
+            "cumulative_seconds": 1.7205534999957308
+          },
+          "global_control_writes": {
+            "calls": 3,
+            "seconds": 0.1377951999893412,
+            "queries": 3,
+            "sql_seconds": 0.11242460001085419,
+            "self_seconds": 0.1377951999893412,
+            "self_queries": 3,
+            "self_sql_seconds": 0.11242460001085419,
+            "cumulative_seconds": 1.743470499990508
+          }
+        },
+        "counters": {
+          "global_control_batches": 13,
+          "global_control_keys": 1250,
+          "global_control_written": 1250
+        }
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "after",
+      "repetition": 1,
+      "seconds": 1.493724600004498,
+      "metrics": {
+        "label": "global_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.4928676999988966,
+        "queries": 114,
+        "sql_seconds": 0.4718415000825189,
+        "peak_rss_bytes": 90218496,
+        "phases": {
+          "global_control_residual_statistics": {
+            "calls": 1,
+            "seconds": 0.0037106999952811748,
+            "queries": 1,
+            "sql_seconds": 0.0032301000028382987,
+            "self_seconds": 0.0037106999952811748,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0032301000028382987,
+            "cumulative_seconds": 0.00529969998751767
+          },
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 1.5999976312741637e-06,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 1.5999976312741637e-06,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 0.006713999988278374
+          },
+          "global_control_key_selection": {
+            "calls": 14,
+            "seconds": 0.43961549999949057,
+            "queries": 1,
+            "sql_seconds": 0.00192240001342725,
+            "self_seconds": 0.43961549999949057,
+            "self_queries": 1,
+            "self_sql_seconds": 0.00192240001342725,
+            "cumulative_seconds": 1.4472329999989597
+          },
+          "global_control_source_reads": {
+            "calls": 13,
+            "seconds": 0.19648159998178016,
+            "queries": 26,
+            "sql_seconds": 0.05877110004075803,
+            "self_seconds": 0.19648159998178016,
+            "self_queries": 26,
+            "self_sql_seconds": 0.05877110004075803,
+            "cumulative_seconds": 1.4090855999966152
+          },
+          "global_control_ods_aggregations": {
+            "calls": 13,
+            "seconds": 0.12669820000883192,
+            "queries": 26,
+            "sql_seconds": 0.07500769996840972,
+            "self_seconds": 0.12669820000883192,
+            "self_queries": 26,
+            "self_sql_seconds": 0.07500769996840972,
+            "cumulative_seconds": 1.418307999992976
+          },
+          "global_control_project_quality": {
+            "calls": 13,
+            "seconds": 0.0037484999920707196,
+            "queries": 1,
+            "sql_seconds": 0.0020669000077759847,
+            "self_seconds": 0.0037484999920707196,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0020669000077759847,
+            "cumulative_seconds": 1.418448600001284
+          },
+          "global_control_contribution_reads": {
+            "calls": 13,
+            "seconds": 0.07278310002584476,
+            "queries": 13,
+            "sql_seconds": 0.03884320001816377,
+            "self_seconds": 0.07278310002584476,
+            "self_queries": 13,
+            "self_sql_seconds": 0.03884320001816377,
+            "cumulative_seconds": 1.425393299999996
+          },
+          "global_control_contribution_validation": {
+            "calls": 13,
+            "seconds": 2.1500003640539944e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 2.1500003640539944e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.4254142999998294
+          },
+          "global_control_business_inputs": {
+            "calls": 13,
+            "seconds": 0.1682429000356933,
+            "queries": 26,
+            "sql_seconds": 0.09694200003286824,
+            "self_seconds": 0.1682429000356933,
+            "self_queries": 26,
+            "self_sql_seconds": 0.09694200003286824,
+            "cumulative_seconds": 1.4374640999885742
+          },
+          "global_control_stored_reads": {
+            "calls": 13,
+            "seconds": 0.062051599990809336,
+            "queries": 13,
+            "sql_seconds": 0.051022800005739555,
+            "self_seconds": 0.062051599990809336,
+            "self_queries": 13,
+            "self_sql_seconds": 0.051022800005739555,
+            "cumulative_seconds": 1.4418737999949371
+          },
+          "global_control_calculation": {
+            "calls": 1250,
+            "seconds": 0.18595979985548183,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.18595979985548183,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.447209899997688
+          },
+          "global_control_incomplete_counts": {
+            "calls": 3,
+            "seconds": 0.019395399998757057,
+            "queries": 3,
+            "sql_seconds": 0.013174400010029785,
+            "self_seconds": 0.019395399998757057,
+            "self_queries": 3,
+            "self_sql_seconds": 0.013174400010029785,
+            "cumulative_seconds": 1.4524711999983992
+          },
+          "global_control_writes": {
+            "calls": 3,
+            "seconds": 0.15265160000126343,
+            "queries": 3,
+            "sql_seconds": 0.12982069999270607,
+            "self_seconds": 0.15265160000126343,
+            "self_queries": 3,
+            "self_sql_seconds": 0.12982069999270607,
+            "cumulative_seconds": 1.4925769999972545
+          }
+        },
+        "counters": {
+          "global_control_batches": 13,
+          "global_control_keys": 1250,
+          "global_control_written": 1250
+        }
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "before",
+      "repetition": 1,
+      "seconds": 1.0033360000088578,
+      "metrics": {
+        "label": "global_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.0021669999987353,
+        "queries": 113,
+        "sql_seconds": 0.43557170004351065,
+        "peak_rss_bytes": 90218496,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "before",
+      "repetition": 2,
+      "seconds": 1.1015524999966146,
+      "metrics": {
+        "label": "global_controls-before",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.100788299998385,
+        "queries": 113,
+        "sql_seconds": 0.5119400999537902,
+        "peak_rss_bytes": 90218496,
+        "phases": {},
+        "counters": {}
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    },
+    {
+      "stage": "global_controls",
+      "variant": "after",
+      "repetition": 2,
+      "seconds": 1.5424742999894079,
+      "metrics": {
+        "label": "global_controls-after",
+        "job_id": null,
+        "diagnostic": true,
+        "seconds": 1.541748000003281,
+        "queries": 114,
+        "sql_seconds": 0.43628039995383006,
+        "peak_rss_bytes": 90218496,
+        "phases": {
+          "global_control_residual_statistics": {
+            "calls": 1,
+            "seconds": 0.0038323999906424433,
+            "queries": 1,
+            "sql_seconds": 0.0030949000065447763,
+            "self_seconds": 0.0038323999906424433,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0030949000065447763,
+            "cumulative_seconds": 0.0057800999929895625
+          },
+          "global_control_deferred_selection": {
+            "calls": 1,
+            "seconds": 1.4999968698248267e-06,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 1.4999968698248267e-06,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 0.007040500000584871
+          },
+          "global_control_key_selection": {
+            "calls": 14,
+            "seconds": 0.575170199983404,
+            "queries": 1,
+            "sql_seconds": 0.003436999992118217,
+            "self_seconds": 0.575170199983404,
+            "self_queries": 1,
+            "self_sql_seconds": 0.003436999992118217,
+            "cumulative_seconds": 1.5032401999924332
+          },
+          "global_control_source_reads": {
+            "calls": 13,
+            "seconds": 0.2120988999522524,
+            "queries": 26,
+            "sql_seconds": 0.05978300000424497,
+            "self_seconds": 0.2120988999522524,
+            "self_queries": 26,
+            "self_sql_seconds": 0.05978300000424497,
+            "cumulative_seconds": 1.4612253999948734
+          },
+          "global_control_ods_aggregations": {
+            "calls": 13,
+            "seconds": 0.12282790002063848,
+            "queries": 26,
+            "sql_seconds": 0.07400499998766463,
+            "self_seconds": 0.12282790002063848,
+            "self_queries": 26,
+            "self_sql_seconds": 0.07400499998766463,
+            "cumulative_seconds": 1.469067800004268
+          },
+          "global_control_project_quality": {
+            "calls": 13,
+            "seconds": 0.005838600001879968,
+            "queries": 1,
+            "sql_seconds": 0.0023092999908840284,
+            "self_seconds": 0.005838600001879968,
+            "self_queries": 1,
+            "self_sql_seconds": 0.0023092999908840284,
+            "cumulative_seconds": 1.4691778999986127
+          },
+          "global_control_contribution_reads": {
+            "calls": 13,
+            "seconds": 0.07572660001460463,
+            "queries": 13,
+            "sql_seconds": 0.039275099989026785,
+            "self_seconds": 0.07572660001460463,
+            "self_queries": 13,
+            "self_sql_seconds": 0.039275099989026785,
+            "cumulative_seconds": 1.47710659999575
+          },
+          "global_control_contribution_validation": {
+            "calls": 13,
+            "seconds": 1.930000144056976e-05,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 1.930000144056976e-05,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.4771223999996437
+          },
+          "global_control_business_inputs": {
+            "calls": 13,
+            "seconds": 0.1610538000240922,
+            "queries": 26,
+            "sql_seconds": 0.0941850999952294,
+            "self_seconds": 0.1610538000240922,
+            "self_queries": 26,
+            "self_sql_seconds": 0.0941850999952294,
+            "cumulative_seconds": 1.4881193000037456
+          },
+          "global_control_stored_reads": {
+            "calls": 13,
+            "seconds": 0.059454499947605655,
+            "queries": 13,
+            "sql_seconds": 0.0496718999784207,
+            "self_seconds": 0.059454499947605655,
+            "self_queries": 13,
+            "self_sql_seconds": 0.0496718999784207,
+            "cumulative_seconds": 1.4946499999932712
+          },
+          "global_control_calculation": {
+            "calls": 1250,
+            "seconds": 0.13639050000347197,
+            "queries": 0,
+            "sql_seconds": 0.0,
+            "self_seconds": 0.13639050000347197,
+            "self_queries": 0,
+            "self_sql_seconds": 0.0,
+            "cumulative_seconds": 1.5031965999951353
+          },
+          "global_control_incomplete_counts": {
+            "calls": 3,
+            "seconds": 0.018546399995102547,
+            "queries": 3,
+            "sql_seconds": 0.013349000000744127,
+            "self_seconds": 0.018546399995102547,
+            "self_queries": 3,
+            "self_sql_seconds": 0.013349000000744127,
+            "cumulative_seconds": 1.5104082000034396
+          },
+          "global_control_writes": {
+            "calls": 3,
+            "seconds": 0.11812110000755638,
+            "queries": 3,
+            "sql_seconds": 0.09593770001083612,
+            "self_seconds": 0.11812110000755638,
+            "self_queries": 3,
+            "self_sql_seconds": 0.09593770001083612,
+            "cumulative_seconds": 1.5414565999963088
+          }
+        },
+        "counters": {
+          "global_control_batches": 13,
+          "global_control_keys": 1250,
+          "global_control_written": 1250
+        }
+      },
+      "count": 5000,
+      "signature": "cc825e46ccb7dc27381d732f9f712875124079582cb8aba47d42641bab6865db"
+    }
+  ],
+  "equivalence_verified": true
+}

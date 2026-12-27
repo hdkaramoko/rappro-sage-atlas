@@ -93,7 +93,10 @@ document.addEventListener('DOMContentLoaded', () => {
           const fresh = root().querySelector('[data-workflow-search-form]');
           for (const [name, value] of criteria) if (field(fresh, name)) field(fresh, name).value = value;
         }
-        if (payload.confirmed) window.scrollTo({top: 0, behavior: 'instant'});
+        if (payload.confirmed || payload.correction_completed) {
+          document.getElementById('inventory-heading')?.focus({preventScroll: true});
+          window.scrollTo({top: 0, behavior: 'instant'});
+        }
       } else if (payload.target === 'summary') {
         root().querySelector('[data-workflow-summary]').innerHTML = payload.html;
         switchStep(true);

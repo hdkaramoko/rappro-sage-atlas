@@ -257,9 +257,17 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys, *, workflow_r
     inventory.business_version += 1
     inventory.save(update_fields=["business_version"])
     inventory = CampaignInventory.objects.select_related("campaign", "adjustment", "inventory_match").get(pk=inventory.pk)
+    sign_metadata = {}
+    adjustment = getattr(inventory, "adjustment", None)
+    if kind == "CORRECTION" and adjustment and adjustment.active and adjustment.reason == AtlasAdjustment.Reason.SIGN_ERROR:
+        from .sign_error import carry_origin, sign_error_preview
+        sign_metadata["sign_error_proof"] = sign_error_preview(inventory)["proof"]
+        if carry_origin.get():
+            sign_metadata.update(automatic=True, correction_origin=carry_origin.get())
+            user = None
     batch = _COLLECTIVE_CHANGES.get()
     if batch is not None:
-        after = _snapshot(inventory)
+        after = {**_snapshot(inventory), **sign_metadata}
         if workflow_request_hash is not None:
             after["workflow_request_hash"] = workflow_request_hash
         before = {**before, "financial_phase": "OPERATION_INITIAL"}
@@ -270,7 +278,8 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys, *, workflow_r
         return inventory
     signatures = recalculate(inventory.campaign, keys | affected_keys(inventory))
     inventory.refresh_from_db(fields=["control_key"])
-    after = {**_snapshot(inventory), "control_signatures": signatures, "actor_name": str(user) if user else "Automatique"}
+    after = {**_snapshot(inventory), **sign_metadata, "control_signatures": signatures,
+             "actor_name": str(user) if user else "Automatique"}
     if workflow_request_hash is not None:
         after["workflow_request_hash"] = workflow_request_hash
     CampaignAction.objects.create(inventory=inventory, request_id=key, request_hash=fingerprint,
@@ -288,7 +297,14 @@ def validate_adjustment(inventory, *, reason, amount, comment, cancel=False):
     if not cancel:
         if reason not in AtlasAdjustment.Reason.values:
             raise ValidationError("Choisissez un motif de correction.")
-        if reason == AtlasAdjustment.Reason.AMOUNT:
+        if reason == AtlasAdjustment.Reason.SIGN_ERROR:
+            from .sign_error import sign_error_preview
+            preview = sign_error_preview(inventory)
+            if not comment.strip():
+                raise ValidationError("Justifiez l'erreur de signe.")
+            if value is None or value.as_tuple().exponent < -2 or value != preview["target"]:
+                raise ValidationError("Le montant doit être l'opposé exact du montant source Atlas.")
+        elif reason == AtlasAdjustment.Reason.AMOUNT:
             if value is None or value.as_tuple().exponent < -2:
                 raise ValidationError("Le montant corrigé doit être un montant EUR fini à deux décimales.")
             original = source_amount(inventory)

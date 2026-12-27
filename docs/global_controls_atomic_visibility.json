@@ -1,0 +1,380 @@
+[
+  {
+    "at": "2026-12-26T19:40:55.417811+00:00",
+    "state": "IMPORTING",
+    "phase": "Préparation : sage_inventory",
+    "counts": {
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 455492
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Préparation : sage_inventory",
+      "completed": 965000,
+      "elapsed": 754.0,
+      "phase_elapsed": 182.81,
+      "updated_at": "2026-12-26T19:40:55.315743+00:00",
+      "durable": true,
+      "generation": "536fbfe6-bf50-4915-abef-932d2834687d"
+    }
+  },
+  {
+    "at": "2026-12-26T19:41:45.010292+00:00",
+    "state": "IMPORTING",
+    "phase": "Préparation : sage_inventory",
+    "counts": {
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 570492
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Préparation : sage_inventory",
+      "completed": 1080000,
+      "elapsed": 803.67,
+      "phase_elapsed": 232.48,
+      "updated_at": "2026-12-26T19:41:44.986714+00:00",
+      "durable": true,
+      "generation": "536fbfe6-bf50-4915-abef-932d2834687d"
+    }
+  },
+  {
+    "at": "2026-12-26T19:42:34.157270+00:00",
+    "state": "IMPORTING",
+    "phase": "Préparation : control",
+    "counts": {
+      "control": 57662,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Préparation : control",
+      "completed": 1219500,
+      "elapsed": 852.75,
+      "phase_elapsed": 9.33,
+      "updated_at": "2026-12-26T19:42:34.072812+00:00",
+      "durable": true,
+      "generation": "536fbfe6-bf50-4915-abef-932d2834687d"
+    }
+  },
+  {
+    "at": "2026-12-26T19:59:07.635461+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Contrôles préparés",
+      "completed": 41500,
+      "elapsed": 1319.88,
+      "phase_elapsed": 34.84,
+      "updated_at": "2026-12-26T19:50:21.187479+00:00",
+      "generation": "536fbfe6-bf50-4915-abef-932d2834687d"
+    }
+  },
+  {
+    "at": "2026-12-26T20:03:35.888523+00:00",
+    "state": "IMPORTING",
+    "phase": "Vérification du fichier",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Vérification du fichier",
+      "completed": 0,
+      "elapsed": 0.0,
+      "phase_elapsed": 0.0,
+      "updated_at": "2026-12-26T20:03:19.906595+00:00",
+      "generation": "aa209bec-76ca-4e5c-b909-96bb60290d7f"
+    }
+  },
+  {
+    "at": "2026-12-26T20:05:14.281583+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Inventaire préparé",
+      "completed": 181000,
+      "elapsed": 114.34,
+      "phase_elapsed": 38.09,
+      "updated_at": "2026-12-26T20:05:14.252966+00:00",
+      "generation": "aa209bec-76ca-4e5c-b909-96bb60290d7f"
+    }
+  },
+  {
+    "at": "2026-12-26T20:18:42.574449+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Report des validations examiné",
+      "completed": 17000,
+      "elapsed": 867.56,
+      "phase_elapsed": 150.44,
+      "updated_at": "2026-12-26T20:17:47.480035+00:00",
+      "generation": "aa209bec-76ca-4e5c-b909-96bb60290d7f"
+    }
+  },
+  {
+    "at": "2026-12-26T20:27:49.990584+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Contrôles globaux préparés",
+      "completed": 169000,
+      "elapsed": 1469.7,
+      "phase_elapsed": 202.47,
+      "updated_at": "2026-12-26T20:27:49.624480+00:00",
+      "generation": "aa209bec-76ca-4e5c-b909-96bb60290d7f"
+    }
+  },
+  {
+    "at": "2026-12-27T01:58:40.171274+00:00",
+    "state": "INTERRUPTED",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Contrôles préparés",
+      "completed": 330500,
+      "elapsed": 570.47,
+      "phase_elapsed": 227.77,
+      "updated_at": "2026-12-26T20:51:04.442738+00:00",
+      "generation": "1756f99d-b542-4065-ab55-376d88bc8a72"
+    }
+  },
+  {
+    "at": "2026-12-27T02:16:20.722171+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Report des validations examiné",
+      "completed": 17000,
+      "elapsed": 918.7,
+      "phase_elapsed": 142.78,
+      "updated_at": "2026-12-27T02:14:25.063172+00:00",
+      "generation": "646f2cac-56b4-407f-b190-2213ed0bad24"
+    }
+  },
+  {
+    "at": "2026-12-27T02:24:21.645161+00:00",
+    "state": "IMPORTING",
+    "phase": "Finalisation et publication atomiques",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      3
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": false,
+        "is_current": false
+      }
+    ],
+    "live_progress": {
+      "phase": "Contrôles globaux préparés",
+      "completed": 162500,
+      "elapsed": 1515.11,
+      "phase_elapsed": 207.72,
+      "updated_at": "2026-12-27T02:24:21.474482+00:00",
+      "generation": "646f2cac-56b4-407f-b190-2213ed0bad24"
+    }
+  },
+  {
+    "at": "2026-12-27T02:56:49.219542+00:00",
+    "state": "SUCCESS",
+    "phase": "Publication terminée",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    },
+    "visible_current": [
+      4
+    ],
+    "imported_campaign": [
+      {
+        "id": 4,
+        "published": true,
+        "is_current": true
+      }
+    ],
+    "live_progress": {
+      "phase": "Publication terminée",
+      "completed": 15598,
+      "elapsed": 3430.77,
+      "phase_elapsed": 0.0,
+      "updated_at": "2026-12-27T02:56:17.174693+00:00",
+      "generation": "646f2cac-56b4-407f-b190-2213ed0bad24"
+    }
+  }
+]

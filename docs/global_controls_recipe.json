@@ -1,0 +1,647 @@
+{
+  "source": "campagne_25122026.jsonl",
+  "source_bytes": 2074447334,
+  "generated_at": "2026-12-26T12:40:33.718631+00:00",
+  "footer": {
+    "complete": 15598,
+    "inventory_count": 465700,
+    "bap_history_count": 43808,
+    "sage_inventory_count": 636217,
+    "odg_plan_count": 1015,
+    "stream_sha256": "ac4bb6d901d3acc7abb606737d4f5568a34245a24f7ec7e134c09ed9cd98ebc3",
+    "control_count": 392802,
+    "control_statuses": {
+      "BALANCED": 370251,
+      "UNKNOWN": 11246,
+      "SHORTFALL": 11230,
+      "EXCESS": 75
+    }
+  },
+  "previous_campaign_ids": [
+    3,
+    1
+  ],
+  "work_mem_mib": 4,
+  "historical_before": {
+    "campaigninventory": [
+      [
+        1,
+        405338,
+        "233991713257396476374588"
+      ],
+      [
+        3,
+        452698,
+        "261332912697036848084794"
+      ]
+    ],
+    "campaignsageentry": [
+      [
+        1,
+        553756,
+        "319410626657869718201547"
+      ],
+      [
+        3,
+        618256,
+        "356519908201806329277065"
+      ]
+    ],
+    "campaignglobalcontrol": [
+      [
+        1,
+        352640,
+        "203332900728809313774408"
+      ],
+      [
+        3,
+        395348,
+        "228028425032224421299833"
+      ]
+    ],
+    "campaignreview": [
+      [
+        1,
+        16330,
+        "9462757854402769272214"
+      ],
+      [
+        3,
+        17739,
+        "10140009805662245297611"
+      ]
+    ]
+  },
+  "job_id": "961e5bf1-bf2c-4a11-9780-e879543d51cf",
+  "resume_checkpoint": {
+    "committed_batches": 3111,
+    "section": "complete",
+    "counts": {
+      "control": 392802,
+      "complete": 1,
+      "odg_plan": 1015,
+      "proposal": 15598,
+      "inventory": 465700,
+      "bap_history": 43808,
+      "sage_inventory": 636217
+    }
+  },
+  "prior_attempt_progress": {
+    "phase": "Contrôles préparés",
+    "completed": 330500,
+    "elapsed": 570.47,
+    "phase_elapsed": 227.77,
+    "updated_at": "2026-12-26T20:51:04.442738+00:00",
+    "generation": "1756f99d-b542-4065-ab55-376d88bc8a72"
+  },
+  "interrupted_attempts": [
+    {
+      "phase": "Contrôles préparés",
+      "completed": 41500,
+      "elapsed": 1319.88,
+      "phase_elapsed": 34.84,
+      "updated_at": "2026-12-26T19:50:21.187479+00:00",
+      "generation": "536fbfe6-bf50-4915-abef-932d2834687d"
+    },
+    {
+      "phase": "Contrôles globaux préparés",
+      "completed": 389000,
+      "elapsed": 1735.31,
+      "phase_elapsed": 468.08,
+      "updated_at": "2026-12-26T20:32:15.236886+00:00",
+      "generation": "aa209bec-76ca-4e5c-b909-96bb60290d7f"
+    },
+    {
+      "phase": "Contrôles préparés",
+      "completed": 330500,
+      "elapsed": 570.47,
+      "phase_elapsed": 227.77,
+      "updated_at": "2026-12-26T20:51:04.442738+00:00",
+      "generation": "1756f99d-b542-4065-ab55-376d88bc8a72"
+    }
+  ],
+  "state": "SUCCESS",
+  "recipe_complete": true,
+  "error": "",
+  "seconds": 3465.095865199997,
+  "metrics": {
+    "label": "global-controls-final-recipe",
+    "job_id": "961e5bf1-bf2c-4a11-9780-e879543d51cf",
+    "diagnostic": true,
+    "seconds": 3465.0746707999933,
+    "queries": 449996,
+    "sql_seconds": 1931.1699530932237,
+    "peak_rss_bytes": 3912134656,
+    "phases": {
+      "verification": {
+        "calls": 1,
+        "seconds": 78.62944800000696,
+        "queries": 6075,
+        "sql_seconds": 9.018566499478766,
+        "self_seconds": 78.62944800000696,
+        "self_queries": 6075,
+        "self_sql_seconds": 9.018566499478766,
+        "cumulative_seconds": 78.69954750000034
+      },
+      "preparation": {
+        "calls": 1,
+        "seconds": 0.010497499999473803,
+        "queries": 1,
+        "sql_seconds": 0.006266600001254119,
+        "self_seconds": 0.010497499999473803,
+        "self_queries": 1,
+        "self_sql_seconds": 0.006266600001254119,
+        "cumulative_seconds": 78.83075399999507
+      },
+      "inventory_statistics": {
+        "calls": 1,
+        "seconds": 4.919087999995099,
+        "queries": 2,
+        "sql_seconds": 4.912982299996656,
+        "self_seconds": 4.919087999995099,
+        "self_queries": 2,
+        "self_sql_seconds": 4.912982299996656,
+        "cumulative_seconds": 83.77083439999842
+      },
+      "publication_batch_reads": {
+        "calls": 15598,
+        "seconds": 9.832724601234077,
+        "queries": 312,
+        "sql_seconds": 4.421149699934176,
+        "self_seconds": 9.832724601234077,
+        "self_queries": 312,
+        "self_sql_seconds": 4.421149699934176,
+        "cumulative_seconds": 390.72278719999304
+      },
+      "projection_writes": {
+        "calls": 15598,
+        "seconds": 69.62479730008636,
+        "queries": 46030,
+        "sql_seconds": 45.32026629903703,
+        "self_seconds": 69.62479730008636,
+        "self_queries": 46030,
+        "self_sql_seconds": 45.32026629903703,
+        "cumulative_seconds": 390.73222740000347
+      },
+      "proposal_decision_carry": {
+        "calls": 15598,
+        "seconds": 43.874285801226506,
+        "queries": 17393,
+        "sql_seconds": 23.161954400813556,
+        "self_seconds": 43.874285801226506,
+        "self_queries": 17393,
+        "self_sql_seconds": 23.161954400813556,
+        "cumulative_seconds": 390.7404905000003
+      },
+      "odg_plan_validation": {
+        "calls": 1,
+        "seconds": 54.18356549998862,
+        "queries": 2160,
+        "sql_seconds": 12.810123200411908,
+        "self_seconds": 54.18356549998862,
+        "self_queries": 2160,
+        "self_sql_seconds": 12.810123200411908,
+        "cumulative_seconds": 745.4418541999912
+      },
+      "inventory_absences": {
+        "calls": 1,
+        "seconds": 17.337423399992986,
+        "queries": 18,
+        "sql_seconds": 0.17861909998464398,
+        "self_seconds": 17.337423399992986,
+        "self_queries": 18,
+        "self_sql_seconds": 0.17861909998464398,
+        "cumulative_seconds": 763.2893080999929
+      },
+      "control_statistics": {
+        "calls": 1,
+        "seconds": 1.928728900005808,
+        "queries": 6,
+        "sql_seconds": 1.927756600009161,
+        "self_seconds": 1.928728900005808,
+        "self_queries": 6,
+        "self_sql_seconds": 1.927756600009161,
+        "cumulative_seconds": 765.2386979000003
+      },
+      "validation_carry": {
+        "calls": 1,
+        "seconds": 287.13599879998947,
+        "queries": 135327,
+        "sql_seconds": 163.91416849486995,
+        "self_seconds": 287.13599879998947,
+        "self_queries": 135327,
+        "self_sql_seconds": 163.91416849486995,
+        "cumulative_seconds": 1052.374714199992
+      },
+      "automatic_collective_validations": {
+        "calls": 1,
+        "seconds": 246.88060899999982,
+        "queries": 60341,
+        "sql_seconds": 96.65461240059813,
+        "self_seconds": 246.88060899999982,
+        "self_queries": 60341,
+        "self_sql_seconds": 96.65461240059813,
+        "cumulative_seconds": 1299.301648499997
+      },
+      "global_control_deferred_selection": {
+        "calls": 2,
+        "seconds": 4.399913200002629,
+        "queries": 4,
+        "sql_seconds": 4.126906900011818,
+        "self_seconds": 4.399913200002629,
+        "self_queries": 4,
+        "self_sql_seconds": 4.126906900011818,
+        "cumulative_seconds": 2838.357042299991
+      },
+      "global_control_key_selection": {
+        "calls": 6327,
+        "seconds": 18.38308380021772,
+        "queries": 2,
+        "sql_seconds": 0.03855900000780821,
+        "self_seconds": 18.38308380021772,
+        "self_queries": 2,
+        "self_sql_seconds": 0.03855900000780821,
+        "cumulative_seconds": 2847.9635815999936
+      },
+      "global_control_source_reads": {
+        "calls": 5135,
+        "seconds": 90.6052896000765,
+        "queries": 10270,
+        "sql_seconds": 24.0352580005856,
+        "self_seconds": 90.6052896000765,
+        "self_queries": 10270,
+        "self_sql_seconds": 24.0352580005856,
+        "cumulative_seconds": 2847.9150047000003
+      },
+      "global_control_ods_aggregations": {
+        "calls": 5135,
+        "seconds": 36.68342899985146,
+        "queries": 8178,
+        "sql_seconds": 21.80703089966846,
+        "self_seconds": 36.68342899985146,
+        "self_queries": 8178,
+        "self_sql_seconds": 21.80703089966846,
+        "cumulative_seconds": 2847.922259400002
+      },
+      "global_control_project_quality": {
+        "calls": 5135,
+        "seconds": 8.045934300142108,
+        "queries": 2927,
+        "sql_seconds": 3.423492800342501,
+        "self_seconds": 8.045934300142108,
+        "self_queries": 2927,
+        "self_sql_seconds": 3.423492800342501,
+        "cumulative_seconds": 2847.9303277
+      },
+      "global_control_contribution_reads": {
+        "calls": 5135,
+        "seconds": 156.74152990024595,
+        "queries": 12517,
+        "sql_seconds": 68.99295070058724,
+        "self_seconds": 156.74152990024595,
+        "self_queries": 12517,
+        "self_sql_seconds": 68.99295070058724,
+        "cumulative_seconds": 2847.9407590000046
+      },
+      "global_control_contribution_validation": {
+        "calls": 5135,
+        "seconds": 3.4504190996522084,
+        "queries": 0,
+        "sql_seconds": 0.0,
+        "self_seconds": 3.4504190996522084,
+        "self_queries": 0,
+        "self_sql_seconds": 0.0,
+        "cumulative_seconds": 2847.940831400003
+      },
+      "global_control_business_inputs": {
+        "calls": 5135,
+        "seconds": 95.7981844003225,
+        "queries": 9116,
+        "sql_seconds": 45.97851979776169,
+        "self_seconds": 95.7981844003225,
+        "self_queries": 9116,
+        "self_sql_seconds": 45.97851979776169,
+        "cumulative_seconds": 2847.9505486999988
+      },
+      "global_control_calculation": {
+        "calls": 391607,
+        "seconds": 59.99732459867664,
+        "queries": 0,
+        "sql_seconds": 0.0,
+        "self_seconds": 59.99732459867664,
+        "self_queries": 0,
+        "self_sql_seconds": 0.0,
+        "cumulative_seconds": 2847.963556200004
+      },
+      "global_control_incomplete_counts": {
+        "calls": 780,
+        "seconds": 7.93572190013947,
+        "queries": 780,
+        "sql_seconds": 4.694137200014666,
+        "self_seconds": 7.93572190013947,
+        "self_queries": 780,
+        "self_sql_seconds": 4.694137200014666,
+        "cumulative_seconds": 2847.9665108000045
+      },
+      "global_control_writes": {
+        "calls": 780,
+        "seconds": 55.08952240020153,
+        "queries": 780,
+        "sql_seconds": 44.14545879991783,
+        "self_seconds": 55.08952240020153,
+        "self_queries": 780,
+        "self_sql_seconds": 44.14545879991783,
+        "cumulative_seconds": 2847.999513399991
+      },
+      "source_controls": {
+        "calls": 1,
+        "seconds": 512.7843464000034,
+        "queries": 41246,
+        "sql_seconds": 196.6070769995422,
+        "self_seconds": 30.12120300201059,
+        "self_queries": 2335,
+        "self_sql_seconds": 2.847773800356663,
+        "cumulative_seconds": 1812.0944690000033
+      },
+      "carry_identification": {
+        "calls": 1,
+        "seconds": 8.310784299988882,
+        "queries": 65,
+        "sql_seconds": 2.9123428000020795,
+        "self_seconds": 8.310784299988882,
+        "self_queries": 65,
+        "self_sql_seconds": 2.9123428000020795,
+        "cumulative_seconds": 1820.442074199993
+      },
+      "global_control_stored_reads": {
+        "calls": 1243,
+        "seconds": 312.0705708997266,
+        "queries": 1243,
+        "sql_seconds": 311.2593449002743,
+        "self_seconds": 312.0705708997266,
+        "self_queries": 1243,
+        "self_sql_seconds": 311.2593449002743,
+        "cumulative_seconds": 2847.9531489999936
+      },
+      "carry_source_comparison": {
+        "calls": 979,
+        "seconds": 0.014681800123071298,
+        "queries": 0,
+        "sql_seconds": 0.0,
+        "self_seconds": 0.014681800123071298,
+        "self_queries": 0,
+        "self_sql_seconds": 0.0,
+        "cumulative_seconds": 1876.9936297999957
+      },
+      "carry_sage_search": {
+        "calls": 1,
+        "seconds": 0.15875879999657627,
+        "queries": 2,
+        "sql_seconds": 0.05234829999972135,
+        "self_seconds": 0.15875879999657627,
+        "self_queries": 2,
+        "self_sql_seconds": 0.05234829999972135,
+        "cumulative_seconds": 1877.1551637999946
+      },
+      "carry_validation_restore": {
+        "calls": 932,
+        "seconds": 4.477925299594062,
+        "queries": 1864,
+        "sql_seconds": 2.470183600191376,
+        "self_seconds": 4.477925299594062,
+        "self_queries": 1864,
+        "self_sql_seconds": 2.470183600191376,
+        "cumulative_seconds": 1918.8889449999988
+      },
+      "carry_alert_audit": {
+        "calls": 979,
+        "seconds": 12.833866999892052,
+        "queries": 6824,
+        "sql_seconds": 8.240297300319071,
+        "self_seconds": 12.833866999892052,
+        "self_queries": 6824,
+        "self_sql_seconds": 8.240297300319071,
+        "cumulative_seconds": 1919.3559532999934
+      },
+      "carry_correction_restore": {
+        "calls": 127,
+        "seconds": 0.6244813000084832,
+        "queries": 381,
+        "sql_seconds": 0.40944329991179984,
+        "self_seconds": 0.6244813000084832,
+        "self_queries": 381,
+        "self_sql_seconds": 0.40944329991179984,
+        "cumulative_seconds": 1913.9401325999934
+      },
+      "carry_financial_finalization": {
+        "calls": 1,
+        "seconds": 8.667355999990832,
+        "queries": 267,
+        "sql_seconds": 4.502170299965655,
+        "self_seconds": 1.0360464999685064,
+        "self_queries": 222,
+        "self_sql_seconds": 0.9120879999827594,
+        "cumulative_seconds": 1928.0233294999925
+      },
+      "business_carry": {
+        "calls": 1,
+        "seconds": 115.95388870000897,
+        "queries": 20097,
+        "sql_seconds": 72.72175499984587,
+        "self_seconds": 76.07403060028446,
+        "self_queries": 10569,
+        "self_sql_seconds": 49.780776599553064,
+        "cumulative_seconds": 1928.0588787000015
+      },
+      "odg_cascade": {
+        "calls": 1,
+        "seconds": 908.5725608999928,
+        "queries": 23077,
+        "sql_seconds": 828.8705425999651,
+        "self_seconds": 564.0967626988568,
+        "self_queries": 16352,
+        "self_sql_seconds": 502.17243109986885,
+        "cumulative_seconds": 2836.649671399995
+      },
+      "global_control_residual_statistics": {
+        "calls": 1,
+        "seconds": 1.7042060000094352,
+        "queries": 4,
+        "sql_seconds": 1.703158499993151,
+        "self_seconds": 1.7042060000094352,
+        "self_queries": 4,
+        "self_sql_seconds": 1.703158499993151,
+        "cumulative_seconds": 2838.355689200005
+      },
+      "global_controls": {
+        "calls": 1,
+        "seconds": 11.349921199987875,
+        "queries": 16,
+        "sql_seconds": 1.8043624999991152,
+        "self_seconds": 0.007046800004900433,
+        "self_queries": 1,
+        "self_sql_seconds": 0.0012348000018391758,
+        "cumulative_seconds": 2847.9996204999916
+      },
+      "global_control_statistics": {
+        "calls": 1,
+        "seconds": 1.6936277000058908,
+        "queries": 4,
+        "sql_seconds": 1.69255210000847,
+        "self_seconds": 1.6936277000058908,
+        "self_queries": 4,
+        "self_sql_seconds": 1.69255210000847,
+        "cumulative_seconds": 2849.693270200005
+      },
+      "control_index": {
+        "calls": 1,
+        "seconds": 3.4480668000032892,
+        "queries": 46,
+        "sql_seconds": 2.2350145000236807,
+        "self_seconds": 3.4480668000032892,
+        "self_queries": 46,
+        "self_sql_seconds": 2.2350145000236807,
+        "cumulative_seconds": 2853.141363100003
+      },
+      "accounting": {
+        "calls": 1,
+        "seconds": 542.5927716000006,
+        "queries": 51165,
+        "sql_seconds": 291.69585129834013,
+        "self_seconds": 542.5927716000006,
+        "self_queries": 51165,
+        "self_sql_seconds": 291.69585129834013,
+        "cumulative_seconds": 3395.741828500002
+      },
+      "campaign_publication": {
+        "calls": 1,
+        "seconds": 3347.2880153000006,
+        "queries": 443879,
+        "sql_seconds": 1917.147279593788,
+        "self_seconds": 520.0946986974741,
+        "self_queries": 46641,
+        "self_sql_seconds": 173.13147440040484,
+        "cumulative_seconds": 3431.082798599993
+      },
+      "publication": {
+        "calls": 1,
+        "seconds": 3381.2528081000055,
+        "queries": 443894,
+        "sql_seconds": 1917.1707478937606,
+        "self_seconds": 33.96479280000494,
+        "self_queries": 15,
+        "self_sql_seconds": 0.02346829997259192,
+        "cumulative_seconds": 3465.0374826000043
+      },
+      "resumable_import": {
+        "calls": 1,
+        "seconds": 3386.2695229999954,
+        "queries": 443904,
+        "sql_seconds": 1922.0983797937806,
+        "self_seconds": 0.08712939999531955,
+        "self_queries": 7,
+        "self_sql_seconds": 0.008383000022149645,
+        "cumulative_seconds": 3465.0473192999925
+      }
+    },
+    "counters": {
+      "verification_passes": 1,
+      "verification_bytes": 2074447334,
+      "publication_passes": 1,
+      "inventory_absent_rows_written": 633,
+      "inventory_absent_batches": 2,
+      "global_control_batches": 5135,
+      "global_control_keys": 408471,
+      "global_control_written": 389193,
+      "carry_candidates": 979,
+      "carry_validations_restored": 932,
+      "carry_reexaminations": 45
+    }
+  },
+  "historical_after": {
+    "campaigninventory": [
+      [
+        1,
+        405338,
+        "233991713257396476374588"
+      ],
+      [
+        3,
+        452698,
+        "261332912697036848084794"
+      ]
+    ],
+    "campaignsageentry": [
+      [
+        1,
+        553756,
+        "319410626657869718201547"
+      ],
+      [
+        3,
+        618256,
+        "356519908201806329277065"
+      ]
+    ],
+    "campaignglobalcontrol": [
+      [
+        1,
+        352640,
+        "203332900728809313774408"
+      ],
+      [
+        3,
+        395348,
+        "228028425032224421299833"
+      ]
+    ],
+    "campaignreview": [
+      [
+        1,
+        16330,
+        "9462757854402769272214"
+      ],
+      [
+        3,
+        17739,
+        "10140009805662245297611"
+      ]
+    ]
+  },
+  "historical_unchanged": true,
+  "staging_reused": true,
+  "campaign": {
+    "id": 4,
+    "published": true,
+    "is_current": true,
+    "atlas": 466333,
+    "sage": 636217,
+    "global_controls": 406866,
+    "reviews": 17359
+  },
+  "idempotence_verified": true,
+  "prior_suspension": {
+    "reason": "Suspension demandee par utilisateur : quota ; passation prioritaire",
+    "job_active": false,
+    "worker_stopped": true,
+    "postgres_container_stopped": true,
+    "publication_rolled_back": true,
+    "current_campaign_id": 3,
+    "staging_campaign_id": 4,
+    "committed_batches": 3111,
+    "next_offset": 2074447334,
+    "line_number": 1555142,
+    "last_provisional_progress": {
+      "phase": "Controles prepares",
+      "completed": 330500,
+      "elapsed": 570.47
+    }
+  },
+  "completed_on": "2026-12-27",
+  "initial_references_preserved": true,
+  "business_history_unchanged": true,
+  "atomic_visibility_verified": true,
+  "invariants_report": "global_controls_recipe_invariants.json",
+  "deployment_verdict": "GO DEV conditionnel au manifeste versionne",
+  "local_postgresql_stopped_after_recipe": true
+}

@@ -1,0 +1,111 @@
+{
+  "job_id": "961e5bf1-bf2c-4a11-9780-e879543d51cf",
+  "campaign_id": 4,
+  "read_only": true,
+  "checks": {
+    "single_current_campaign": true,
+    "staging_reused": true,
+    "source_volumes": true,
+    "unique_atlas": true,
+    "unique_sage": true,
+    "unique_global": true,
+    "unique_reviews": true,
+    "signatures_and_states": true,
+    "carried_authors": true,
+    "carried_validation_dates": true,
+    "allocation_campaigns": true,
+    "manual_allocations_totals": true,
+    "pending_control_projection": true,
+    "pending_reexaminations_have_reasons": true,
+    "validated_contributions_totals": true
+  },
+  "volumes": {
+    "atlas_present": 465700,
+    "atlas_absent": 633,
+    "sage": 636217,
+    "global_controls": 406866,
+    "reviews": 17359
+  },
+  "signatures_checked": 407343,
+  "signature_errors": [],
+  "carried_author_mismatches": 0,
+  "review_outcomes": [
+    {
+      "comparison": "CARRIED",
+      "decision__state": "VALIDATED",
+      "decision__validation_source": "MANUAL",
+      "count": 932
+    },
+    {
+      "comparison": "UNCHANGED",
+      "decision__state": "VALIDATED",
+      "decision__validation_source": "AUTO",
+      "count": 6
+    },
+    {
+      "comparison": "NEW",
+      "decision__state": "DRAFT",
+      "decision__validation_source": "MANUAL",
+      "count": 238
+    },
+    {
+      "comparison": "CHANGED",
+      "decision__state": "DRAFT",
+      "decision__validation_source": "MANUAL",
+      "count": 61
+    },
+    {
+      "comparison": "CARRIED",
+      "decision__state": "VALIDATED",
+      "decision__validation_source": "AUTO",
+      "count": 12268
+    },
+    {
+      "comparison": "NEW",
+      "decision__state": "VALIDATED",
+      "decision__validation_source": "AUTO",
+      "count": 8
+    },
+    {
+      "comparison": "CHANGED",
+      "decision__state": "VALIDATED",
+      "decision__validation_source": "AUTO",
+      "count": 1358
+    },
+    {
+      "comparison": "UNCHANGED",
+      "decision__state": "DRAFT",
+      "decision__validation_source": "MANUAL",
+      "count": 2488
+    }
+  ],
+  "control_states": [
+    {
+      "current_state": "ECART",
+      "has_pending": false,
+      "count": 7863
+    },
+    {
+      "current_state": "ECART",
+      "has_pending": true,
+      "count": 98
+    },
+    {
+      "current_state": "EQUILIBRE",
+      "has_pending": false,
+      "count": 395322
+    },
+    {
+      "current_state": "EXCLU",
+      "has_pending": false,
+      "count": 3312
+    },
+    {
+      "current_state": "INDETERMINE",
+      "has_pending": false,
+      "count": 271
+    }
+  ],
+  "pending_reexaminations": 45,
+  "all_passed": true
+}

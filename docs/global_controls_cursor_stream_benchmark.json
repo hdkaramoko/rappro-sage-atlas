@@ -1,0 +1,2093 @@
+{
+  "keys": 400000,
+  "inventory_rows_per_source": 800000,
+  "stored_keys": 360000,
+  "timeout_seconds": 15,
+  "synthetic": true,
+  "key_characters": 64,
+  "measurements": [
+    {
+      "variant": "before",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 0,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT (\"reconciliation_campaignsageentry\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT (\"reconciliation_campaigninventory\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10674533200.86,
+            "Total Cost": 10674535226.68,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10674533200.86,
+                "Total Cost": 10674534213.77,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Gather",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 1000.55,
+                    "Total Cost": 10674434528.48,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Workers Planned": 2,
+                    "Single Copy": false,
+                    "Plans": [
+                      {
+                        "Node Type": "Append",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": true,
+                        "Async Capable": false,
+                        "Startup Cost": 0.55,
+                        "Total Cost": 10674393011.98,
+                        "Plan Rows": 168819,
+                        "Plan Width": 146,
+                        "Disabled": false,
+                        "Subplans Removed": 0,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5405748508.79,
+                            "Plan Rows": 168042,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 1",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "atlas_missing_sage_idx",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5268643659.1,
+                            "Plan Rows": 777,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 2",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0_1",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 24975057039.98,
+            "Total Cost": 24975059065.81,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 24975057039.98,
+                "Total Cost": 24975058052.9,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.55,
+                    "Total Cost": 24974958367.61,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Only Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "sage_campaign_group_idx",
+                        "Relation Name": "reconciliation_campaignsageentry",
+                        "Alias": "reconciliation_campaignsageentry",
+                        "Startup Cost": 0.55,
+                        "Total Cost": 12973750923.82,
+                        "Plan Rows": 403300,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "(campaign_id = 3)",
+                        "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 1",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "atlas_campaign_project_idx",
+                        "Relation Name": "reconciliation_campaigninventory",
+                        "Alias": "reconciliation_campaigninventory",
+                        "Startup Cost": 0.43,
+                        "Total Cost": 12001205417.96,
+                        "Plan Rows": 1865,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "((campaign_id = 3) AND (present = true))",
+                        "Filter": "(((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 2",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "error": "OperationalError",
+      "detail": "canceling statement due to statement timeout",
+      "wall_seconds": 15.039591900000232
+    },
+    {
+      "variant": "after",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 0,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaignsageentry\".\"control_key\")) LIMIT 1))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaigninventory\".\"control_key\")) LIMIT 1))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        1,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        1,
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 268955.55,
+            "Total Cost": 270996.27,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 268955.55,
+                "Total Cost": 269975.91,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 169536.14,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Gather",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 1000.98,
+                        "Total Cost": 67932.12,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Workers Planned": 2,
+                        "Single Copy": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Nested Loop",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Join Type": "Anti",
+                            "Startup Cost": 0.97,
+                            "Total Cost": 66755.32,
+                            "Plan Rows": 737,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Inner Unique": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": true,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                                "Relation Name": "reconciliation_campaigninventory",
+                                "Alias": "reconciliation_campaigninventory",
+                                "Startup Cost": 0.43,
+                                "Total Cost": 58714.43,
+                                "Plan Rows": 1555,
+                                "Plan Width": 46,
+                                "Disabled": false,
+                                "Index Cond": "(campaign_id = 3)",
+                                "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                              },
+                              {
+                                "Node Type": "Index Only Scan",
+                                "Parent Relationship": "Inner",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "campaign_global_key",
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.55,
+                                "Total Cost": 5.17,
+                                "Plan Rows": 1,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 285909.28,
+            "Total Cost": 287950.0,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 285909.28,
+                "Total Cost": 286929.64,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 186489.88,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Nested Loop",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 0.97,
+                        "Total Cost": 84885.85,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.43,
+                            "Total Cost": 65592.88,
+                            "Plan Rows": 3731,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                          },
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "campaign_global_key",
+                            "Relation Name": "reconciliation_campaignglobalcontrol",
+                            "Alias": "U0_1",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5.17,
+                            "Plan Rows": 1,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "first_key_seconds": 4.641426399990451,
+      "keys": 40000,
+      "signature": "39d59920613e6bbc6f9f8c09ab69bac2a050ab1f953cfdba7126e57b029c1398",
+      "stream_seconds": 4.975257400001283,
+      "wall_seconds": 4.983775200002128
+    },
+    {
+      "variant": "after",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 1,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaignsageentry\".\"control_key\")) LIMIT 1))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaigninventory\".\"control_key\")) LIMIT 1))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        1,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        1,
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 268955.55,
+            "Total Cost": 270996.27,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 268955.55,
+                "Total Cost": 269975.91,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 169536.14,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Gather",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 1000.98,
+                        "Total Cost": 67932.12,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Workers Planned": 2,
+                        "Single Copy": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Nested Loop",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Join Type": "Anti",
+                            "Startup Cost": 0.97,
+                            "Total Cost": 66755.32,
+                            "Plan Rows": 737,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Inner Unique": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": true,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                                "Relation Name": "reconciliation_campaigninventory",
+                                "Alias": "reconciliation_campaigninventory",
+                                "Startup Cost": 0.43,
+                                "Total Cost": 58714.43,
+                                "Plan Rows": 1555,
+                                "Plan Width": 46,
+                                "Disabled": false,
+                                "Index Cond": "(campaign_id = 3)",
+                                "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                              },
+                              {
+                                "Node Type": "Index Only Scan",
+                                "Parent Relationship": "Inner",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "campaign_global_key",
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.55,
+                                "Total Cost": 5.17,
+                                "Plan Rows": 1,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 285909.28,
+            "Total Cost": 287950.0,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 285909.28,
+                "Total Cost": 286929.64,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 186489.88,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Nested Loop",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 0.97,
+                        "Total Cost": 84885.85,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.43,
+                            "Total Cost": 65592.88,
+                            "Plan Rows": 3731,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                          },
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "campaign_global_key",
+                            "Relation Name": "reconciliation_campaignglobalcontrol",
+                            "Alias": "U0_1",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5.17,
+                            "Plan Rows": 1,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "first_key_seconds": 4.336782099999255,
+      "keys": 40000,
+      "signature": "39d59920613e6bbc6f9f8c09ab69bac2a050ab1f953cfdba7126e57b029c1398",
+      "stream_seconds": 4.680861000000732,
+      "wall_seconds": 4.68913299999258
+    },
+    {
+      "variant": "before",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 1,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT (\"reconciliation_campaignsageentry\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT (\"reconciliation_campaigninventory\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10674533200.86,
+            "Total Cost": 10674535226.68,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10674533200.86,
+                "Total Cost": 10674534213.77,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Gather",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 1000.55,
+                    "Total Cost": 10674434528.48,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Workers Planned": 2,
+                    "Single Copy": false,
+                    "Plans": [
+                      {
+                        "Node Type": "Append",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": true,
+                        "Async Capable": false,
+                        "Startup Cost": 0.55,
+                        "Total Cost": 10674393011.98,
+                        "Plan Rows": 168819,
+                        "Plan Width": 146,
+                        "Disabled": false,
+                        "Subplans Removed": 0,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5405748508.79,
+                            "Plan Rows": 168042,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 1",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "atlas_missing_sage_idx",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5268643659.1,
+                            "Plan Rows": 777,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 2",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0_1",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 24975057039.98,
+            "Total Cost": 24975059065.81,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 24975057039.98,
+                "Total Cost": 24975058052.9,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.55,
+                    "Total Cost": 24974958367.61,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Only Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "sage_campaign_group_idx",
+                        "Relation Name": "reconciliation_campaignsageentry",
+                        "Alias": "reconciliation_campaignsageentry",
+                        "Startup Cost": 0.55,
+                        "Total Cost": 12973750923.82,
+                        "Plan Rows": 403300,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "(campaign_id = 3)",
+                        "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 1",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "atlas_campaign_project_idx",
+                        "Relation Name": "reconciliation_campaigninventory",
+                        "Alias": "reconciliation_campaigninventory",
+                        "Startup Cost": 0.43,
+                        "Total Cost": 12001205417.96,
+                        "Plan Rows": 1865,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "((campaign_id = 3) AND (present = true))",
+                        "Filter": "(((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 2",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "error": "OperationalError",
+      "detail": "canceling statement due to statement timeout",
+      "wall_seconds": 14.985502199997427
+    },
+    {
+      "variant": "before",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 2,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT (\"reconciliation_campaignsageentry\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT (\"reconciliation_campaigninventory\".\"control_key\" IN (SELECT \"U0\".\"key\" AS \"key\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE \"U0\".\"campaign_id\" = %s)))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10674533200.86,
+            "Total Cost": 10674535226.68,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10674533200.86,
+                "Total Cost": 10674534213.77,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Gather",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 1000.55,
+                    "Total Cost": 10674434528.48,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Workers Planned": 2,
+                    "Single Copy": false,
+                    "Plans": [
+                      {
+                        "Node Type": "Append",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": true,
+                        "Async Capable": false,
+                        "Startup Cost": 0.55,
+                        "Total Cost": 10674393011.98,
+                        "Plan Rows": 168819,
+                        "Plan Width": 146,
+                        "Disabled": false,
+                        "Subplans Removed": 0,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5405748508.79,
+                            "Plan Rows": 168042,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 1",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Member",
+                            "Parallel Aware": true,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "atlas_missing_sage_idx",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5268643659.1,
+                            "Plan Rows": 777,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                            "Plans": [
+                              {
+                                "Node Type": "Materialize",
+                                "Parent Relationship": "SubPlan",
+                                "Subplan Name": "SubPlan 2",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 31268.91,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Relation Name": "reconciliation_campaignglobalcontrol",
+                                    "Alias": "U0_1",
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 25249.89,
+                                    "Plan Rows": 360004,
+                                    "Plan Width": 65,
+                                    "Disabled": false,
+                                    "Filter": "(campaign_id = 3)"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 24975057039.98,
+            "Total Cost": 24975059065.81,
+            "Plan Rows": 405165,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 24975057039.98,
+                "Total Cost": 24975058052.9,
+                "Plan Rows": 405165,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.55,
+                    "Total Cost": 24974958367.61,
+                    "Plan Rows": 405165,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Only Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "sage_campaign_group_idx",
+                        "Relation Name": "reconciliation_campaignsageentry",
+                        "Alias": "reconciliation_campaignsageentry",
+                        "Startup Cost": 0.55,
+                        "Total Cost": 12973750923.82,
+                        "Plan Rows": 403300,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "(campaign_id = 3)",
+                        "Filter": "(NOT (ANY ((control_key)::text = ((SubPlan 1).col1)::text)))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 1",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "atlas_campaign_project_idx",
+                        "Relation Name": "reconciliation_campaigninventory",
+                        "Alias": "reconciliation_campaigninventory",
+                        "Startup Cost": 0.43,
+                        "Total Cost": 12001205417.96,
+                        "Plan Rows": 1865,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Index Cond": "((campaign_id = 3) AND (present = true))",
+                        "Filter": "(((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb) AND (NOT (ANY ((control_key)::text = ((SubPlan 2).col1)::text))))",
+                        "Plans": [
+                          {
+                            "Node Type": "Materialize",
+                            "Parent Relationship": "SubPlan",
+                            "Subplan Name": "SubPlan 2",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 31268.91,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 21,
+            "Options": {
+              "Inlining": true,
+              "Optimization": true,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "error": "OperationalError",
+      "detail": "canceling statement due to statement timeout",
+      "wall_seconds": 15.018474800002878
+    },
+    {
+      "variant": "after",
+      "fresh_statistics": true,
+      "work_mem_mib": 4,
+      "repetition": 2,
+      "sql": "(SELECT \"reconciliation_campaignsageentry\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaignsageentry\" WHERE (\"reconciliation_campaignsageentry\".\"campaign_id\" = %s AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaignsageentry\".\"control_key\")) LIMIT 1))) UNION (SELECT \"reconciliation_campaigninventory\".\"control_key\" AS \"control_key\" FROM \"reconciliation_campaigninventory\" WHERE (\"reconciliation_campaigninventory\".\"campaign_id\" = %s AND (\"reconciliation_campaigninventory\".\"data\" -> %s) = %s AND \"reconciliation_campaigninventory\".\"present\" AND NOT EXISTS(SELECT %s AS \"a\" FROM \"reconciliation_campaignglobalcontrol\" \"U0\" WHERE (\"U0\".\"campaign_id\" = %s AND \"U0\".\"key\" = (\"reconciliation_campaigninventory\".\"control_key\")) LIMIT 1))) ORDER BY 1 ASC",
+      "params": [
+        3,
+        1,
+        3,
+        3,
+        "bap_status",
+        "Jsonb('Comptabilisé')",
+        1,
+        3
+      ],
+      "estimated_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 268955.55,
+            "Total Cost": 270996.27,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 268955.55,
+                "Total Cost": 269975.91,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 169536.14,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Gather",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 1000.98,
+                        "Total Cost": 67932.12,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Workers Planned": 2,
+                        "Single Copy": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Nested Loop",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Join Type": "Anti",
+                            "Startup Cost": 0.97,
+                            "Total Cost": 66755.32,
+                            "Plan Rows": 737,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Inner Unique": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": true,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                                "Relation Name": "reconciliation_campaigninventory",
+                                "Alias": "reconciliation_campaigninventory",
+                                "Startup Cost": 0.43,
+                                "Total Cost": 58714.43,
+                                "Plan Rows": 1555,
+                                "Plan Width": 46,
+                                "Disabled": false,
+                                "Index Cond": "(campaign_id = 3)",
+                                "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                              },
+                              {
+                                "Node Type": "Index Only Scan",
+                                "Parent Relationship": "Inner",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Scan Direction": "Forward",
+                                "Index Name": "campaign_global_key",
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0_1",
+                                "Startup Cost": 0.55,
+                                "Total Cost": 5.17,
+                                "Plan Rows": 1,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "cursor_plan": [
+        {
+          "Plan": {
+            "Node Type": "Unique",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 285909.28,
+            "Total Cost": 287950.0,
+            "Plan Rows": 408144,
+            "Plan Width": 146,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 285909.28,
+                "Total Cost": 286929.64,
+                "Plan Rows": 408144,
+                "Plan Width": 146,
+                "Disabled": false,
+                "Sort Key": [
+                  "reconciliation_campaignsageentry.control_key"
+                ],
+                "Plans": [
+                  {
+                    "Node Type": "Append",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 33969.49,
+                    "Total Cost": 186489.88,
+                    "Plan Rows": 408144,
+                    "Plan Width": 146,
+                    "Disabled": false,
+                    "Subplans Removed": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Hash Join",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 33969.49,
+                        "Total Cost": 99563.31,
+                        "Plan Rows": 406376,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Hash Cond": "((reconciliation_campaignsageentry.control_key)::text = (\"U0\".key)::text)",
+                        "Plans": [
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "sage_campaign_group_idx",
+                            "Relation Name": "reconciliation_campaignsageentry",
+                            "Alias": "reconciliation_campaignsageentry",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 40564.03,
+                            "Plan Rows": 806599,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)"
+                          },
+                          {
+                            "Node Type": "Hash",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 25249.89,
+                            "Total Cost": 25249.89,
+                            "Plan Rows": 360004,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parent Relationship": "Outer",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Relation Name": "reconciliation_campaignglobalcontrol",
+                                "Alias": "U0",
+                                "Startup Cost": 0.0,
+                                "Total Cost": 25249.89,
+                                "Plan Rows": 360004,
+                                "Plan Width": 65,
+                                "Disabled": false,
+                                "Filter": "(campaign_id = 3)"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Nested Loop",
+                        "Parent Relationship": "Member",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Anti",
+                        "Startup Cost": 0.97,
+                        "Total Cost": 84885.85,
+                        "Plan Rows": 1768,
+                        "Plan Width": 46,
+                        "Disabled": false,
+                        "Inner Unique": false,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "reconciliation_campaigninventory_campaign_id_ebbda5fe",
+                            "Relation Name": "reconciliation_campaigninventory",
+                            "Alias": "reconciliation_campaigninventory",
+                            "Startup Cost": 0.43,
+                            "Total Cost": 65592.88,
+                            "Plan Rows": 3731,
+                            "Plan Width": 46,
+                            "Disabled": false,
+                            "Index Cond": "(campaign_id = 3)",
+                            "Filter": "(present AND ((data -> 'bap_status'::text) = '\"Comptabilisé\"'::jsonb))"
+                          },
+                          {
+                            "Node Type": "Index Only Scan",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "campaign_global_key",
+                            "Relation Name": "reconciliation_campaignglobalcontrol",
+                            "Alias": "U0_1",
+                            "Startup Cost": 0.55,
+                            "Total Cost": 5.17,
+                            "Plan Rows": 1,
+                            "Plan Width": 65,
+                            "Disabled": false,
+                            "Index Cond": "((campaign_id = 3) AND (key = (reconciliation_campaigninventory.control_key)::text))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "JIT": {
+            "Functions": 20,
+            "Options": {
+              "Inlining": false,
+              "Optimization": false,
+              "Expressions": true,
+              "Deforming": true
+            }
+          }
+        }
+      ],
+      "first_key_seconds": 4.236907200000132,
+      "keys": 40000,
+      "signature": "39d59920613e6bbc6f9f8c09ab69bac2a050ab1f953cfdba7126e57b029c1398",
+      "stream_seconds": 4.601549900005921,
+      "wall_seconds": 4.611142199995811
+    }
+  ],
+  "server": [
+    "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "4MB",
+    "128MB"
+  ],
+  "campaign_id": 3,
+  "equivalence_verified": true
+}

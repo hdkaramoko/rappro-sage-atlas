@@ -1,0 +1,433 @@
+{
+  "baseline_revision": "5aac6f45c7b7c9dbb49a1df160f4febc5d69ce33",
+  "runs": {
+    "candidate_sqlite_broad": {
+      "log": ".work_app/global-control-tests-sqlite-v2.log",
+      "tests": 242,
+      "seconds": 96.946,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_changed_atlas_proposes_correction_and_keeps_it_visible_next_time"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_form_post_correction_and_confirmation_are_audited"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_old_campaign_without_sage_inventory_displays_unavailable"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_ui_preview_has_no_side_effects_and_formats_amounts"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_missing_party_key_restored_on_correction_and_ui_allows_replacement"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_candidate_and_exact_gap_without_validation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_scope_reservations_versions_and_sign_remain_enforced"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_search_pagination_and_correction_invalidate_a_confirmation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_explicit_resolution_and_http_visibility_and_replay"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_historical_details_are_hidden_outside_authorized_portfolio"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_http_new_selection_resolves_with_current_user_provenance"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_inactive_author_and_portfolio_protection"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        }
+      ],
+      "passed": false
+    },
+    "baseline_sqlite_broad": {
+      "log": ".work_app/global-control-tests-baseline-sqlite.log",
+      "tests": 235,
+      "seconds": 94.51,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_changed_atlas_proposes_correction_and_keeps_it_visible_next_time"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_form_post_correction_and_confirmation_are_audited"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_old_campaign_without_sage_inventory_displays_unavailable"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_ui_preview_has_no_side_effects_and_formats_amounts"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_missing_party_key_restored_on_correction_and_ui_allows_replacement"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_candidate_and_exact_gap_without_validation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_scope_reservations_versions_and_sign_remain_enforced"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_search_pagination_and_correction_invalidate_a_confirmation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_explicit_resolution_and_http_visibility_and_replay"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_historical_details_are_hidden_outside_authorized_portfolio"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_http_new_selection_resolves_with_current_user_provenance"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_inactive_author_and_portfolio_protection"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        }
+      ],
+      "passed": false
+    },
+    "candidate_postgresql_broad": {
+      "log": ".work_app/global-control-tests-postgresql-v2.log",
+      "tests": 242,
+      "seconds": 345.717,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        }
+      ],
+      "passed": false
+    },
+    "baseline_postgresql_failures": {
+      "log": ".work_app/global-control-baseline-postgresql.log",
+      "tests": 6,
+      "seconds": 8.631,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        }
+      ],
+      "passed": false
+    },
+    "candidate_sqlite_targeted": {
+      "log": ".work_app/global-control-targeted-sqlite-v2.log",
+      "tests": 17,
+      "seconds": 3.188,
+      "issues": [],
+      "passed": true
+    },
+    "candidate_postgresql_targeted": {
+      "log": ".work_app/global-control-targeted-postgresql-v2.log",
+      "tests": 21,
+      "seconds": 6.368,
+      "issues": [],
+      "passed": true
+    },
+    "preliminary_candidate_sqlite_broad": {
+      "log": ".work_app/global-control-tests-sqlite.log",
+      "tests": 240,
+      "seconds": 110.647,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_changed_atlas_proposes_correction_and_keeps_it_visible_next_time"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_form_post_correction_and_confirmation_are_audited"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_old_campaign_without_sage_inventory_displays_unavailable"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_ui_preview_has_no_side_effects_and_formats_amounts"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_missing_party_key_restored_on_correction_and_ui_allows_replacement"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_candidate_and_exact_gap_without_validation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_scope_reservations_versions_and_sign_remain_enforced"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_search_pagination_and_correction_invalidate_a_confirmation"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_explicit_resolution_and_http_visibility_and_replay"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_historical_details_are_hidden_outside_authorized_portfolio"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_http_new_selection_resolves_with_current_user_provenance"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_inactive_author_and_portfolio_protection"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_read_query_count_does_not_grow_per_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_failed_phase_is_reported_without_swallowing_the_error"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_nested_scope_counts_sql_once_without_retaining_statements"
+        }
+      ],
+      "passed": false
+    },
+    "preliminary_candidate_postgresql_broad": {
+      "log": ".work_app/global-control-tests-postgresql.log",
+      "tests": 240,
+      "seconds": 296.696,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_excludes_only_one_source_without_deleting_it"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_duplicate_witness_must_still_exist"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_same_entry_cannot_be_confirmed_by_another_line"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_large_unrelated_inventory_does_not_expand_confirmation_queries"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_nominal_analyze_sees_uncommitted_rows_and_preserves_outer_transaction"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_absences_are_reported_by_batch_without_reusing_previous_metadata"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_failed_phase_is_reported_without_swallowing_the_error"
+        },
+        {
+          "kind": "FAIL",
+          "test": "test_nested_scope_counts_sql_once_without_retaining_statements"
+        }
+      ],
+      "passed": false
+    },
+    "final_prior_reviews_postgresql": {
+      "log": ".work_app/global-control-prior-reviews-postgresql.log",
+      "tests": 20,
+      "seconds": 29.366,
+      "issues": [],
+      "passed": true
+    },
+    "final_prior_reviews_sqlite": {
+      "log": ".work_app/global-control-prior-reviews-sqlite.log",
+      "tests": 18,
+      "seconds": 7.567,
+      "issues": [
+        {
+          "kind": "ERROR",
+          "test": "test_explicit_resolution_and_http_visibility_and_replay"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_historical_details_are_hidden_outside_authorized_portfolio"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_http_new_selection_resolves_with_current_user_provenance"
+        },
+        {
+          "kind": "ERROR",
+          "test": "test_inactive_author_and_portfolio_protection"
+        }
+      ],
+      "passed": false
+    }
+  },
+  "sqlite_existing_issues_reproduced": true,
+  "postgresql_existing_issues_reproduced": true,
+  "harness_logging_note": "La première exécution élargie désactivait les logs INFO globalement, ce qui invalide les assertLogs de 2 tests SQLite et 3 tests PostgreSQL. Ces tests ont ensuite été réexécutés avec journalisation normale dans les suites ciblées réussies."
+}

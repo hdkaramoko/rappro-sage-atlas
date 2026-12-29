@@ -34,6 +34,8 @@
 .add-project-form button{min-width:120px}
 .field-error{display:block;color:var(--danger);font-size:.85rem;margin:.35rem 0}
 .ghost-danger{background:#fff;border:1px solid #f0b4ae;color:var(--danger)}
+.text-danger{color:var(--danger)}
+.manual-assignment input[type=radio]{width:auto;min-height:0;margin-right:.5rem}
 .ghost-danger:hover{background:#fff5f4;filter:none}
 .back-button{margin-bottom:1rem;background:transparent;border:1px solid var(--line);color:var(--text)}
 .correction-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.75fr);gap:1rem;align-items:start}

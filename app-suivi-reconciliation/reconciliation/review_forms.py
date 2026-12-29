@@ -46,7 +46,7 @@ class LineReviewForm(forms.Form):
         max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, candidates=(), **kwargs):
-        """Construit les choix uniquement avec les preuves transmises par le moteur."""
+        """Construit les choix autorisés par le service, sans présélection implicite."""
         super().__init__(*args, **kwargs)
         self.fields["manual_refs"].choices = [
             (

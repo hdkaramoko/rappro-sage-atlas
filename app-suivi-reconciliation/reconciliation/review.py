@@ -238,9 +238,11 @@ def decide(
     if (state == "VALIDATED" and not _automatic and group.rule == "MATCH_CONFIRMED_ATLAS"
             and line.campaign_id and line.campaign.metadata.get("schema_version") == 3
             and line.campaign.metadata.get("validation_policy") == "confirmed-exact-v2"
-            and not manual_refs and not line.manual_assignment):
-        from .validation_evidence import confirmed_manual_evidence
-        confirmed_entry, confirmed_audit = confirmed_manual_evidence(line, resolved)
+            ):
+        from .validation_evidence import confirmed_manual_evidence, uses_confirmed_inventory
+        if not selection or uses_confirmed_inventory(line):
+            confirmed_entry, confirmed_audit = confirmed_manual_evidence(line, resolved,
+                entry_ref=selection[0]["ref"] if selection else None)
     warnings = []
     if state == "VALIDATED":
         if any(resolved[k] in (None, "") for k in FIELDS):
@@ -292,7 +294,7 @@ def decide(
             )
     if state == "REJECTED" and not comment.strip():
         raise ValidationError("Un commentaire est obligatoire pour refuser.")
-    if selection and (not manual_confirm or not comment.strip()):
+    if selection and not confirmed_entry and (not manual_confirm or not comment.strip()):
         raise ValidationError(
             "Expliquez votre affectation manuelle dans le commentaire avant validation"
         )

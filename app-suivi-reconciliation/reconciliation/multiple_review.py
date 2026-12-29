@@ -208,6 +208,19 @@ def context_for(line):
 def selected_entries(line, references):
     """Revalide côté serveur chaque référence et photographie son contenu courant."""
     available = candidates_for(line)
+    from .validation_evidence import uses_confirmed_inventory, confirmed_inventory_options
+    if uses_confirmed_inventory(line):
+        options = confirmed_inventory_options(line)["options"]
+        available = {e["ref"]: {k: v for k, v in e.items() if k not in
+            ("bap", "atlas_bap", "bap_difference", "available", "unavailable_reason")}
+            for e in options if e["available"]}
+        if len(references) > 1:
+            raise ValidationError("Sélectionnez une seule écriture SAGE pour cette dépense.")
+        for ref in references:
+            if ref not in available:
+                option = next((e for e in options if e["ref"] == ref), None)
+                raise ValidationError(option["unavailable_reason"] if option else
+                    "Cette écriture SAGE n'est plus disponible pour cette dépense.")
     if len(references) != len(set(references)):
         raise ValidationError("Une écriture ne peut pas être sélectionnée deux fois")
     if any(ref not in available for ref in references):
@@ -449,10 +462,12 @@ def apply_projection(line, resolved, selection, *, state, confirmed, comment, au
             raise ValidationError(
                 "Projection impossible : " + " ; ".join(r for d in unknown for r in d["reasons"])
             )
+        if verified_entry and any(d["status"] == "EXCESS" or d["shared_entries"] for d in diagnostics):
+            raise ValidationError("Cette écriture SAGE est déjà affectée ou sa capacité disponible est insuffisante.")
         risk = [
             d
             for d in diagnostics
-            if d["status"] == "EXCESS" or d["shared_entries"] or d["shared_piece"]
+            if d["status"] == "EXCESS" or d["shared_entries"] or (d["shared_piece"] and not verified_entry)
         ]
         if risk and not (confirmed and comment.strip()):
             details = " ; ".join(
@@ -472,7 +487,7 @@ def apply_projection(line, resolved, selection, *, state, confirmed, comment, au
         "derogation": bool(
             confirmed
             and any(
-                d["status"] == "EXCESS" or d["shared_entries"] or d["shared_piece"]
+                d["status"] == "EXCESS" or d["shared_entries"] or (d["shared_piece"] and not verified_entry)
                 for d in diagnostics
             )
         ),

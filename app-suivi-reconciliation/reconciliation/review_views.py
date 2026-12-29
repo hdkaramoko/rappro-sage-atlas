@@ -296,6 +296,16 @@ def review_detail(request, pk):
     from .multiple_review import candidates_for
 
     manual_candidates = list(candidates_for(line).values())
+    from .validation_evidence import uses_confirmed_inventory, confirmed_inventory_options
+    confirmed_inventory = None
+    if uses_confirmed_inventory(line):
+        try:
+            confirmed_inventory = confirmed_inventory_options(line)
+        except ValidationError as exc:
+            confirmed_inventory = {"options": [], "message": " ; ".join(exc.messages)}
+        # Une correspondance unique conserve le parcours sans sélection.
+        manual_candidates = confirmed_inventory["options"] if (
+            len(confirmed_inventory["options"]) > 1 or line.manual_assignment) else []
     form = LineReviewForm(
         request.POST if request.method == "POST" and request.POST.get("action") not in ("COLLECTIVE", "REVISE") else None,
         initial=initial,
@@ -444,6 +454,8 @@ def review_detail(request, pk):
     workspace = workspace_context(line, siblings, collective, manual_candidates, {
         **actions, "individual_error": form.is_bound or revision.is_bound,
     })
+    if confirmed_inventory is not None:
+        workspace["sage_count"] = len(confirmed_inventory["options"])
     workspace["individual"]["proposed"] = request.POST.get("atlas_proposed", workspace["individual"].get("current")) if form.is_bound else workspace["individual"].get("current")
     if collective:
         for row in collective["rows"]:
@@ -467,6 +479,7 @@ def review_detail(request, pk):
             "actions": actions, "revision": revision,
             "resolved": effective(line),
             "manual_candidates": manual_candidates,
+            "confirmed_inventory": confirmed_inventory,
             "selection_restore": {name: {"mode": initial.get(name + "_mode", "KEEP"),
                 "value": "" if initial.get(name) is None else str(initial[name])}
                 for name in ("amount", "document", "date")},

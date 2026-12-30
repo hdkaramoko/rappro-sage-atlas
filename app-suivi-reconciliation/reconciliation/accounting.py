@@ -83,6 +83,13 @@ def refresh_project(campaign, project):
     line_sources = {str(line): source.get("source_id") for line, source in
         CampaignReview.objects.filter(campaign=campaign, project__code=project).values_list("line_id", "source").iterator(chunk_size=500)}
     inventories = list(campaign.inventory.filter(project_code=project, present=True).select_related("adjustment", "inventory_match").iterator(chunk_size=500))
+    from .decision_effects import accounted_effective_amount
+    from .models import ManualAllocation
+    manual = defaultdict(list)
+    linked_ids = [row.pk for row in inventories if getattr(row, "inventory_match", None)
+                  and row.inventory_match.active]
+    for allocation in ManualAllocation.objects.filter(link__inventory_id__in=linked_ids, active=True).select_related("entry"):
+        manual[allocation.link_id].append(allocation)
     for row in inventories:
         # Réutiliser l'objet campagne évite de redécoder ses métadonnées par ligne.
         row.campaign = campaign
@@ -219,6 +226,9 @@ def refresh_project(campaign, project):
         if status not in ("Comptabilisé", "Envoyé SAGE"):
             continue
         original, retained = source_amount(inventory), retained_amount(inventory)
+        if status == "Comptabilisé":
+            link = getattr(inventory, "inventory_match", None)
+            retained = accounted_effective_amount(inventory, manual.get(link.pk, ()) if link else ())
         original_missing = original is None
         from .incomplete_accounting import current_manual_link, missing_mask
         resolved_manual = (current_manual_link(inventory)

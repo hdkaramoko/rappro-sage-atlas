@@ -7,6 +7,7 @@ from reconciliation_contract import ODS, control_identity, money
 
 from .business import adjustment_version, retained_amount
 from .models import AtlasAdjustment, CampaignInventory, ManualAllocation
+from .decision_effects import InvalidDecisionEffect, manual_effect
 
 
 def business_inventories(campaign, keys, business_keys):
@@ -96,14 +97,11 @@ def business_inputs(campaign, keys, atlas, allocations, contributions, snapshots
         if not link or not link.active:
             continue
         selected = manual[link.pk]
-        retained = retained_amount(inventory)
-        amounts = [a.amount for a in selected]
-        total = sum(amounts, Decimal(0)) if all(a is not None for a in amounts) else None
-        correction = getattr(inventory, "adjustment", None)
-        valid = (bool(selected) and total is not None and retained is not None and retained == link.amount
-                 and adjustment_version(inventory) == link.adjustment_version
-                 and abs(total - retained) <= money(campaign.metadata["tolerance"])
-                 and not (correction and correction.active and correction.reason == AtlasAdjustment.Reason.DUPLICATE))
+        try:
+            manual_effect(inventory, selected)
+            valid = True
+        except InvalidDecisionEffect:
+            valid = False
         grouped = defaultdict(list)
         for allocation in selected:
             grouped[allocation.entry.control_key].append(allocation)

@@ -11,7 +11,7 @@ from django.db.models import Q
 from reconciliation_contract import digest
 
 from .business import (adjustment_version, confirm_inventory_link, correct_inventory,
-                       manual_link_snapshot)
+                       manual_link_snapshot, technical_link_carry)
 from .models import CampaignAction, CampaignReview
 
 
@@ -74,6 +74,9 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
     ).select_related("adjustment__actor", "inventory_match__actor").distinct())
     if not sources:
         return
+    decisions = dict(CampaignReview.objects.filter(campaign=previous,
+        line__transaction__business_key__in=[old.business_key for old in sources]).values_list(
+        "line__transaction__business_key", "decision"))
     current = {row.business_key: row for row in campaign.inventory.filter(
         present=True, business_key__in=[old.business_key for old in sources])}
     old_index, new_index = defaultdict(list), defaultdict(list)
@@ -185,8 +188,9 @@ def _carry_legacy_actions(campaign, *, progress=None, handled=()):
                             from .models import AtlasAdjustment
                             AtlasAdjustment.objects.filter(inventory=target).update(updated_at=correction.updated_at)
                     if link:
-                        target = confirm_inventory_link(target.pk, link.actor, entry_ids=entries, amounts=entries,
-                            comment=link.comment, expected_version=target.business_version, replace_existing=True)
+                        with technical_link_carry(link, decisions.get(old.business_key, {}), previous.pk):
+                            target = confirm_inventory_link(target.pk, link.actor, entry_ids=entries, amounts=entries,
+                                comment=link.comment, expected_version=target.business_version, replace_existing=True)
                     CampaignAction.objects.create(inventory=target, request_id=uuid4(), request_hash=digest(proposal),
                         kind="CARRY", after={**proposal, "automatic": True}, actor=None)
                     if link:

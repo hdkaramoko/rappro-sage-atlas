@@ -409,10 +409,21 @@ class ExportHTTPTests(TransactionTestCase):
             expected_version=observation.business_version,
         )
         response = self.download()
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(b"".join(response.streaming_content)), read_only=True)
+        values = list(workbook.active.iter_rows(values_only=True))
+        self.assertEqual((values[1][16], values[1][17]), (60, 59.99))
+        workbook.close()
+        response.close()
+        # Une part réellement hors du contrat reste bloquée et diagnostiquée.
+        from .models import ManualAllocation
+
+        ManualAllocation.objects.filter(link__inventory=observation, active=True).update(amount="60.02")
+        response = self.download()
         self.assertEqual(response.status_code, 409)
         self.assertContains(response, "ligne Atlas 1", status_code=409)
         self.assertContains(response, "60,00", status_code=409)
-        self.assertContains(response, "59,99", status_code=409)
+        self.assertContains(response, "60,02", status_code=409)
         self.assertNotIn("Content-Disposition", response)
 
     @skipUnless(connection.vendor == "postgresql", "Concurrence réelle PostgreSQL")

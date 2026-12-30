@@ -18,7 +18,26 @@ from .models import (AtlasAdjustment, Campaign, CampaignAction, CampaignGlobalCo
 
 IMPORTING = ContextVar("lot2_importing", default=False)
 _COLLECTIVE_CHANGES = ContextVar("collective_review_changes", default=None)
+_LINK_CARRY_ORIGIN = ContextVar("manual_link_carry_origin", default=None)
 LOCAL_BUSINESS_REVIEW_REASON = "Correction ou rapprochement manuel local à la campagne précédente : nouvelle confirmation requise"
+
+
+@contextmanager
+def technical_link_carry(link, decision, campaign_id):
+    """Origine immuable d'une reprise interne, jamais une valeur de formulaire."""
+    from django.utils.dateparse import parse_datetime
+
+    token = _LINK_CARRY_ORIGIN.set({
+        "actor_id": decision.get("actor_id", link.actor_id),
+        "validated_at": parse_datetime(decision["validated_at"]) if decision.get("validated_at") else link.updated_at,
+        "campaign_id": decision.get("origin_id") or campaign_id,
+        "link_updated_at": link.updated_at,
+        "inventory_id": link.inventory_id, "source_campaign_id": campaign_id,
+    })
+    try:
+        yield
+    finally:
+        _LINK_CARRY_ORIGIN.reset(token)
 
 
 def source_amount(inventory: CampaignInventory) -> Decimal | None:
@@ -258,6 +277,14 @@ def _finish(inventory, user, key, fingerprint, kind, before, keys, *, workflow_r
     inventory.save(update_fields=["business_version"])
     inventory = CampaignInventory.objects.select_related("campaign", "adjustment", "inventory_match").get(pk=inventory.pk)
     sign_metadata = {}
+    if kind == "LINK" and _LINK_CARRY_ORIGIN.get():
+        origin = _LINK_CARRY_ORIGIN.get()
+        sign_metadata.update(automatic=True, validation_origin={
+            "actor_id": origin["actor_id"], "validated_at": origin["validated_at"].isoformat(),
+            "campaign_id": origin["campaign_id"],
+        })
+        sign_metadata.update(origin_inventory=origin["inventory_id"], origin_campaign=origin["source_campaign_id"])
+        user = None
     adjustment = getattr(inventory, "adjustment", None)
     if kind == "CORRECTION" and adjustment and adjustment.active and adjustment.reason == AtlasAdjustment.Reason.SIGN_ERROR:
         from .sign_error import carry_origin, sign_error_preview
@@ -466,7 +493,7 @@ def selection_summary(inventory, user, entry_ids, *, amounts=None) -> dict:
             "assigned_amounts": assigned, "sage_reference": sum((e.amount for e in entries), Decimal(0))}
 
 
-def _mirror_link(inventory, link, user, *, cancel=False):
+def _mirror_link(inventory, link, user, *, cancel=False, allocations=None):
     """Photographie la décision manuelle dans la revue existante sans fabriquer de candidat.
 
     Conserve rule/evidence moteur. Crée un ReviewEvent explicite d'origine
@@ -486,21 +513,36 @@ def _mirror_link(inventory, link, user, *, cancel=False):
     line.manual_assignment, line.automatic_assignment = [], {}
     line.state = "DRAFT" if cancel else "VALIDATED"
     if not cancel:
-        first = link.allocations.filter(active=True).select_related("entry").order_by("pk").first().entry.data["entry"]
+        from .decision_effects import InvalidDecisionEffect, manual_effect
+
+        selected = (list(link.allocations.filter(active=True).select_related("entry").order_by("pk"))
+                    if allocations is None else allocations)
+        try:
+            confirmed = manual_effect(inventory, selected)
+        except InvalidDecisionEffect as exc:
+            raise ValidationError(str(exc)) from exc
+        first = confirmed.allocations[0].entry.data["entry"]
         line.values = {key: {"mode": "SET", "value": value} for key, value in {
-            "amount": str(link.amount), "status": "Comptabilisé", "document": first["document"], "date": first["date"]}.items()}
+            "amount": str(confirmed.sage_amount), "status": "Comptabilisé", "document": first["document"], "date": first["date"]}.items()}
     line.version += 1
     line.updated_by, line.validated_at = user, None if cancel else timezone.now()
     line.validation_origin = inventory.campaign if not cancel else None
+    origin = _LINK_CARRY_ORIGIN.get() if not cancel else None
+    if origin:
+        line.updated_by_id = origin["actor_id"]
+        line.validated_at = origin["validated_at"]
+        line.validation_origin_id = origin["campaign_id"]
     line.comment = link.comment
     line.source_signature = signature(line)
     line.save()
     line.group.version += 1
     line.group.save(update_fields=["version"])
-    ReviewEvent.objects.create(line=line, actor=user, campaign=inventory.campaign,
+    ReviewEvent.objects.create(line=line, actor=None if origin else user, campaign=inventory.campaign,
         snapshot={"before": before, "state": line.state, "values": line.values, "version": line.version,
-                  "validation_source": "MANUAL", "matching_decision": "INVENTORY_MANUAL_CANCEL" if cancel else "INVENTORY_MANUAL",
-                  "comment": line.comment, "source": source_snapshot(line), "inventory_link": link.pk})
+                  "validation_source": "MANUAL", "matching_decision": "INVENTORY_MANUAL_CANCEL" if cancel else "INTERCAMPAIGN_CARRY" if origin else "INVENTORY_MANUAL",
+                  "comment": line.comment, "source": source_snapshot(line), "inventory_link": link.pk,
+                  **({"origin_campaign": origin["source_campaign_id"], "origin_inventory": origin["inventory_id"],
+                      "validation_origin": {"actor_id": origin["actor_id"], "validated_at": origin["validated_at"].isoformat(), "campaign_id": origin["campaign_id"]}} if origin else {})})
     save_decision_snapshot(line)
 
 
@@ -574,11 +616,15 @@ def confirm_inventory_link(pk: int, user, *, entry_ids, comment: str, expected_v
     link.active, link.amount, link.adjustment_version = True, retained, adjustment_version(inventory)
     link.actor, link.comment = user, comment.strip()
     link.save()
+    if _LINK_CARRY_ORIGIN.get():
+        ManualReconciliation.objects.filter(pk=link.pk).update(updated_at=_LINK_CARRY_ORIGIN.get()["link_updated_at"])
+        link.updated_at = _LINK_CARRY_ORIGIN.get()["link_updated_at"]
+    allocations = [ManualAllocation(link=link, entry=e, amount=summary["assigned_amounts"][e.pk]) for e in entries]
     try:
-        ManualAllocation.objects.bulk_create([ManualAllocation(link=link, entry=e, amount=summary["assigned_amounts"][e.pk]) for e in entries])
+        ManualAllocation.objects.bulk_create(allocations)
     except IntegrityError as exc:
         raise ValidationError("Cette écriture vient d'être affectée. Actualisez la page.") from exc
-    _mirror_link(inventory, link, user)
+    _mirror_link(inventory, link, user, allocations=allocations)
     keys.update(e.control_key for e in entries)
     result = _finish(inventory, user, key, fingerprint, "LINK", before, keys,
                      workflow_request_hash=workflow_request_hash)

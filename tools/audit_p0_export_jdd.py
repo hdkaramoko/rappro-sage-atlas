@@ -26,7 +26,7 @@ def encoded(value):
 
 
 def write_anomaly_csv(anomalies, path):
-    fields = ["project", "source_id", "bap", "atlas_document", "sage_documents", "observation", "code", "message", "initial_scope", "family", "link", "link_current", "validation_state", "link_actor_id", "link_updated", "origin_campaign", "carry_from_campaign", "sage_missing_mask", "atlas_original", "atlas_project_exact", "atlas_sage_exact", "atlas_project_original", "atlas_sage_original", "atlas_reference_original", "atlas_retained", "retained", "assigned", "delta", "sage_selected_total", "active_allocations", "inactive_allocations", "adjustment", "review", "additional_controls", "history", "review_history"]
+    fields = ["project", "source_id", "bap", "atlas_document", "sage_documents", "observation", "code", "message", "initial_scope", "family", "link", "link_current", "validation_state", "link_actor_id", "link_updated", "origin_campaign", "carry_from_campaign", "sage_missing_mask", "atlas_original", "atlas_project_exact", "atlas_sage_exact", "atlas_project_original", "atlas_sage_original", "atlas_reference_original", "atlas_retained", "retained", "assigned", "delta", "sage_selected_total", "active_allocations", "inactive_allocations", "adjustment", "review", "review_details", "contributions", "control_details", "additional_controls", "history", "review_history"]
     with path.open("w", encoding="utf-8-sig", newline="") as out:
         writer = csv.DictWriter(out, fields, delimiter=";")
         writer.writeheader()
@@ -110,7 +110,11 @@ def main():
         print(encoded({"strict_reproduction": info["strict_reproduction"]}), flush=True)
 
         counts = list(CampaignInventory.objects.filter(campaign=campaign, present=True).values("project_code").annotate(n=Count("pk")).order_by("project_code"))
-        projects = [r["project_code"] for r in counts if not args.projects or r["project_code"] in args.projects]
+        generated_projects = set(SalaryContribution.objects.filter(
+            campaign=campaign, included=True, line__active=True
+        ).exclude(state__in=("DELETED", "REPLACED", "SUSPENDED")).values_list("project_code", flat=True))
+        all_projects = {r["project_code"] for r in counts} | generated_projects
+        projects = sorted(code for code in all_projects if not args.projects or code in args.projects)
         info["requested_projects"] = args.projects
         info["inventory_counts"] = counts
         info["manual_links"] = list(ManualReconciliation.objects.filter(inventory__campaign=campaign).values("active").annotate(n=Count("pk")))
@@ -180,10 +184,23 @@ def main():
                     except (ReconstructionBlocked, ValueError, TypeError, ArithmeticError, KeyError) as exc:
                         failed += 1
                         item = {"project": code, "observation": obs.pk, "source_id": obs.source_id,
+                                "business_key": obs.business_key, "status": obs.data.get("bap_status"),
                                 "initial_scope": code in initial, "code": getattr(exc, "code", "invalid_effective_data"), "message": str(exc),
                                 "context": vars(exc), "manual": finding,
+                                "retained": getattr(exc, "retained", None), "assigned": getattr(exc, "assigned", None),
+                                "atlas_project_original": obs.data.get("total_project_charges"),
+                                "atlas_sage_original": obs.data.get("total_sage_charges"),
+                                "review_details": ({"line": review.line_id, "state": review.line.state, "current": is_current(review.line), "decision": review.decision, "effective": effective(review.line), "validation_origin_id": review.line.validation_origin_id} if review else None),
+                                "contributions": [{"id": c.pk, "control_id": c.control_id, "control_key": c.control.key, "amount": c.amount, "entries": c.entries} for c in context.contributions.get(review.line_id if review else None, [])],
+                                "control_details": {key: context.controls.get(key) for key in {obs.control_key, *(c.control.key for c in context.contributions.get(review.line_id if review else None, []))}},
                                 "review": review.decision if review else None,
                                 "bap": obs.data.get("display_bap"), "atlas_document": obs.data.get("sage_document_number")}
+                        if finding:
+                            for name in ("retained", "assigned"):
+                                if item[name] is None:
+                                    item[name] = finding[name]
+                        if item["retained"] is not None and item["assigned"] is not None:
+                            item["delta"] = item["assigned"] - item["retained"]
                         anomalies.append(item)
                         families[item["code"]] += 1
                 if scanned >= 10000 and scanned % 10000 < 500:
@@ -214,7 +231,7 @@ def main():
                 evidence[event["inventory_id"]].append(event)
             for allocation in ManualAllocation.objects.filter(link__inventory_id__in=ids, active=False).values("id", "link_id", "link__inventory_id", "entry_id", "amount", "entry__entry_ref", "entry__data"):
                 inactive[allocation["link__inventory_id"]].append(allocation)
-        line_ids = {f["review"]["line"] for f in manual_findings if f["observation"] in bad_ids and f.get("review")}
+        line_ids = {a["review_details"]["line"] for a in anomalies if a.get("review_details")}
         review_events = defaultdict(list)
         for event in ReviewEvent.objects.filter(line_id__in=line_ids).order_by("pk").values("id", "line_id", "campaign_id", "snapshot", "actor_id", "created_at", "historical_context"):
             review_events[event["line_id"]].append(event)
@@ -225,6 +242,8 @@ def main():
             finding = item.get("manual")
             if finding and finding.get("review"):
                 item["review_history"] = review_events.get(finding["review"]["line"], [])
+            elif item.get("review_details"):
+                item["review_history"] = review_events.get(item["review_details"]["line"], [])
         info.update(completed=True, scanned=scanned, projects=len(projects),
                     blocking_counts=dict(families), blocking_rows=len(anomalies),
                     initial_blocking_rows=sum(a["initial_scope"] for a in anomalies),

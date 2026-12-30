@@ -116,6 +116,43 @@ class ExportAsyncTests(TransactionTestCase):
     def create(self):
         return jobs.create(self.user.pk, self.campaign.pk, ("P",))
 
+    def test_reconstruction_diagnostic_survives_actual_formatter_and_correlates_job(self):
+        import json
+        import logging
+        from decimal import Decimal
+        from .corrected_jdd import ReconstructionBlocked
+
+        job = self.create()
+        error = ReconstructionBlocked("individual_distribution", "Parts incompatibles",
+            project="P", source_id="A", observation=123,
+            retained=Decimal("100"), assigned=Decimal("99.98"))
+        with patch.object(jobs, "generate", side_effect=error), self.assertLogs(jobs.logger, level="ERROR") as captured:
+            jobs.run_next()
+        formatter = logging.Formatter(settings.LOGGING["formatters"]["standard"]["format"], style="{")
+        rendered = "\n".join(formatter.format(record) for record in captured.records)
+        proof = Path(__file__).resolve().parents[2] / "output/recette-fiabilisation-jdd/lot-c/observabilite-worker.log"
+        proof.parent.mkdir(exist_ok=True)
+        proof.write_text(rendered + "\n", encoding="utf-8")
+        payload = json.loads(rendered.split("export_reconstruction_blocked ", 1)[1])
+        self.assertEqual(payload, {"job": str(job.pk), "campaign": self.campaign.pk,
+            "project": "P", "source_id": "A", "observation": 123,
+            "generated_line": None,
+            "code": "individual_distribution", "reason": "Parts incompatibles",
+            "reference": "100", "assigned": "99.98"})
+        job.refresh_from_db()
+        self.assertEqual(job.state, "FAILED")
+        self.assertIn(str(job.pk), job.error)
+        self.assertNotIn("99.98", job.error)
+        from .corrected_jdd import DecisionBatch, Reconstruction
+        from .reexamination import with_pending_flag
+        inventory = with_pending_flag(self.campaign.inventory.all()).select_related("adjustment", "inventory_match").first()
+        inventory.campaign = self.campaign
+        context = DecisionBatch(self.campaign, [inventory])
+        missing = ReconstructionBlocked("ambiguous_entry", "Référence ambiguë", project="P")
+        with patch.object(context, "effects", side_effect=missing), self.assertRaises(ReconstructionBlocked) as raised:
+            Reconstruction(self.campaign, ["P"])._atlas_row(inventory, context)
+        self.assertEqual((raised.exception.observation, raised.exception.source_id), (inventory.pk, inventory.source_id))
+
     def ready(self):
         job = self.create()
         self.assertEqual(jobs.run_next(), job.pk)

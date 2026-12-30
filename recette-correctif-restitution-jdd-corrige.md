@@ -1,6 +1,6 @@
-# Recette du correctif de restitution du JDD corrigé — Lots A et B
+# Recette du correctif de restitution du JDD corrigé — Lots A, B et C
 
-Mise à jour le 30 décembre 2026. **Lots A et B implémentés et vérifiés. Lot C non engagé. Aucun déploiement, migration, commit ou push.** Les sections 1 à 6 conservent la recette du lot A ; les sections 7 à 13 documentent le lot B et les quatre exports complets des originaux.
+Mise à jour le 30 décembre 2026. **Lots A, B et C implémentés et vérifiés. Aucun déploiement, migration, commit ou push.** Les sections 1 à 6 conservent la recette du lot A ; les sections 7 à 13 conservent les résultats du lot B. Les sections 14 à 21 présentent le lot C et la recette finale recentrée selon la dernière instruction utilisateur.
 
 ## 1. Résultat et périmètre
 
@@ -274,6 +274,138 @@ Sur 23SANIC888, le diagnostic artificiel de contradiction doit disparaître si s
 
 Retour arrière : retirer les seuls changements A/B identifiés et redéployer la version précédente, en préservant les travaux sans rapport. Aucune migration inverse ni restauration de décisions historiques n’est nécessaire. Les fichiers XLSX déjà produits restent indépendants. Si un rafraîchissement de projections a été explicitement autorisé et exécuté plus tard, sa réversibilité doit être traitée dans cette opération distincte ; elle n’est pas présumée exécutée ici.
 
-**Lot C restant :** faire persister le montant SAGE exact dans les nouveaux miroirs de confirmation, conserver la référence du lien, les signatures, l’idempotence et la provenance, sans créer de correction AMOUNT ni changer les affectations. B assure déjà la lecture compatible des anciens miroirs ; il ne prétend pas avoir modifié ce producteur.
+**État à la clôture du lot B (désormais réalisé en C, sections 14 et suivantes) :** faire persister le montant SAGE exact dans les nouveaux miroirs de confirmation, conserver la référence du lien, les signatures, l’idempotence et la provenance, sans créer de correction AMOUNT ni changer les affectations. B assure déjà la lecture compatible des anciens miroirs ; il ne prétend pas avoir modifié ce producteur.
 
-Limites restantes : cinq échecs antérieurs documentés dans des modules étendus, pic mémoire non mesuré sur les quatre runs, arbitrage métier distinct des incomplets et des références multiples non scalaires. Les quatre exports et la conservation des données sont effectivement vérifiés malgré ces limites.
+Limites constatées à la clôture du lot B : cinq échecs antérieurs documentés dans des modules étendus, pic mémoire non mesuré sur ses quatre runs, arbitrage métier distinct des incomplets et des références multiples non scalaires. Les quatre exports et la conservation des données sont effectivement vérifiés malgré ces limites.
+
+## 14. Synthèse finale A/B/C et périmètre de recette retenu
+
+**Lot C implémenté et recette intégrée réussie. Aucun déploiement, migration, commit ou push.** Le producteur des nouvelles confirmations écrit désormais le montant SAGE exact issu des parts validées, sans modifier la référence du lien ni créer de correction AMOUNT. Les anciennes décisions restent lisibles selon le contrat B.
+
+Les **259 scénarios PostgreSQL passent dans une exécution unique en 302,176 s**. Un nouvel export natif de **241 898 lignes** a été généré depuis la restauration originale du 28 décembre : contenu des 31 colonnes métier identique au témoin B et empreintes des 14 périmètres métier inchangées. Aucun code applicatif ni moteur de reconstruction n'a changé après cette recette ; le manifeste des fichiers figés a été revérifié lors de la finalisation.
+
+**Recentrage explicite demandé par l'utilisateur pendant la recette :** ce premier export constitue la preuve finale proportionnée de non-régression. Les quatre exports déjà validés au lot B restent les témoins de référence. L'export complet du 28 en cours a été interrompu, la chaîne de génération arrêtée et l'absence de connexion de ce processus à la base locale vérifiée. Les deux exports du 29 n'ont pas été lancés. Aucune nouvelle mesure, génération, investigation générale ou réexécution des tests réussis n'a suivi ce recentrage.
+
+Les cinq anomalies préexistantes de la sélection étendue sont confirmées sans aggravation ; il n'est pas affirmé que toute la suite applicative est verte. **Aucun point bloquant nouveau n'a été identifié dans le périmètre recetté.** Les contrôles de déploiement usuels et la validation explicite restent requis avant livraison effective.
+
+Preuve consolidée : [bilan final](output/recette-fiabilisation-jdd/lot-c/bilan-final.json).
+
+## 15. Correctifs C et fonctionnement des nouvelles confirmations
+
+| Fichier sous `app-suivi-reconciliation/reconciliation/` | Changement |
+| --- | --- |
+| `business.py` | Transmission au miroir des mêmes objets `ManualAllocation` créés dans la transaction ; réutilisation de `manual_effect()` ; montant JSON exact ; contexte de provenance des reprises techniques anciennes. |
+| `business_carry.py` | Lecture groupée des photographies et maintien de l'auteur, date et campagne d'origine des liens repris par le chemin historique. |
+| `campaigns.py` | Sérialisation ISO explicite de la date de validation, conservant les microsecondes des nouvelles photographies. |
+| `intercampaign.py` | Compatibilité ciblée d'une correction active avec le montant SAGE prouvé, sous réserve d'une référence retenue identique ; autres contrôles conservés. |
+| `export_diagnostics.py` (nouveau) | Contexte structuré dans le message effectivement imprimé par les logs opérateur. |
+| `export_jobs.py`, `export_views.py` | Journalisation des blocages asynchrones/synchrones ; habilitations conservées et message utilisateur simple. |
+| `corrected_jdd.py` | Enrichissement du contexte d'erreur avec identité de dépense/projet ou ligne générée ; aucune modification supplémentaire de politique monétaire. |
+| `test_confirmation_mirror.py` (nouveau) | Exactitude, idempotence, atomicité et cycles réels confirmation/cadrage/export/import/reprise. |
+| `test_export_async.py` | Vérification du message effectivement rendu par le formateur standard du worker. |
+
+Les scripts et preuves de recette sont dans `output/recette-fiabilisation-jdd/lot-c/`. Aucun modèle, migration, manifeste Kubernetes, worker, stockage ou limite d'export n'a changé. Les résultats des lots A et B sont conservés.
+
+### Montant exact et transaction
+
+`confirm_inventory_link()` conserve les contrôles d'admissibilité/capacité et la transaction existants. Les parts créées par `bulk_create` sont transmises à `_mirror_link()` ; le noyau commun `manual_effect()` fournit leur somme exacte, sans recalcul des capacités ni relecture normale de la première allocation. Un repli par lecture groupée reste possible pour un appel interne sans parts transmises. L'annulation garde sa sémantique.
+
+`LineReview.values.amount` est une chaîne JSON : 99,999 reste exactement 99,999 jusqu'à l'arrondi final Excel. `ManualReconciliation.amount`, `retained_amount()` et `comparison_amount()` ne sont pas modifiés pour aligner artificiellement Atlas et SAGE. Q respecte Atlas ou sa correction explicite ; R respecte les parts SAGE. Aucun AMOUNT automatique n'est créé.
+
+Les cas 100,00, 99,99, 100,01, 99,999, négatifs et plusieurs parts ont été exécutés. Sont aussi vérifiés : idempotence avec identifiants d'allocations conservés, signatures, versions, auteur/date, photographie et preuves valides, restitution Q/R et export sans écriture métier. Une erreur injectée après le miroir provoque le rollback de la confirmation et de ses nouvelles décisions. Les refus hors contrat, capacités partagées, annulations, révisions et concurrence PostgreSQL restent couverts par les tests existants de la sélection intégrée.
+
+Les parcours indirects conservent le même service : régularisation des Comptabilisés incomplets, ventilations financières et réaffectations concernées. Le correctif ne crée ni bouton, ni étape de confirmation supplémentaire, ni calcul global par confirmation.
+
+## 16. Reprises intercampagnes et scénario de bout en bout
+
+Les deux pipelines `intercampaign.carry_decisions()` et `business_carry._carry_legacy_actions()` sont exercés par le véritable `import_bundle()`. Sept variantes suivent deux imports compatibles puis un import incompatible : miroir nouveau, miroir ancien, AMOUNT explicite, chemins historiques ancien/nouveau, exact et plusieurs affectations. S'ajoutent SIGN_ERROR et Comptabilisé incomplet. Les scénarios utilisent des bases de test distinctes des originaux.
+
+Le scénario prioritaire confirme Atlas 100/SAGE 99,99, vérifie miroir et montant effectif 99,99, référence 100, absence d'AMOUNT automatique, cadrage cohérent et export Comptabilisé avec Q=100/R=99,99 et références comptables. Deux imports natifs compatibles reprennent ensuite la décision et permettent le nouvel export. Un import dont le montant SAGE a réellement changé provoque le réexamen attendu.
+
+Les assertions contrôlent les références et sommes des parts reprises, leur restitution, la validité des preuves/signatures, les corrections explicites, la conservation de l'auteur/date/campagne de validation initiale, ainsi que l'absence de modification des photographies de la campagne initiale. La sélection existante complète la couverture des capacités, identités et changements de sources. Le chemin technique historique conserve désormais l'origine humaine et distingue les nouveaux événements automatiques de reprise ; il ne crée pas une nouvelle validation humaine.
+
+Les anciens miroirs sont simulés avec leur valeur historique dès la création de la fixture et de ses preuves, sans réécriture après scellement. Ils restent compatibles avec la lecture B. Les anciennes photographies de production ne sont pas normalisées. La précision absente d'une ancienne photographie n'est pas inventée ; l'ISO explicite préserve désormais celle des nouvelles.
+
+La garde liée aux corrections accepte le montant SAGE de l'ancien lien uniquement lorsque `manual_effect()` est valide et que sa référence coïncide avec le montant retenu cible. Une valeur de miroir arbitraire ne devient donc pas admissible. Les tests existants de preuves altérées, signatures, capacités, écritures absentes et réexamens restent actifs.
+
+Preuves retenues : les cinq méthodes de [tests C](app-suivi-reconciliation/reconciliation/test_confirmation_mirror.py) et leurs sous-cas dans le journal intégré final. Le script d'observation complémentaire `documenter_cycles.py`, préparé mais **non exécuté**, a été abandonné comme redondant après recentrage ; aucun résultat de ce script n'est revendiqué.
+
+## 17. Tests PostgreSQL, anomalies antérieures et vérifications non reprises
+
+[Journal unique final — 259 OK](output/recette-fiabilisation-jdd/lot-c/tests-postgresql-integres.log). Il reprend les 253 scénarios B et ajoute cinq méthodes C ainsi qu'un test de diagnostic du worker, avec plusieurs sous-cas. Aucune suppression de test, désactivation de contrôle ni réduction de seuil pour obtenir ce résultat. Les essais intermédiaires sont conservés ; seul ce journal final cohérent constitue l'acceptation intégrée. Aucun test réussi n'a été rejoué après le recentrage.
+
+Les cinq anomalies de la sélection étendue ont été rejouées sur la référence A/B `354858e8a48e34ac7f336cfddf4f88fd264fe4e6`, chargée en mémoire, puis sur C :
+
+| Anomalie préexistante | Référence A/B | C |
+| --- | --- | --- |
+| Trois fixtures Business invalides | 3 erreurs de complément JDD | Les mêmes 3 erreurs |
+| Budget de requêtes confirmation, exigence `<92` | 164 | 163 |
+| Budget liste cadrage, exigence `<15` | 19 | 19 |
+
+Les seuils restent inchangés. Aucun nouvel échec imputable au correctif dans le périmètre recetté. Le résultat ne couvre pas une exécution exhaustive de tous les modules du dépôt ni une recette sur l'infrastructure PREPROD. Preuves : [référence A/B](output/recette-fiabilisation-jdd/lot-c/anomalies-baseline.json), [C](output/recette-fiabilisation-jdd/lot-c/anomalies-lot-c.json).
+
+| Vérification | État final et justification |
+| --- | --- |
+| Sélection intégrée PostgreSQL | Réalisée, 259 succès ; résultat conservé sans répétition. |
+| Nouvelles confirmations et deux reprises natives | Réalisées dans la sélection intégrée ; pas de nouvelle campagne de tests. |
+| Export C 28/projets à matrice | Réalisé et validé, 241 898 lignes. |
+| Export C 28/complet | Arrêté à la demande utilisateur ; aucun XLSX final validé, aucun résultat de réussite revendiqué. |
+| Exports C 29/matrice et 29/complet | Non lancés, redondants avec les quatre témoins B et le contrôle C retenu. |
+| Benchmark/export, durée, téléchargement et mémoire supplémentaires | Abandonnés ; aucune poursuite des mesures. Les relevés déjà acquis restent dans les preuves brutes. |
+| Observation complémentaire des cycles | Non exécutée, couverture fonctionnelle déjà acquise. |
+| Rafraîchissement ciblé de cadrage sur copie distincte | Déjà réalisé puis annulé ; pas de nouvelle exécution. |
+| PREPROD/PROD et déploiement | Non réalisés, hors autorisation actuelle. |
+
+## 18. Export retenu, conservation des données et limites de la preuve
+
+[XLSX final C — 28/projets à matrice](output/recette-fiabilisation-jdd/lot-c/exports/JDD_corrige_28122026_projets_matrice.xlsx) : **241 898 lignes, dont 178 générées**. Génération native avec autorisation applicative et connexion PostgreSQL forcée en lecture seule sur `audit_export`, campagne 4, sans utiliser `export_urgent` ni préparer les données pour permettre l'export.
+
+La comparaison SHA-256 du XML complet `sheet1.xml` avec le témoin B établit l'identité des 31 colonnes, lignes, identités, ordre, statuts, Q/R, dates, pièces et commentaires, sans exiger une identité binaire du ZIP dont les métadonnées peuvent varier. Le flux XML a aussi été relu : compteurs, générées avec Q=R et références, Envoyés sans N/O/R/S et incomplets. Les bornes natives sont restées actives.
+
+Les nombres de lignes et empreintes des **14 périmètres métier** sont identiques avant/après et au contrôle B. Aucun nouvel auteur, événement, correction, lien, allocation ou preuve historique n'a été créé/modifié dans cet original. Les autres originaux n'ont reçu aucune nouvelle confirmation ni opération de rafraîchissement. L'export complet interrompu utilisait lui aussi une connexion forcée en lecture seule ; il ne peut produire de modification métier. Les fichiers dump restent inchangés.
+
+Preuve détaillée : [résultat de l'export retenu](output/recette-fiabilisation-jdd/lot-c/resultat-28122026-projets_matrice.json), avec SHA, empreintes, contrôles et relevés déjà acquis. Le [manifeste de code figé](output/recette-fiabilisation-jdd/lot-c/code-final-avant-recette.json) est identique après l'arrêt de la chaîne. Les changements de contexte d'erreur de `corrected_jdd.py` étaient déjà inclus dans cette version recettée.
+
+Les quatre fichiers B, leurs contrôles exhaustifs, les six observations monétaires historiques, les **984 générées/790 474,13 €** du complet 29, les **78 incomplets du 29** et **89 du 28**, ainsi que leurs preuves de conservation, restent documentés aux sections 9 et 10. Ils ne sont pas présentés comme quatre nouvelles générations C. La preuve C unique est retenue comme suffisante pour la non-régression de l'export par décision explicite de l'utilisateur, sous réserve d'absence de modification ultérieure du moteur. Si ce moteur doit encore changer, réévaluer uniquement la couverture affectée.
+
+Les relevés existants ne sont pas transformés en campagne de performance ni en garantie de ressources Onyxia. Aucun nouveau benchmark n'est requis pour conclure dans ce périmètre. Aucun surcoût fonctionnel significatif non expliqué n'a été identifié ; le budget étendu de confirmation est légèrement amélioré. Les contrôles habituels de santé/ressources au déploiement restent applicables.
+
+## 19. Cadrage matérialisé : recommandation opérationnelle
+
+Le scénario Comptabilisé incomplet démontre qu'un **nouvel import normal** reconstruit attendu et projection à 99,99 **avant tout appel manuel à `refresh_project()`**, puis conserve Q=100/R=99,99 après deux reprises. Déployer puis importer une nouvelle campagne rend inutile le rafraîchissement manuel pour ce défaut, sous réserve de données toujours compatibles.
+
+Si la campagne actuelle doit rester utilisée, les attendus déjà matérialisés ne changent pas spontanément. Le service normal a donc déjà été réellement recetté sur une **copie locale distincte des deux projets du 29**, avec toutes leurs campagnes et dépendances FK : **31 tables, 47 633 lignes**, contraintes référentielles vérifiées. Il ne s'agit pas d'une copie complète des 16,48 Go. Les originaux et leurs dumps n'ont pas été recalculés.
+
+| Projet | Attendu avant | Attendu recalculé | État après |
+| --- | ---: | ---: | --- |
+| 23SANIC888 | 816952.26 | 816952.270000000 | NON_CADRE |
+| 24DOP0C284 | 119408.12 | 119408.130000000 | INSUFFISANT |
+
+Dans la transaction de recette, seules `AccountingProject` et `AccountingGroup` changent. Les contrôles globaux, assessments et contributions générées restent identiques, de même que les décisions, parts, corrections et preuves protégées. Les effets des contributions sont comparés séparément. Le défaut artificiel disparaît sans effacer les vrais écarts : 23SANIC888 reste NON_CADRE et 24DOP0C284 INSUFFISANT. La transaction a été **annulée volontairement**, puis l'état initial revérifié.
+
+Preuves : [recette du rafraîchissement](output/recette-fiabilisation-jdd/lot-c/rafraichissement-cadrage.json), [périmètre copié](output/recette-fiabilisation-jdd/lot-c/copie-cadrage-perimetre.json), [script](output/recette-fiabilisation-jdd/lot-c/recetter_rafraichissement.py).
+
+Sans nouvel import : après autorisation distincte, vérifier que les deux écarts existent encore dans la campagne réelle, capturer projections et empreintes, verrouiller la campagne dans une transaction, appeler uniquement `refresh_project(campaign, code)` pour ces deux codes, comparer les effets et l'ensemble des tables techniques touchées, puis valider seulement si le diff attendu est strictement respecté. Sinon rollback. Ne pas lancer `prepare_accounting` sur toute la campagne. L'export ne déclenche jamais cette opération. La recette présente ne vaut pas autorisation de l'exécuter en production.
+
+## 20. Diagnostics disponibles et absence de migration
+
+Le test appelle le vrai `export_jobs.run_next()` avec un blocage de reconstruction contrôlé, puis rend le message avec le formateur standard. Le contexte figure dans le **texte effectivement émis**, pas uniquement dans des attributs `extra` invisibles : job, campagne, projet, identité source/observation ou ligne générée, code, raison et montants pertinents. Le chemin synchrone bénéficie du même contexte après les contrôles d'habilitation. Aucun commentaire ni ensemble d'écritures n'est ajouté au log ; les journaux opérateur conservent leur accès restreint habituel.
+
+Le message utilisateur signale simplement le blocage d'intégrité et la référence du job pour le support. Les incomplets historiques ne subissent aucun nouveau blocage. Preuve réelle du message rendu : [log worker](output/recette-fiabilisation-jdd/lot-c/observabilite-worker.log). Ce journal provient de la recette contrôlée du worker, pas d'un incident en production.
+
+Contrôles déjà exécutés, conservés sans répétition : `manage.py check` sans problème ; `makemigrations --check --dry-run` sans changement ; `migrate --plan` sur **chacune des deux bases PostgreSQL restaurées**, sans opération planifiée. Aucun nouveau champ monétaire ni migration. Journaux `django-check.log`, `makemigrations-check.log` et `migrate-plan-*.log` du lot C. Le diff final reste limité au périmètre décrit ; les travaux A/B sont conservés.
+
+## 21. Aptitude au déploiement, précautions et retour arrière
+
+**Aucun point bloquant nouveau identifié. Le correctif A/B/C est techniquement recetté avec un niveau de confiance proportionné au risque et apte à entrer dans le circuit de déploiement DEV/PREPROD puis PROD.** Les nouvelles confirmations et reprises natives sont vérifiées, la compatibilité historique est conservée et l'export C retenu est identique au témoin B. Les cinq anomalies étendues préexistantes sont connues et non aggravées.
+
+**Procédure uniquement : aucun déploiement, commit ou push effectué. La validation explicite des résultats reste requise.**
+
+1. **Avant DEV** : identifier la version A/B/C livrée et la précédente ; conserver sauvegarde et empreintes de référence ; vérifier le schéma et les paramètres d'export. Ne lancer aucune réparation historique automatique.
+2. **DEV** : livrer le code recetté sans changement d'infrastructure. Capitaliser sur les 259 tests ; ne réexécuter une couverture que si le code livré ou un risque fonctionnel concret le justifie. Contrôler santé, configuration et disponibilité des diagnostics.
+3. **PREPROD** : valider le fonctionnement dans l'environnement cible et les habilitations avec le circuit habituel. Les contrôles de santé et de ressources Onyxia restent à effectuer ; aucune campagne de benchmark ni régénération systématique des quatre exports n'est demandée. Tout nouvel échec fonctionnel lié au correctif doit être traité avant PROD.
+4. **PROD** : après validation explicite, appliquer le circuit de livraison habituel sans migration ni changement des workers/stockage/limites ; contrôler version, santé et logs, puis les reprises au prochain import. Un rafraîchissement de la campagne courante exige l'opération distincte de la section 19.
+
+Retour arrière : redéployer la version précédente des seuls changements autorisés, sans annuler les travaux sans rapport. Aucun rollback de schéma ni réécriture/restauration massive des décisions n'est requis. Les nouveaux miroirs restent lisibles par le contrat B ; les XLSX déjà produits sont des artefacts indépendants. Si un rafraîchissement ciblé est approuvé ultérieurement, sa réversibilité transactionnelle ou la restauration de ses seules projections techniques relève de cette opération, sans toucher aux validations humaines.
+
+Les incomplets résiduels, candidats non confirmés, doublons neutralisés, corrections explicites à zéro et décisions à plusieurs pièces/dates restent des sujets métier distincts. Aucune tolérance ni règle d'admissibilité n'a été élargie. Les essais locaux ne remplacent pas la validation d'environnement cible ; aucun résultat PREPROD/PROD n'est revendiqué. Aucun nouvel audit, optimisation ou refonte n'est nécessaire pour clôturer ce lot.

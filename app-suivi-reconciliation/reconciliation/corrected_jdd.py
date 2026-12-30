@@ -43,10 +43,11 @@ class ReconstructionBlocked(ValueError):
     """Code stable pour 4C ; contexte limité au périmètre explicitement demandé."""
 
     def __init__(self, code, message, *, project=None, observation=None,
-                 source_id=None, retained=None, assigned=None):
+                 source_id=None, retained=None, assigned=None, generated_line_id=None):
         super().__init__(message)
         self.code, self.project, self.observation = code, project, observation
         self.source_id, self.retained, self.assigned = source_id, retained, assigned
+        self.generated_line_id = generated_line_id
 
 
 @dataclass(frozen=True)
@@ -282,7 +283,18 @@ class Reconstruction:
             and not is_current(line)
         ):
             pending = True
-        parts, decision, comment = context.effects(observation, review)
+        try:
+            parts, decision, comment = context.effects(observation, review)
+        except ReconstructionBlocked as exc:
+            # Certaines erreurs de distribution ne portent que la pièce. La
+            # ligne courante fournit ici l'identité autorisée pour le diagnostic.
+            if exc.project is None:
+                exc.project = observation.project_code
+            if exc.observation is None:
+                exc.observation = observation.pk
+            if exc.source_id is None:
+                exc.source_id = observation.source_id
+            raise
         if decision is not None:
             amount = decision["amount"]
             if amount is None:
@@ -392,6 +404,7 @@ class Reconstruction:
                 "generated_state",
                 "État de ligne générée incohérent.",
                 project=contribution.project_code,
+                generated_line_id=line.pk,
             )
         values = dict.fromkeys(HEADERS)
         original = line.source.get("entry", {})
@@ -404,7 +417,8 @@ class Reconstruction:
             }
         )
         if self.campaign.metadata.get("amount_field") not in AMOUNT_COLUMNS:
-            raise ReconstructionBlocked("amount_policy", "Politique de montant indéterminée.")
+            raise ReconstructionBlocked("amount_policy", "Politique de montant indéterminée.",
+                project=line.project_code, generated_line_id=line.pk)
         values[HEADERS[12]] = "Comptabilisé"
         values[HEADERS[16]] = values[HEADERS[17]] = contribution.amount
         pending = contribution.state == "REVIEW"

@@ -430,15 +430,21 @@ def run_next(*, fatal=False, job_id=None):
                     cancel_requested_at__isnull=False,
                 ).exists()
                 if not cancelling:
-                    logger.exception("Échec de l'export %s", job.pk)
-                    message = (
-                        str(exc)
-                        if isinstance(exc, ExportUnavailable)
-                        else (
-                            "L'export a échoué. Vérifiez le périmètre et les limites, "
-                            "puis relancez."
+                    from .corrected_jdd import ReconstructionBlocked
+                    if isinstance(exc, ReconstructionBlocked):
+                        from .export_diagnostics import log_blocked
+                        log_blocked(logger, exc, campaign_id=job.campaign_id, job_id=job.pk)
+                        message = f"L'export a été interrompu par un contrôle d'intégrité. Référence : {job.pk}."
+                    else:
+                        logger.exception("Échec de l'export %s", job.pk)
+                        message = (
+                            str(exc)
+                            if isinstance(exc, ExportUnavailable)
+                            else (
+                                "L'export a échoué. Vérifiez le périmètre et les limites, "
+                                "puis relancez."
+                            )
                         )
-                    )
                     fail(job, message)
                 # Annulation : le superviseur attend la fin réelle du processus avant
                 # de libérer le créneau via recover_locked().

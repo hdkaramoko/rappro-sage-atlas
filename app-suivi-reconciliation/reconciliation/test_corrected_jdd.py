@@ -99,7 +99,11 @@ class ReconstitutionTests(TestCase):
                 snapshot["data"], snapshot["jdd_source"], campaign.metadata
             )
             self.assertFalse(missing)
-            self.assertEqual(row.as_source(), {h: values[h] for h in HEADERS})
+            expected = {h: values[h] for h in HEADERS}
+            if expected[HEADERS[12]] == "Envoyé SAGE":
+                for index in (13, 14, 17, 18):
+                    expected[HEADERS[index]] = None
+            self.assertEqual(row.as_source(), expected)
         self.assertEqual(rows[0].as_source()["Id"], "001")
         self.assertEqual(rows[1].as_source()["Id"], Decimal(2))
         with write_corrected_jdd((row.as_source() for row in rows), row_count=2) as output:
@@ -131,7 +135,7 @@ class ReconstitutionTests(TestCase):
         )
         service, rows = self.run_export(campaign)
         row = rows[0]
-        self.assertEqual((row[HEADERS[16]], row[HEADERS[17]], row[HEADERS[18]]), (120, 90, 30))
+        self.assertEqual((row[HEADERS[16]], row[HEADERS[17]], row[HEADERS[18]]), (120, None, None))
         self.assertEqual(row[HEADERS[12]], "Envoyé SAGE")
         self.assertIsNone(row[HEADERS[13]])
         self.assertIn(row[HEADERS[14]], (None, ""))
@@ -141,6 +145,8 @@ class ReconstitutionTests(TestCase):
         self.assertEqual(service.summary.corrected_rows, 1)
         self.assertEqual(service.summary.zeroed_rows, 0)
         observation.refresh_from_db()
+        self.assertEqual(observation.adjustment.amount, Decimal(90))
+        self.assertEqual(observation.data["total_sage_charges"], "100.00")
         correct_inventory(
             observation.pk,
             self.user,
@@ -150,9 +156,10 @@ class ReconstitutionTests(TestCase):
             expected_version=observation.business_version,
         )
         service, rows = self.run_export(campaign)
-        self.assertEqual(rows[0][HEADERS[17]], Decimal(0))
+        self.assertIsNone(rows[0][HEADERS[17]])
         self.assertEqual(service.summary.zeroed_rows, 1)
         observation.refresh_from_db()
+        self.assertEqual(observation.adjustment.amount, Decimal(0))
         correct_inventory(
             observation.pk,
             self.user,
@@ -161,7 +168,33 @@ class ReconstitutionTests(TestCase):
             expected_version=observation.business_version,
         )
         _, rows = self.run_export(campaign)
-        self.assertEqual(rows[0][HEADERS[17]], Decimal(100))
+        self.assertIsNone(rows[0][HEADERS[17]])
+
+    def test_sent_residual_accounting_is_cleared_only_in_export(self):
+        from django.db import transaction
+
+        for amount in ("100", "0"):
+            with self.subTest(amount=amount), transaction.atomic():
+                raw = fixtures.atlas(**{
+                    "Total charges projet (€)": "120",
+                    "Total charges SAGE (€)": amount,
+                    "N° pièce SAGE": "SOURCE-DOC",
+                    "Date comptable": "2026-01-01",
+                })
+                campaign = self.load(inventory=[raw], proposals=[])
+                before = list(campaign.inventory.values("data", "jdd_source"))
+                with CaptureQueriesContext(connection) as queries:
+                    _, rows = self.run_export(campaign)
+                row = rows[0]
+                self.assertEqual(row[HEADERS[12]], "Envoyé SAGE")
+                self.assertEqual(row[HEADERS[16]], Decimal(120))
+                self.assertTrue(all(row[HEADERS[i]] is None for i in (13, 14, 17, 18)))
+                self.assertEqual(list(campaign.inventory.values("data", "jdd_source")), before)
+                self.assertFalse(any(
+                    q["sql"].lstrip().upper().startswith(("UPDATE", "INSERT", "DELETE"))
+                    for q in queries
+                ))
+                transaction.set_rollback(True)
 
     def test_validation_carried_then_reopened_draft_and_rejected(self):
         campaign = self.load()
@@ -310,7 +343,8 @@ class ReconstitutionTests(TestCase):
             correction_action="KEEP",
         )
         service, rows = self.run_export(campaign)
-        self.assertEqual(rows[0][HEADERS[17]], Decimal(90))
+        self.assertIsNone(rows[0][HEADERS[17]])
+        self.assertEqual(campaign.inventory.get().adjustment.amount, Decimal(90))
         self.assertEqual(service.summary.review_rows, 0)  # DRAFT explicite, pas validation reprise.
         self.assertEqual(rows[0][HEADERS[12]], "Envoyé SAGE")
 
@@ -398,8 +432,9 @@ class ReconstitutionTests(TestCase):
         )
         _, rows = self.run_export(campaign)
         self.assertEqual(
-            (rows[0][HEADERS[16]], rows[0][HEADERS[17]], rows[0][HEADERS[18]]), (90, 100, -10)
+            (rows[0][HEADERS[16]], rows[0][HEADERS[17]], rows[0][HEADERS[18]]), (90, None, None)
         )
+        self.assertEqual(campaign.inventory.get().data["total_sage_charges"], "100.00")
 
     def test_automatic_residual_gap_uses_effective_decision_for_both_reported_ids(self):
         from projects.models import Project, ProjectPortfolio
@@ -438,17 +473,16 @@ class ReconstitutionTests(TestCase):
             list(campaign.inventory.order_by("pk").values("data", "jdd_source")), snapshots
         )
 
-    def test_ineffective_proposals_preserve_atlas_accounting_information(self):
+    def test_ineffective_proposals_clear_export_but_preserve_atlas_accounting_information(self):
         raw = fixtures.atlas(**{
             "Total charges SAGE (€)": "35", "N° pièce SAGE": "ATLAS-ORIGINE",
             "Date comptable": "2026-01-02",
         })
         campaign = self.load(inventory=[raw], proposals=[fixtures.proposal([raw])])
+        source = list(campaign.inventory.values("data", "jdd_source"))
         _, baseline = self.run_export(campaign)
         self.assertEqual(baseline[0][HEADERS[12]], "Envoyé SAGE")
-        self.assertEqual(baseline[0][HEADERS[17]], Decimal("35"))
-        self.assertEqual(baseline[0][HEADERS[14]], "ATLAS-ORIGINE")
-        self.assertEqual(str(baseline[0][HEADERS[13]])[:10], "2026-01-02")
+        self.assertTrue(all(baseline[0][HEADERS[i]] is None for i in (13, 14, 17, 18)))
         self.validate(state="REJECTED")
         _, rejected = self.run_export(campaign)
         self.assertEqual(rejected, baseline)
@@ -467,6 +501,34 @@ class ReconstitutionTests(TestCase):
         recalculate(campaign, set(campaign.global_controls.values_list("key", flat=True)))
         _, stale = self.run_export(campaign)
         self.assertEqual(stale, baseline)
+        self.assertEqual(list(campaign.inventory.values("data", "jdd_source")), source)
+
+    def test_incomplete_accounted_zero_and_duplicate_keep_their_decisions(self):
+        from django.db import transaction
+
+        fields = (
+            "data", "jdd_source", "adjustment__reason", "adjustment__amount",
+            "adjustment__version",
+        )
+        for reason in ("AMOUNT", "DUPLICATE"):
+            with self.subTest(reason=reason), transaction.atomic():
+                raw = fixtures.atlas(**{"Statut BAP": "Comptabilisé"})
+                campaign = self.load(inventory=[raw], proposals=[])
+                observation = campaign.inventory.get()
+                correct_inventory(
+                    observation.pk, self.user, reason=reason,
+                    amount="0" if reason == "AMOUNT" else None,
+                    comment="Neutralisation explicite", expected_version=observation.business_version,
+                )
+                before = list(campaign.inventory.values(*fields))
+                _, rows = self.run_export(campaign)
+                self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
+                self.assertEqual(rows[0][HEADERS[16]], Decimal(100))
+                self.assertEqual(rows[0][HEADERS[17]], Decimal(0))
+                self.assertIn(rows[0][HEADERS[14]], (None, ""))
+                self.assertIsNone(rows[0][HEADERS[13]])
+                self.assertEqual(list(campaign.inventory.values(*fields)), before)
+                transaction.set_rollback(True)
 
     def test_unknown_accounting_is_not_a_certified_zero(self):
         raw = fixtures.atlas(**{"Statut BAP": "Comptabilisé"})
@@ -602,7 +664,7 @@ class LinkedReconstitutionTests(TestCase):
         self.assertEqual([r[HEADERS[17]] for r in rows], [Decimal(60), Decimal(40)])
         self.assertEqual([r[HEADERS[12]] for r in rows], ["Comptabilisé"] * 2)
 
-    def test_tolerated_assignment_difference_is_an_explicit_arbitration(self):
+    def test_tolerated_assignment_difference_reads_confirmed_effect_without_arbitration(self):
         line = self.load(amounts=("60", "40"), proof_amounts=("100",), lot2=True)
         campaign = line.campaign
         entry = campaign.sage_inventory.get()
@@ -615,10 +677,12 @@ class LinkedReconstitutionTests(TestCase):
             comment="Part dans la tolérance métier",
             expected_version=observation.business_version,
         )
-        with self.assertRaises(ReconstructionBlocked) as error:
-            self.run_export(campaign)
-        self.assertEqual(error.exception.code, "individual_distribution")
-        self.assertEqual(error.exception.observation, observation.pk)
+        before = list(campaign.reviews.values("decision"))
+        _, rows = self.checked_export(campaign)
+        self.assertEqual(rows[0][HEADERS[17]], Decimal("59.99"))
+        self.assertEqual(rows[0][HEADERS[16]], Decimal(60))
+        self.assertEqual(observation.inventory_match.amount, Decimal(60))
+        self.assertEqual(list(campaign.reviews.values("decision")), before)
 
 
 class SalaryReconstitutionTests(TestCase):
@@ -641,14 +705,18 @@ class SalaryReconstitutionTests(TestCase):
         service, rows = self.run_export(self.campaign)
         self.assertEqual(service.summary.generated_rows, 1)
         self.assertIsNone(rows[0][HEADERS[30]])
-        self.assertIsNone(rows[0][HEADERS[12]])
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
+        self.assertEqual(rows[0][HEADERS[16]], Decimal("-100.123456789"))
         self.assertEqual(rows[0][HEADERS[17]], Decimal("-100.123456789"))
+        self.assertEqual(rows[0][HEADERS[14]], entry.document)
+        self.assertEqual(str(rows[0][HEADERS[13]]), entry.data["entry"]["date"])
         contribution = SalaryContribution.objects.get(line=line, campaign=self.campaign)
         change_line(
             self.user, line.pk, line_token(line, self.campaign, contribution), "EDIT", amount="-90"
         )
         line.refresh_from_db()
         service, rows = self.run_export(self.campaign)
+        self.assertEqual(rows[0][HEADERS[16]], Decimal(-90))
         self.assertEqual(rows[0][HEADERS[17]], Decimal(-90))
         # Le moteur conserve la contribution à réexaminer après changement réel.
         entry.data["entry"]["amount"] = "-120"
@@ -658,9 +726,11 @@ class SalaryReconstitutionTests(TestCase):
         refresh_project(self.campaign, "P")
         service, rows = self.run_export(self.campaign)
         self.assertEqual(service.summary.review_rows, 1)
+        self.assertEqual(rows[0][HEADERS[12]], "Comptabilisé")
+        self.assertEqual(rows[0][HEADERS[16]], Decimal(-90))
         self.assertEqual(rows[0][HEADERS[17]], Decimal(-90))
-        self.assertIsNone(rows[0][HEADERS[13]])
-        self.assertIsNone(rows[0][HEADERS[14]])
+        self.assertEqual(str(rows[0][HEADERS[13]]), entry.data["entry"]["date"])
+        self.assertEqual(rows[0][HEADERS[14]], entry.document)
         contribution = SalaryContribution.objects.get(line=line, campaign=self.campaign)
         change_line(self.user, line.pk, line_token(line, self.campaign, contribution), "DELETE")
         service, rows = self.run_export(self.campaign)

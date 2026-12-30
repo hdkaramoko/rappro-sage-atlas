@@ -318,7 +318,7 @@ def decision_record(line):
             "actor": str(line.updated_by) if line.updated_by_id else "",
             "actor_id": line.updated_by_id,
             "updated_at": line.updated_at,
-            "validated_at": line.validated_at,
+            "validated_at": line.validated_at.isoformat() if line.validated_at else None,
             "origin_id": line.validation_origin_id,
             "origin_name": line.validation_origin.name if line.validation_origin_id else "",
         }

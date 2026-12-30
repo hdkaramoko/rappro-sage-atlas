@@ -273,6 +273,8 @@ def exports(request):
         try:
             if request.method == "POST":
                 final_authorization(request.user.pk, campaign.pk, codes)
+            from .export_diagnostics import log_blocked
+            log_blocked(logger, exc, campaign_id=campaign.pk)
             context["error"] = block_message(exc)
             status = 409
         except (PermissionDenied, ExportUnavailable, DatabaseError):

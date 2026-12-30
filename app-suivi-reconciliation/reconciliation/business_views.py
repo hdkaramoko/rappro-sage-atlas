@@ -278,6 +278,9 @@ def inventory_detail(request, pk):
             event.before, event.after = {}, {}
         event.display_decision = event.after.get("current_decision") or (
             event.after.get("decision") if event.kind != "CARRY_PENDING" else None)
+    from .decision_effects import displayed_review
+    previous_values, decision_read_error = (displayed_review(inventory, line)
+        if line and line.state == "VALIDATED" else (None, None))
     context = {
         "inventory": inventory, "source_amount": source_amount(inventory), "retained": retained_amount(inventory),
         "sage_missing_labels": diagnostic, "search_reference": comparison_amount(inventory),
@@ -287,7 +290,7 @@ def inventory_detail(request, pk):
         "sent_detail": sent, "manual_summary_open": manual_summary_open,
         "cancellation": cancellation, "confirmed": confirmed,
         "validated_decision": {"decision_tone": "success", "decision_label": "Validé"},
-        "previous_values": effective(line) if line and line.state == "VALIDATED" else None,
+        "previous_values": previous_values, "decision_read_error": decision_read_error,
         "return_url": safe_return(request.GET.get("return", ""),
                                   reverse("reconciliation:campaign", args=[inventory.campaign_id]) + "?tab=inventory"),
         "revision_open": not confirmed or bool(action) or request.GET.get("revise") == "1" or

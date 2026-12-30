@@ -714,9 +714,16 @@ def carry_decisions(campaign, *, progress=None, sources=None):
             and getattr(target, "adjustment", None)
             and target.adjustment.active
         ):
-            if money(plan["decision"].get("effective", {}).get("amount")) != retained_amount(
-                target
-            ):
+            allowed = {retained_amount(target)}
+            if plan["link"]:
+                from .decision_effects import InvalidDecisionEffect, manual_effect
+                try:
+                    effect = manual_effect(plan["old"], allocations[plan["link"].pk])
+                    if effect.reference == retained_amount(target):
+                        allowed.add(effect.sage_amount)
+                except InvalidDecisionEffect:
+                    pass
+            if money(plan["decision"].get("effective", {}).get("amount")) not in allowed:
                 reasons.append("Montant validé incompatible avec la correction Atlas retenue.")
                 can_restore = False
         new_link = None

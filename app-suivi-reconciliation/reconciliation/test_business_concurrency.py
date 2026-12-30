@@ -42,9 +42,22 @@ class BusinessConcurrencyTests(TransactionTestCase):
             original = next(r for r in records if r.get("type") == "proposal")
             original.pop("auto_validation", None)
             row = {**original["atlas"][0], "Id": "S2"}
-            records.insert(1, {"type": "inventory", "atlas": row})
+            from reconciliation_contract.jdd_source import FIELD, encode
+
+            inventory_record = copy.deepcopy(next(
+                r for r in records if r.get("type") == "inventory" and r["atlas"]["Id"] == original["atlas"][0]["Id"]
+            ))
+            inventory_record["atlas"] = row
+            inventory_record[FIELD]["identity"][2] = "S2"
+            if "Id" in inventory_record[FIELD]["values"]:
+                inventory_record[FIELD]["values"]["Id"] = encode("Id", "S2")
+            records.insert(1, inventory_record)
             proposal = copy.deepcopy(original)
             proposal.update(key=digest(["S2"]), atlas=[row])
+            if "matching_source_amounts" in proposal:
+                proposal["matching_source_amounts"] = {
+                    "S2": original["matching_source_amounts"][original["atlas"][0]["Id"]]
+                }
             records.insert(next(i for i, r in enumerate(records) if r.get("type") == "control"), proposal)
             records[-1]["complete"] += 1
             records[-1]["inventory_count"] += 1

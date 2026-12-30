@@ -12,11 +12,15 @@ from decimal import Decimal
 from itertools import batched, islice
 
 from reconciliation_contract.corrected_jdd import HEADERS
+from reconciliation_contract import digest
 from reconciliation_contract.jdd_source import CANONICAL, read_source, validate_manifest
 
 from .accounting import accounting_state
 from .accounting_models import AccountingProject
 from .business import adjustment_version, contribution_is_current, retained_amount
+from .decision_effects import (
+    InvalidDecisionEffect, accounted_effective_amount, manual_effect, verify_manual_projection,
+)
 from .incomplete_accounting import current_manual_link
 from .models import (
     Campaign,
@@ -39,10 +43,11 @@ class ReconstructionBlocked(ValueError):
     """Code stable pour 4C ; contexte limité au périmètre explicitement demandé."""
 
     def __init__(self, code, message, *, project=None, observation=None,
-                 source_id=None, retained=None, assigned=None):
+                 source_id=None, retained=None, assigned=None, generated_line_id=None):
         super().__init__(message)
         self.code, self.project, self.observation = code, project, observation
         self.source_id, self.retained, self.assigned = source_id, retained, assigned
+        self.generated_line_id = generated_line_id
 
 
 @dataclass(frozen=True)
@@ -278,7 +283,18 @@ class Reconstruction:
             and not is_current(line)
         ):
             pending = True
-        parts, decision, comment = context.effects(observation, review)
+        try:
+            parts, decision, comment = context.effects(observation, review)
+        except ReconstructionBlocked as exc:
+            # Certaines erreurs de distribution ne portent que la pièce. La
+            # ligne courante fournit ici l'identité autorisée pour le diagnostic.
+            if exc.project is None:
+                exc.project = observation.project_code
+            if exc.observation is None:
+                exc.observation = observation.pk
+            if exc.source_id is None:
+                exc.source_id = observation.source_id
+            raise
         if decision is not None:
             amount = decision["amount"]
             if amount is None:
@@ -322,7 +338,11 @@ class Reconstruction:
             values[HEADERS[18]] = gap
         accounted = observation.data.get("bap_status") == "Comptabilisé"
         amount = (
-            retained_amount(observation)
+            accounted_effective_amount(
+                observation,
+                context.manual.get(observation.inventory_match.pk, ())
+                if getattr(observation, "inventory_match", None) else (),
+            )
             if accounted
             else (sum((part["amount"] for part in parts), ZERO) if parts else ZERO)
         )
@@ -342,6 +362,12 @@ class Reconstruction:
         )
         if decision is not None or parts:
             modified_columns.append(HEADERS[17])
+        zeroed = any(values[h] == 0 for h in modified_columns)
+        if values[HEADERS[12]] == "Envoyé SAGE":
+            # La source peut contenir des indices comptables sans décision effective.
+            # Nettoyer après le statut final, sans effacer corrections ou historique.
+            for column in (HEADERS[13], HEADERS[14], HEADERS[17], HEADERS[18]):
+                values[column] = None
         delta = {}
         for field_name, column in AMOUNT_COLUMNS.items():
             canonical = decimal_or_none(observation.data.get(field_name))
@@ -357,7 +383,7 @@ class Reconstruction:
             tuple(values[h] for h in HEADERS),
             missing,
             any(values[h] != source.get(h) for h in HEADERS),
-            any(values[h] == 0 for h in modified_columns),
+            zeroed,
             pending,
         )
         return row, amount, delta
@@ -378,6 +404,7 @@ class Reconstruction:
                 "generated_state",
                 "État de ligne générée incohérent.",
                 project=contribution.project_code,
+                generated_line_id=line.pk,
             )
         values = dict.fromkeys(HEADERS)
         original = line.source.get("entry", {})
@@ -389,20 +416,17 @@ class Reconstruction:
                 HEADERS[8]: original.get("third_party"),
             }
         )
-        column = AMOUNT_COLUMNS.get(self.campaign.metadata.get("amount_field"))
-        if column is None:
-            raise ReconstructionBlocked("amount_policy", "Politique de montant indéterminée.")
-        values[column] = contribution.amount
+        if self.campaign.metadata.get("amount_field") not in AMOUNT_COLUMNS:
+            raise ReconstructionBlocked("amount_policy", "Politique de montant indéterminée.",
+                project=line.project_code, generated_line_id=line.pk)
+        values[HEADERS[12]] = "Comptabilisé"
+        values[HEADERS[16]] = values[HEADERS[17]] = contribution.amount
         pending = contribution.state == "REVIEW"
-        if (
-            not pending
-            and contribution.entry
-            and contribution.entry.campaign_id == self.campaign.pk
-        ):
-            entry = contribution.entry.data.get("entry", {})
-            values[HEADERS[13]] = entry.get("date")
-            values[HEADERS[14]] = entry.get("document")
-        # AE, M et les colonnes Atlas sans correspondance restent vides.
+        entry = contribution.entry.data.get("entry", {})
+        values[HEADERS[13]] = entry.get("date")
+        values[HEADERS[14]] = entry.get("document")
+        # REVIEW conserve sa contribution incluse ; le suivi reste review_required.
+        # AE et les colonnes Atlas sans correspondance restent vides.
         return ReconstructedRow(
             line.project_code,
             line.fiscal_year,
@@ -560,6 +584,21 @@ class DecisionBatch:
         self.controls = {
             key: control.current_data or control.data for key, control in control_objects.items()
         }
+        # La lecture fraîche des seuls groupes manuels prouve le cadrage sans
+        # rafraîchissement persistant. Aucun coût supplémentaire sans lien actif.
+        active_links = {o.inventory_match.pk for o in observations
+                        if getattr(o, "inventory_match", None) and o.inventory_match.active}
+        selected = [a for a in manual if a.link_id in active_links]
+        self.manual_controls, self.manual_capacities = {}, None
+        if selected:
+            from .global_control import campaign_controls
+            from .partial_allocation import EntryCapacityBatch
+
+            entries = {a.entry_id: a.entry for a in selected}
+            self.manual_capacities = EntryCapacityBatch(campaign, entries.values())
+            self.manual_controls = {data["key"]: data for data in campaign_controls(
+                campaign, keys=sorted({e.control_key for e in entries.values()}),
+            )}
         self.confirmed = defaultdict(list)
         for key, data in self.controls.items():
             for allocation in data.get("confirmed_allocations", []):
@@ -576,32 +615,46 @@ class DecisionBatch:
         correction = getattr(observation, "adjustment", None)
         if correction and correction.active and correction.reason == "DUPLICATE":
             return [], None, ""
-        link = current_manual_link(observation)
-        if link:
-            parts = [self._part(a.entry, a.amount, observation) for a in self.manual[link.pk]]
-            assigned = sum((p["amount"] for p in parts), ZERO)
-            if not parts or assigned != link.amount:
+        link = getattr(observation, "inventory_match", None)
+        if link and link.active:
+            assigned = sum((a.amount for a in self.manual[link.pk]), ZERO)
+            try:
+                effect = manual_effect(observation, self.manual[link.pk])
+                verify_manual_projection(observation, effect, self.manual_controls, self.manual_capacities)
+                for key in {a.entry.control_key for a in effect.allocations}:
+                    if digest(self.controls.get(key, {})) != digest(self.manual_controls[key]):
+                        raise InvalidDecisionEffect("inactive_assignment", "Projection de cadrage périmée ; rafraîchissement métier requis.")
+                decision = None
+                if review:
+                    line, frozen = review.line, review.decision
+                    portable = frozen.get("inventory_link") or {}
+                    expected = {a.entry.entry_ref: a.amount for a in effect.allocations}
+                    recorded = {a["ref"]: decimal_or_none(a["amount"]) for a in portable.get("allocations", [])}
+                    if (line.inventory_link_id != link.pk or line.campaign_id != self.campaign.pk
+                            or line.state != "VALIDATED" or not is_current(line)
+                            or frozen.get("state") != "VALIDATED" or not frozen.get("current")
+                            or frozen.get("version") != line.version or frozen.get("values") != line.values
+                            or frozen.get("source_signature") != line.source_signature
+                            or line.adjustment_version != adjustment_version(observation)
+                            or frozen.get("adjustment_version", 0) != line.adjustment_version
+                            or portable.get("id") != link.pk or portable.get("version") != link.version
+                            or decimal_or_none(portable.get("amount")) != link.amount
+                            or len(portable.get("allocations", [])) != len(effect.allocations)
+                            or set(portable.get("entries", [])) != set(expected)
+                            or not portable.get("active") or recorded != expected
+                            or effective(line)["amount"] not in (effect.reference, effect.sage_amount)):
+                        raise InvalidDecisionEffect("inactive_assignment", "Miroir manuel sans preuve courante compatible.")
+                    # Ce lien explicite identifie le miroir INVENTORY_MANUAL ou
+                    # sa reprise portable, pas une correction utilisateur libre.
+                    decision = {**effective(line), "amount": effect.sage_amount}
+                parts = [self._part(a.entry, a.amount, observation) for a in effect.allocations]
+                return parts, decision, link.comment
+            except InvalidDecisionEffect as exc:
                 raise ReconstructionBlocked(
-                    "individual_distribution",
-                    "Les parts individuelles ne totalisent pas le montant retenu.",
-                    project=observation.project_code,
-                    observation=observation.pk,
-                    source_id=observation.source_id, retained=link.amount, assigned=assigned,
-                )
-            if observation.data.get("bap_status") == "Envoyé SAGE":
-                confirmed = self.confirmed.get(f"inventory:{observation.pk}", [])
-                if sum((decimal_or_none(a["amount"]) for _, a in confirmed), ZERO) != link.amount:
-                    raise ReconstructionBlocked(
-                        "inactive_assignment",
-                        "Le lien n'est pas effectif dans le cadrage.",
-                        project=observation.project_code,
-                    )
-            decision = (
-                effective(review.line)
-                if review and review.line.state == "VALIDATED" and is_current(review.line)
-                else None
-            )
-            return parts, decision, link.comment
+                    exc.code, str(exc), project=observation.project_code,
+                    observation=observation.pk, source_id=observation.source_id,
+                    retained=link.amount, assigned=assigned,
+                ) from exc
         if not review:
             return [], None, ""
         line, frozen = review.line, review.decision
@@ -667,6 +720,7 @@ class DecisionBatch:
         if (
             entry.campaign_id != self.campaign.pk
             or entry.project_code != observation.project_code
+            or entry.fiscal_year != observation.fiscal_year
             or not entry.eligible
         ):
             raise ReconstructionBlocked(

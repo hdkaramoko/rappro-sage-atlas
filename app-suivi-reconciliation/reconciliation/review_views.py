@@ -260,7 +260,7 @@ def review_detail(request, pk):
     from .bap_history import attach_history
     attach_history([line])
     inventory = CampaignInventory.objects.filter(campaign_id=line.campaign_id, business_key=line.transaction.business_key,
-        present=True).select_related("adjustment").first() if line.campaign_id else None
+        present=True).select_related("adjustment", "inventory_match", "campaign").first() if line.campaign_id else None
     from .reexamination import pending_event
     if request.method == "GET" and inventory and pending_event(inventory):
         return redirect(reverse("reconciliation:inventory-detail", args=[inventory.pk]) +
@@ -460,6 +460,8 @@ def review_detail(request, pk):
     if collective:
         for row in collective["rows"]:
             row.setdefault("proposed", row["amount"])
+    from .decision_effects import displayed_review
+    resolved, decision_read_error = displayed_review(inventory, line)
     return render(
         request,
         "reconciliation/review_detail.html",
@@ -477,7 +479,8 @@ def review_detail(request, pk):
             "line": line,
             "business_inventory": inventory,
             "actions": actions, "revision": revision,
-            "resolved": effective(line),
+            "resolved": resolved,
+            "decision_read_error": decision_read_error,
             "manual_candidates": manual_candidates,
             "confirmed_inventory": confirmed_inventory,
             "selection_restore": {name: {"mode": initial.get(name + "_mode", "KEEP"),

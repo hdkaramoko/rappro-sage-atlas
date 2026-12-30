@@ -61,6 +61,13 @@ class FinancialActionsTests(TestCase):
         exported = list(export)
         self.assertEqual(export.summary.generated_rows, 2)
         self.assertEqual(len(exported), 2)
+        from reconciliation_contract.corrected_jdd import HEADERS
+
+        values = [row.as_source() for row in exported]
+        self.assertEqual([row[HEADERS[16]] for row in values], [Decimal(100), Decimal(50)])
+        self.assertEqual([row[HEADERS[17]] for row in values], [Decimal(100), Decimal(50)])
+        self.assertTrue(all(row[HEADERS[12]] == "Comptabilisé" for row in values))
+        self.assertTrue(all(row[HEADERS[14]] == "FAC1" for row in values))
         self.client.post(url, {'action': 'generate_confirm', 'preview': operation.pk})
         self.assertEqual(GeneratedSalaryLine.objects.count(), 2)
         detail = self.client.get(reverse('reconciliation:global-control-detail', args=[self.control.pk]))
